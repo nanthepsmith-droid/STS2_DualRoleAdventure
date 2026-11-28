@@ -2,8 +2,8 @@
 # 只记「语义标识」（补丁类 / 目标类型 / 成员 / 种类），**不含文件与行号**：
 #   重构换文件、上下挪行号不会造成 diff；新增 / 删除 / 改名目标才会。
 # 列格式： P<TAB>补丁类<TAB>目标类型<TAB>目标方法<TAB>种类   /   S<TAB>种类<TAB>类型<TAB>成员<TAB>成员种类
-# 生成时间=2026-11-25 13:46  HEAD=d4839ce
-# 统计: patch_classes=231 patch_rows=273 string_targets=229 descriptors=444
+# 生成时间=2026-11-28 14:34  HEAD=76ad090
+# 统计: patch_classes=234 patch_rows=279 string_targets=229 descriptors=449
 P	ActChangeSynchronizerPatch	ActChangeSynchronizer	SetLocalPlayerReady	nameof
 P	ActionQueueSynchronizerRequestEnqueueFailSafePatch	ActionQueueSynchronizer	RequestEnqueue	string
 P	BgmProbeAudioManagerPatch	NAudioManager	-	no-target
@@ -75,6 +75,7 @@ P	HellwarContentPatch	LocManager	Initialize	nameof
 P	HellwarContentPatch	ModelDb	Preload	nameof
 P	HookAfterCombatEndProbePatch	Hook	AfterCombatEnd	nameof
 P	HookEnqueueForegroundPatch	ActionQueueSynchronizer	EnqueueHookAction	string
+P	HookPlayerChoiceContextBegunMismatchProbePatch	HookPlayerChoiceContext	SignalPlayerChoiceBegun	nameof
 P	HookPlayerChoiceContextLocalPatch	HookPlayerChoiceContext	-	no-target
 P	HookPlayerChoiceContextPatch	HookPlayerChoiceContext	SignalPlayerChoiceEnded	nameof
 P	HoveredModelTrackerForeignSeatGuardPatch	HoveredModelTracker	-	no-target
@@ -198,6 +199,7 @@ P	NTreasureRoomRelicCollectionHoldersPatch	NTreasureRoomRelicCollection	Initiali
 P	NTreasureRoomRelicHolderFocusGuardPatch	NTreasureRoomRelicHolder	OnFocus	string
 P	OneOffSynchronizerSpoilsMapPatch	OneOffSynchronizer	DoLocalTreasureRoomRewards	nameof
 P	PaelsWingPatch	PaelsWing	OnSacrifice	nameof
+P	PartyStatusKeepVisiblePatch	NCreatureStateDisplay	AnimateOut	nameof
 P	PersonalCardRewardPickPatch	CardReward	OnSelect	string
 P	PersonalDeckRemovalPatch	CardSelectCmd	FromDeckGeneric	nameof
 P	PersonalEventClickPatch	NEventRoom	OptionButtonClicked	nameof
@@ -217,6 +219,9 @@ P	PlayerRemoveRelicInternalGuardPatch	Player	RemoveRelicInternal	nameof
 P	PlayerReviveBeforeCombatEndProbePatch	Player	ReviveBeforeCombatEnd	nameof
 P	PotionManualUseTargetPatch	PotionModel	EnqueueManualUse	nameof
 P	PotionProcuredAutoDrinkPatch	PotionCmd	TryToProcure	nameof
+P	ProgressParseNoiseFilterPatch	Log	Warn	nameof
+P	ProgressParseNoiseFilterPatch	Logger	LogMessage	nameof
+P	ProgressParseNoiseFilterPatch	ProgressSaveManager	LoadProgress	nameof
 P	ProgressSaveManagerUpdateWithRunDataPatch	ProgressSaveManager	UpdateWithRunData	nameof
 P	RelicCmdObtainPatch	RelicCmd	Obtain	nameof
 P	RelicCmdRemovePatch	RelicCmd	Remove	nameof

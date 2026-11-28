@@ -10,6 +10,7 @@ using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Entities.Creatures;
 using MegaCrit.Sts2.Core.GameActions;
 using MegaCrit.Sts2.Core.Helpers;
+using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Runs;
 
 namespace LocalMultiControl.Scripts.Patch;
@@ -41,8 +42,16 @@ namespace LocalMultiControl.Scripts.Patch;
 /// （EndPlayerTurnAction / ReadyToBeginEnemyTurnAction，见 ActionExecutor.cs:165），
 /// 并且只在「没有任何动作在执行」时才结算，天然避开 Executing 动作被跳过的竞态。
 /// 每轮都重新核验「仍在战斗 / 敌全灭」，敌人被钩子复活或战斗已结束时立即收工，绝不无限等待。
+///
+/// ⚠ 0.114 目标改为**汇聚重载** `Kill(creatures, cardSource, force)`：游戏给 Kill 加了 `cardSource`
+/// 参数后，其余重载全部往它里面汇流（`CreatureCmd.cs:617-654`），而且大量直接杀敌的调用点写的就是
+/// 三参形式（`DoomPower.cs:52` / `SandpitPower.cs:121` / `BoneShards.cs:41` 等）。原先钉的两参重载
+/// `(creatures, force)` 在 0.114 仍存在，所以编译期与 `HarmonyTargetResolvableTests` 都发现不了 ——
+/// 但只有"走两参入口"的调用会命中，直接走三参的击杀（毒/末日/沙坑等）不再登记兜底观察器。
+/// 钉汇聚重载后覆盖所有入口（两参只是转发），`HellwarWarGodFactory` 的 `Kill(force: true)` 同样命中。
+/// 上行来源：上游 v1.34 的 0.114 适配（`fix: adapt to game v0.114.0 … Kill overload`）。
 /// </summary>
-[HarmonyPatch(typeof(CreatureCmd), nameof(CreatureCmd.Kill), new[] { typeof(IReadOnlyCollection<Creature>), typeof(bool) })]
+[HarmonyPatch(typeof(CreatureCmd), nameof(CreatureCmd.Kill), new[] { typeof(IReadOnlyCollection<Creature>), typeof(CardModel), typeof(bool) })]
 internal static class CreatureCmdKillWinCheckPatch
 {
     /// <summary>

@@ -15,7 +15,8 @@ namespace LocalMultiControl.Scripts.Patch;
 ///
 /// 与恐惧页同构（入口 <see cref="LocalBlitzSelfCoopEntry"/> + 席位 reconcile + 人数面板 + 高亮同步），
 /// 三处模式特性：
-/// ① 进阶是**跨角色共享**的（`maxBlitzAscension`，`MaxAscension` 取全队最小值）—— 我们补的席位给 10，
+/// ① 进阶是**跨角色共享**的（`maxBlitzAscension`，`MaxAscension` 取全队最小值）—— 我们补的席位给
+///    模式上限（**5**，0.114 起独立轨道；给 10 是越界值，见 `LocalSelfCoopContext`），
 ///    不会把房主已解锁的进阶压低；
 /// ② 随机角色在 Blitz 是合法玩法（`BeginRunLocally` 会把它 roll 成具体角色），所以**不禁用**随机按钮；
 /// ③ 商店是另一套（`MerchantInventory.CreateForBlitzMerchant`，每人 3 次选择）——

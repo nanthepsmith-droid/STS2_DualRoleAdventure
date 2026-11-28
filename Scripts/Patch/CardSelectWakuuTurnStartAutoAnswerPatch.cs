@@ -51,7 +51,7 @@ internal static class CardSelectWakuuTurnStartAutoAnswerPatch
         }
 
         LocalMultiControlLogger.Info(
-            $"瓦库作用域外选牌自动作答: player={player.NetId}, options={cards.Count}, "
+            $"瓦库作用域外选牌自动作答: player={player.NetId}, seat={DescribeSeat(player)}, options={cards.Count}, "
             + $"mode={LocalWakuuAutopilotConfig.CardPickMode}, source=FromChooseACardScreen");
 
         __result = ComputeSingleAnswerAsync(cards);
@@ -74,7 +74,7 @@ internal static class CardSelectWakuuTurnStartAutoAnswerPatch
         }
 
         LocalMultiControlLogger.Info(
-            $"瓦库作用域外选牌自动作答: player={player.NetId}, options={cardsIn.Count}, "
+            $"瓦库作用域外选牌自动作答: player={player.NetId}, seat={DescribeSeat(player)}, options={cardsIn.Count}, "
             + $"select={prefs.MinSelect}~{prefs.MaxSelect}, mode={LocalWakuuAutopilotConfig.CardPickMode}, "
             + "source=FromSimpleGrid");
 
@@ -106,12 +106,21 @@ internal static class CardSelectWakuuTurnStartAutoAnswerPatch
         }
 
         LocalMultiControlLogger.Info(
-            $"瓦库作用域外选牌自动作答: player={player.NetId}, options={candidates.Count}, "
+            $"瓦库作用域外选牌自动作答: player={player.NetId}, seat={DescribeSeat(player)}, options={candidates.Count}, "
             + $"select={prefs.MinSelect}~{prefs.MaxSelect}, mode={LocalWakuuAutopilotConfig.CardPickMode}, "
             + "source=FromSimpleGridForRewards");
 
         __result = ComputeGridAnswerAsync(candidates, prefs);
         return false;
+    }
+
+    /// <summary>
+    /// 日志用：这一席是「瓦库」还是「临时席位（战神）」。r410 起自动作答覆盖面扩到临时席位，
+    /// 日志里要能一眼分清是谁的选牌被答掉了（判读锚点见 TODO.md §待查-16）。
+    /// </summary>
+    internal static string DescribeSeat(Player player)
+    {
+        return LocalSelfCoopContext.IsTemporarySeat(player.NetId) ? "临时席位（战神）" : "瓦库";
     }
 
     /// <summary>该选牌入口是否由本补丁对瓦库做「作用域外自动作答」（供切前台前缀判断"要不要切"）。</summary>
@@ -143,14 +152,18 @@ internal static class CardSelectWakuuTurnStartAutoAnswerPatch
         }
 
         // 席位口径收敛在纯逻辑（BUG-23 方案 B 起与「自绘选牌」两处共用同一原语，避免三处口径漂移）：
-        // 本地回环 + 本地席位 + 仅后台托管模式（瓦库不应占用前台、也不需要真人接手）+ 瓦库形态。
-        if (!WakuuSelfDrawnChoicePolicy.IsManagedWakuuSeat(
+        // 本地回环 + 本地席位 + 仅后台托管模式（瓦库不应占用前台、也不需要真人接手）+ 瓦库形态；
+        // r410：**临时席位（战神）同等对待** —— 它没有真人会作答，不自动作答就会走到「空结果放行」
+        // ⇒ 牌照打、效果空转（TODO.md §待查-16，2026-11-28 实机 SEANCE ×2）。
+        bool temporarySeat = LocalSelfCoopContext.IsTemporarySeat(player.NetId);
+        if (!WakuuSelfDrawnChoicePolicy.IsAutoAnswerSeat(
                 enabled: true,
                 singleAdventureMode: true,
                 loopbackSession: RunManager.Instance?.NetService is LocalLoopbackHostGameService,
                 isLocalSeat: LocalSeatSource.IsLocalSeat(player.NetId),
                 backgroundMode: LocalWakuuAutopilotConfig.BackgroundMode,
-                vakuuFormMode: LocalWakuuRelicRuntime.IsVakuuFormMode(player)))
+                vakuuFormMode: LocalWakuuRelicRuntime.IsVakuuFormMode(player),
+                temporarySeat: temporarySeat))
         {
             return false;
         }
@@ -225,7 +238,7 @@ internal static class CardSelectWakuuTurnStartAutoAnswerPatch
             CardSelectHandScenarioPatch.BuildPrefsLocKey(prefs.Prompt));
 
         LocalMultiControlLogger.Info(
-            $"瓦库作用域外手牌选牌自动作答: player={player.NetId}, options={candidates.Count}, "
+            $"瓦库作用域外手牌选牌自动作答: player={player.NetId}, seat={DescribeSeat(player)}, options={candidates.Count}, "
             + $"select={prefs.MinSelect}~{prefs.MaxSelect}, scenario={scenario}, source={source?.GetType().Name}, entry=FromHand");
 
         __result = scenario == WakuuPickScenario.Unknown
@@ -299,7 +312,7 @@ internal static class CardSelectWakuuTurnStartAutoAnswerPatch
         }
 
         LocalMultiControlLogger.Info(
-            $"瓦库作用域外战斗牌堆选牌自动作答: player={player.NetId}, options={candidates.Count}, "
+            $"瓦库作用域外战斗牌堆选牌自动作答: player={player.NetId}, seat={DescribeSeat(player)}, options={candidates.Count}, "
             + $"select={prefs.MinSelect}~{prefs.MaxSelect}, mode={LocalWakuuAutopilotConfig.CardPickMode}, "
             + $"pile={pile.Type}, source=FromCombatPile");
 
@@ -419,7 +432,7 @@ internal static class CardSelectWakuuTurnStartAutoAnswerPatch
             CardSelectHandScenarioPatch.BuildPrefsLocKey(prefs.Prompt));
 
         LocalMultiControlLogger.Info(
-            $"瓦库作用域外牌组选牌自动作答: player={player.NetId}, options={candidates.Count}, "
+            $"瓦库作用域外牌组选牌自动作答: player={player.NetId}, seat={DescribeSeat(player)}, options={candidates.Count}, "
             + $"select={prefs.MinSelect}~{prefs.MaxSelect}, mode={LocalWakuuAutopilotConfig.CardPickMode}, "
             + $"scenario={scenario}, source={entry}");
 

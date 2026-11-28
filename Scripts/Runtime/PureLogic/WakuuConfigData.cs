@@ -359,6 +359,31 @@ internal sealed class WakuuConfigData
     public bool seatStatusBadge { get; set; } = true;
 
     /// <summary>
+    /// **前台角色脚下光环**（r410，默认开）：战斗里给"当前前台/正在操作的那个角色"脚下画一个柔光金环，
+    /// 12 席且立绘相近时一眼看出现在是谁在行动。纯视觉（`MouseFilter=Ignore`），不碰任何逻辑；
+    /// 跟随切人、角色死亡自动隐藏，随生物节点一起释放（不退局残留）。
+    /// 上游 v1.34 的 <c>showActiveCharacterMarker</c> 同款做法 —— 原版那条白色悬停描边在 Spine 场景的
+    /// shader 里，C# 改不到，只能自绘。
+    /// </summary>
+    public bool activeSeatAura { get; set; } = true;
+
+    /// <summary>
+    /// **背景角色血条/格挡条条件常显**（r410，默认开）：原版对"非本地玩家"的血条是**悬停才显示**，
+    /// 所以队友挨打掉了多少血、有多少格挡基本看不见。开启后，只要该席「血量不满**或**格挡 &gt; 0」
+    /// 就把它的原版状态条常显；满血无格挡时照旧隐藏（12 席不挤屏）。
+    /// 判据见 <see cref="PartyStatusVisibilityPolicy"/>；关掉 = 完全回到原版悬停显示。
+    /// </summary>
+    public bool alwaysShowPartyStatus { get; set; } = true;
+
+    /// <summary>
+    /// **「Progress parse」校验噪音过滤**（r410，默认开）：0.114 起读档会把存档里"当前未启用 mod"的
+    /// 残留条目逐条打 WARN（实测一局 7009 条，占 36%）。开启后只压「未知模型 + IsFatal = False」这一类，
+    /// 并在读档结束补一条 <c>[进度校验噪音已过滤]</c> 汇总；**不清存档**（用户口径：那些 mod 以后还要玩）。
+    /// 关掉 = 完全回到原版逐条 WARN（想逐条看是哪些 mod 残留时用）。
+    /// </summary>
+    public bool progressParseNoiseFilter { get; set; } = true;
+
+    /// <summary>
     /// **极速模式（Blitz）商店自动购买**（**默认关**，2026-11-23 用户口径）。
     ///
     /// <para>极速商店与原版不同：6 个格子（5 个非诅咒档 + 1 个诅咒档）、**每次进店 3 次购买机会**、

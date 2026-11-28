@@ -98,6 +98,11 @@ internal static class PatchDomainMap
             ["GameActionPlayerChoiceContextPatch"] = PatchDomain.Core,
             ["HookPlayerChoiceContextPatch"] = PatchDomain.Core,
             ["HookPlayerChoiceContextLocalPatch"] = PatchDomain.Core,
+            // r409 探针：hook 选牌的 _localPlayerId 与真实发起者不一致（0.114 上游同型症状的定位锚点；只记日志）
+            ["HookPlayerChoiceContextBegunMismatchProbePatch"] = PatchDomain.Core,
+            // r410：读档校验噪音过滤（Log.Warn + ProgressSaveManager.LoadProgress；只压「未知 mod 内容 + 非致命」）。
+            // 放 Lobby 域（存档/档案加载），失败时不影响本地多控运行基座。
+            ["ProgressParseNoiseFilterPatch"] = PatchDomain.Lobby,
             ["PlayerChoiceSynchronizerWaitForRemoteChoicePatch"] = PatchDomain.Core,
             // BUG-23 方案 A：瓦库席位的「远端选择」防软锁兜底（第三方自绘选牌不再卡死；该次选择被跳过）
             // r264：闸门并入「临时席位（战神）」—— 它也没人会回答它的选择
@@ -298,6 +303,8 @@ internal static class PatchDomainMap
             ["NMultiplayerPlayerIntentHandlerPatch"] = PatchDomain.Ui,
             ["NMultiplayerPlayerStateReadyPatch"] = PatchDomain.Ui,
             ["NMultiplayerPlayerStatePetHpPatch"] = PatchDomain.Ui,
+            // r410：队友立绘血条条件常显 —— 拦「悬停结束时淡出」（纯视觉）
+            ["PartyStatusKeepVisiblePatch"] = PatchDomain.Ui,
             ["NOverlayStackPatch"] = PatchDomain.Ui,
             // r283：没有球槽视觉节点的席位（战神 / 战斗中才加入的席位）跳过球的进出动画 ——
             // 否则原版 `NOrbManager.AddOrbAnim` 的 `_orbs.First(...)` 会抛，把 turn loop 打死。

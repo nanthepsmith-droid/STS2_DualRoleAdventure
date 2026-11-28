@@ -48,6 +48,47 @@ internal static class WakuuSelfDrawnChoicePolicy
     }
 
     /// <summary>
+    /// 这一席是不是「该由我们**自动作答选牌**的席位」——**作用域外自动作答**的统一口径。
+    ///
+    /// <para>两类席位：① 后台托管的瓦库（原口径，六项全满足）；② **临时席位（战神等）**——
+    /// 它由本 mod 注册、由我们的托管出牌驱动，永远没有真人会去点它的选牌界面，
+    /// 因此只要求「本地多控 + 单人冒险档 + 本地回环会话」（它本来就只在这种局里存在）。</para>
+    ///
+    /// <para>为什么②必须有：2026-11-28 实机（r409）战神打出【降神 SEANCE】（<c>FromCombatPile</c> 选牌）
+    /// 时，选牌没人作答 ⇒ 走到「远端选择防软锁」按空结果放行 ⇒ **牌照打、效果空转**
+    /// （日志 `临时席位（战神）远端选择无人作答…调用方=CardSelectCmd.FromCombatPile`）。
+    /// 详见 `TODO.md` §待查-16。</para>
+    /// </summary>
+    internal static bool IsAutoAnswerSeat(
+        bool enabled,
+        bool singleAdventureMode,
+        bool loopbackSession,
+        bool isLocalSeat,
+        bool backgroundMode,
+        bool vakuuFormMode,
+        bool temporarySeat)
+    {
+        if (!enabled || !singleAdventureMode || !loopbackSession)
+        {
+            return false;
+        }
+
+        // 临时席位：不要求「本地席位」（它不在 runState.Players 里）也不要求瓦库形态。
+        if (temporarySeat)
+        {
+            return true;
+        }
+
+        return IsManagedWakuuSeat(
+            enabled: true,
+            singleAdventureMode: true,
+            loopbackSession: true,
+            isLocalSeat: isLocalSeat,
+            backgroundMode: backgroundMode,
+            vakuuFormMode: vakuuFormMode);
+    }
+
+    /// <summary>
     /// 这一席是不是「后台托管瓦库 + **此刻正被我们的自动化驱动**」——即它当前在
     /// <see cref="WakuuSelectorRegistry"/> 里登记着托管选择器（正处在一次自动出牌 / 遗物效果 /
     /// 事件作答的作用域内）。方案 B 的两个补丁都以它为准入门槛。

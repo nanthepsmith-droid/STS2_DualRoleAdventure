@@ -638,6 +638,27 @@ internal sealed partial class LocalWakuuConfigSubmenu : NSubmenu
             () => LocalWakuuAutopilotConfig.SeatStatusBadge,
             value => LocalWakuuAutopilotConfig.TrySetAndSave("seatStatusBadge", value));
         AddToggleRow(column,
+            LocalModText.Select("前台角色脚下光环", "Active Character Aura"),
+            LocalModText.Select(
+                "默认开。战斗里给「当前前台（正在操作）的角色」脚下画一个柔光金环，12 席且立绘相近时一眼看出现在是谁在行动。纯视觉、不挡鼠标、不动任何战斗数据；切人时环跟手，角色死亡或离场自动隐藏，战斗结束随房间一起清掉。",
+                "On by default. Draws a soft golden ring under the character you are currently controlling, so with 12 seats (and similar portraits) you can tell at a glance whose turn it is. Purely visual, ignores the mouse, touches no combat data; the ring follows switches, hides when the character dies or leaves, and is cleaned up with the room."),
+            () => LocalWakuuAutopilotConfig.ActiveSeatAura,
+            value => LocalWakuuAutopilotConfig.TrySetAndSave("activeSeatAura", value));
+        AddToggleRow(column,
+            LocalModText.Select("队友血条/格挡条常显", "Always Show Party HP / Block"),
+            LocalModText.Select(
+                "默认开。原版对「不是本机玩家」的立绘血条是「悬停才显示」，所以队友掉了多少血、身上有多少格挡基本看不见。开启后只要该席位「血量不满 或 格挡 > 0」就把它的血条常显；满血且没格挡时照旧隐藏，12 席不挤屏。只改显示，不改变玩法。",
+                "On by default. Vanilla only shows a non-local player's creature HP bar while hovered, so you can barely see how hurt a teammate is or how much block they have. When on, that bar stays visible whenever the seat is below full HP OR has block > 0; at full HP with no block it stays hidden (no clutter with 12 seats). Display only."),
+            () => LocalWakuuAutopilotConfig.AlwaysShowPartyStatus,
+            value => LocalWakuuAutopilotConfig.TrySetAndSave("alwaysShowPartyStatus", value));
+        AddToggleRow(column,
+            LocalModText.Select("读档校验噪音过滤", "Progress Parse Noise Filter"),
+            LocalModText.Select(
+                "默认开。游戏 0.114 起读档会把存档里「当前未启用 mod」的残留条目逐条打成 WARN（实测一局 7009 条，占日志三分之一）。开启后只压掉「未知模型 + 非致命」这一类，并在读档结束时补一条「[进度校验噪音已过滤] 共 N 条 / 段=… 例=…」汇总；存档一个字节都不改（那些 mod 以后还要玩，清了战绩/图鉴就没了）。真正的存档损坏（IsFatal）与其它校验错误照常显示。想逐条看是哪些 mod 残留时把本开关关掉再重开一次。",
+                "On by default. Since game 0.114, loading a save logs one WARN per leftover entry of currently-disabled mods (7009 lines in one measured run — a third of the log). When on, only the \"unknown model + non-fatal\" class is suppressed, plus one summary line \"[进度校验噪音已过滤] N total / section=… example=…\" per load; the save file itself is never modified (you may re-enable those mods later, and clearing would wipe their stats/compendium). Real corruption (IsFatal) and other validation errors still show. Turn it off and reload once to see the raw details."),
+            () => LocalWakuuAutopilotConfig.ProgressParseNoiseFilter,
+            value => LocalWakuuAutopilotConfig.TrySetAndSave("progressParseNoiseFilter", value));
+        AddToggleRow(column,
             LocalModText.Select("跳过他人回合开始抽牌演出", "Skip Other Players' Turn-Start Draw Animations"),
             LocalModText.Select(
                 "默认关。本地多控下每回合开始会依次把前台切到每个真人玩家、逐个播完自动抽牌动画才轮到下一个，10 人以上时要等很久。开启后回合开始只保留「当前正在看的那位」的抽牌演出，其他人的回合开始不再切前台——原版对非本地玩家的抽牌本来就不做动画（只走数据），所以他们的抽牌瞬时生效，之后切到该角色时会立刻看到完整手牌。",

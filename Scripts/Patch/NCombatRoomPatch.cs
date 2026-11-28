@@ -32,9 +32,15 @@ internal static class NCombatRoomPatch
             LocalMultiControlRuntime.RefreshSharedTopBarForCombat("combat-setup-deferred");
             LocalMultiControlRuntime.RefreshCombatEnergyForCurrentPlayer("combat-setup-deferred");
 
+            // r410：战斗表现层伴生节点（前台角色脚下光环 + 队友血条条件常显）。
+            // 延迟到这一帧末 —— 生物节点/立绘还没建好时挂上去找不到 Hitbox。
+            LocalCombatVisualCompanion.Ensure(NCombatRoom.Instance);
+
             Callable.From(delegate
             {
                 LocalMultiControlRuntime.RefreshCombatEnergyForCurrentPlayer("combat-setup-deferred-2");
+                // 生物节点可能比第一次延迟更晚建好，再补挂一次（幂等）。
+                LocalCombatVisualCompanion.Ensure(NCombatRoom.Instance);
             }).CallDeferred();
         }).CallDeferred();
     }

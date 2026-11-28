@@ -994,7 +994,19 @@ public partial class Entry
     // r407（收工）：**只加离线工具、不改行为代码** —— `Scripts/Tools/clean_unknown_model_entries.py`
     //   （按日志里的 `Unknown ModelId` 清 `progress.save` 残留；0.114 起一局实测 7000+ 条 `Progress parse` WARN 的根因；
     //   默认 dry-run，`--apply` 才写且自动备份）。本 marker 仅用于标识"这一版含该工具"。
-    private const string BuildMarker = "Revival v1.50.1 (game v0.114.0, marker=2026-11-25-r408)";
+    // r409（对照上游 v1.34 的 0.114 适配后补的三处）：① `CreatureCmdKillWinCheckPatch` 改钉**汇聚重载**
+    //   `Kill(creatures, cardSource, force)`（旧的两参重载在 0.114 仍存在，只有走两参入口的击杀才登记兜底，
+    //   直接走三参的毒/末日/沙坑全漏）；② 新增**探针** `HookPlayerChoiceContextBegunMismatchProbePatch`
+    //   （hook 选牌的 `_localPlayerId` 与真实发起者不一致时只记日志，先量后猜）；③ Blitz 进阶上限按模式分开
+    //   （标准 10 / Blitz 5；我们两个参数原来都塞 10 ⇒ 越界值）。
+    // r410（2026-11-28，用户「一次性干多点」）：① **Progress parse 校验噪音过滤**
+    //   （`ProgressParseNoiseFilterPatch` + 纯逻辑 `ProgressParseNoisePolicy`：只压「未知 mod 内容 + 非致命」，
+    //   读档结束补一条 `[进度校验噪音已过滤]` 汇总；开关 `progressParseNoiseFilter` 默认开）；
+    //   ② **前台角色脚下光环**（`LocalCombatVisualCompanion` 自绘，开关 `activeSeatAura` 默认开）；
+    //   ③ **背景角色血条条件常显**（同节点 + `PartyStatusKeepVisiblePatch`，开关 `alwaysShowPartyStatus` 默认开）；
+    //   ④ **临时席位（战神）选牌自动作答**（`WakuuSelfDrawnChoicePolicy.IsAutoAnswerSeat` 扩到临时席位，
+    //   修 `TODO.md` §待查-16「SEANCE 选牌拿空结果 ⇒ 牌照打、效果空转」）。
+    private const string BuildMarker = "Revival v1.50.1 (game v0.114.0, marker=2026-11-28-r410)";
 
     private static Harmony? _harmony;
 
@@ -1058,7 +1070,9 @@ public partial class Entry
         "MegaCrit.Sts2.Core.Combat.CombatManager.SetReadyToEndTurn",
         "MegaCrit.Sts2.Core.Combat.CombatManager.SetReadyToBeginEnemyTurn",
         // ---- 击杀结算 ----
-        "MegaCrit.Sts2.Core.Commands.CreatureCmd.Kill",
+        // 钉**汇聚重载**的参数个数：0.114 起 Kill 的所有重载都转发到 (creatures, cardSource, force)。
+        // 只写方法名的话，钉在旧的两参重载上也会"绿"，但直接走三参的击杀（毒/末日/沙坑）就漏了兜底。
+        "MegaCrit.Sts2.Core.Commands.CreatureCmd.Kill/3",
         // ---- 事件 ----
         "MegaCrit.Sts2.Core.Multiplayer.Game.EventSynchronizer.BeginEvent",
         "MegaCrit.Sts2.Core.Multiplayer.Game.EventSynchronizer.ChooseLocalOption",

@@ -119,3 +119,78 @@ internal static class HookPlayerChoiceContextPatch
         }
     }
 }
+
+/// <summary>
+/// 【探针】HookPlayerChoiceContext 的「本地身份」与**真实发起者**是否一致（**只记日志，不改行为**）。
+///
+/// <para><b>为什么需要它</b>：原版 `SignalPlayerChoiceBegun` 只有在
+/// `_gameAction.OwnerId == _localPlayerId` 时才会 `RequestEnqueueHookAction`（`HookPlayerChoiceContext.cs:209`），
+/// 而 `_gameAction.OwnerId` 就是发起者 `chooser`。`_localPlayerId` 由构造点的 `LocalContext.NetId` 决定，
+/// 我们另有 <see cref="HookPlayerChoiceContextLocalPatch"/> 在构造后把它校正到 `Owner`。但 `Owner` 有一条
+/// 兜底 `GetOwner → combatState.Players.FirstOrDefault()`（`HookPlayerChoiceContext.cs:113-117`），
+/// 来源是"没有持有者的模型"（敌方 Power 等）时会落到**第一个玩家**上 ⇒ 发起者是别的本地席位时判据不成立，
+/// 动作不入队、该席位回合开始会挂住（上游 v1.34 在 0.114 实机抓到的正是这类症状）。</para>
+///
+/// <para><b>为什么先只做探针</b>：常规场景（遗物/卡属于 B、前台是 A）我方构造后校正已经是对的，
+/// 现在没有"确实命中"的证据。按"先量后猜"的规矩：先看这个锚点在实机里出不出现、出现时 `owner/source`
+/// 是什么，再决定要不要照上游那样在 `SignalPlayerChoiceBegun` 把 `_localPlayerId` 直接改成 `chooser`。</para>
+/// </summary>
+[HarmonyPatch(typeof(HookPlayerChoiceContext), nameof(HookPlayerChoiceContext.SignalPlayerChoiceBegun))]
+internal static class HookPlayerChoiceContextBegunMismatchProbePatch
+{
+    private static string? _lastLoggedKey;
+    private static int _mismatchCount;
+
+    [HarmonyPrefix]
+    private static void Prefix(HookPlayerChoiceContext __instance, Player chooser)
+    {
+        try
+        {
+            if (!LocalSelfCoopContext.IsEnabled || !LocalSelfCoopContext.UseSingleAdventureMode)
+            {
+                return;
+            }
+
+            if (RunManager.Instance.NetService is not LocalLoopbackHostGameService)
+            {
+                return;
+            }
+
+            if (chooser == null || !LocalSeatSource.IsLocalSeat(chooser.NetId))
+            {
+                return;
+            }
+
+            // GameAction 已生成 ⇒ 不是首次发起（后续调用只会走"暂停/恢复"，身份判据已在首次生效）。
+            if (__instance.GameAction != null)
+            {
+                return;
+            }
+
+            ulong? localPlayerId = SynchronizerLocalPlayerId.TryRead(__instance, typeof(HookPlayerChoiceContext));
+            if (localPlayerId == null || localPlayerId.Value == chooser.NetId)
+            {
+                return;
+            }
+
+            _mismatchCount++;
+            string key = $"{localPlayerId}->{chooser.NetId}";
+            if (_lastLoggedKey == key)
+            {
+                return;
+            }
+
+            _lastLoggedKey = key;
+            LocalMultiControlLogger.Info(
+                $"[探针] hook 选牌本地身份与发起者不一致（只记录、不改行为，动作可能不入队）: "
+                + $"chooser={chooser.NetId}, _localPlayerId={localPlayerId}, "
+                + $"owner={__instance.Owner?.NetId.ToString() ?? "null"}, "
+                + $"source={__instance.Source?.GetType().Name ?? "none"}, count={_mismatchCount}");
+        }
+        catch (Exception exception)
+        {
+            // 探针出问题绝不能影响选牌本身。
+            LocalMultiControlLogger.Warn($"[探针] hook 选牌身份检查失败（已忽略）: {exception.GetType().Name}: {exception.Message}");
+        }
+    }
+}

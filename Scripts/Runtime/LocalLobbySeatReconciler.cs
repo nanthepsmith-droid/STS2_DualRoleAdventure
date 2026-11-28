@@ -26,8 +26,13 @@ namespace LocalMultiControl.Scripts.Runtime;
 /// </summary>
 internal static class LocalLobbySeatReconciler
 {
-    /// <summary>本地伪席位的默认进阶等级（`AddLocalHostPlayerInternal` 的第 2 个参数）。</summary>
+    /// <summary>本地伪席位的默认进阶等级（`AddLocalHostPlayerInternal` 的第 2 个参数：标准档上限 10）。</summary>
     internal const int MaxLocalAscensionLevel = 10;
+
+    /// <summary>
+    /// `AddLocalHostPlayerInternal` 的第 3 个参数：Blitz 是独立轨道，上限 **5**（0.114）。给 10 属于越界。
+    /// </summary>
+    internal const int MaxLocalBlitzAscensionLevel = 5;
 
     /// <summary>
     /// 把大厅的本地席位对齐到 <paramref name="targetPlayerIds"/>：
@@ -63,8 +68,11 @@ internal static class LocalLobbySeatReconciler
 
             loopbackService.SetCurrentSenderId(playerId);
             // 0.113：AddLocalHostPlayerInternal 新增第三参 maxBlitzAscension（新模式 Blitz 的进阶上限）；
-            // 本地回环不区分模式，两个上限都给满。
-            _ = lobby.AddLocalHostPlayerInternal(serializableUnlockState, MaxLocalAscensionLevel, MaxLocalAscensionLevel);
+            // 0.114：两条轨道上限不同（标准 10 / Blitz 5），各自给满模式上限，别拿 10 去填 Blitz。
+            _ = lobby.AddLocalHostPlayerInternal(
+                serializableUnlockState,
+                MaxLocalAscensionLevel,
+                MaxLocalBlitzAscensionLevel);
             added++;
         }
 

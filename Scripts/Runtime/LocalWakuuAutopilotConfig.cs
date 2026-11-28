@@ -279,6 +279,24 @@ internal static class LocalWakuuAutopilotConfig
     /// </summary>
     public static bool SeatStatusBadge { get; private set; } = true;
 
+    /// <summary>
+    /// 前台角色脚下光环（r410，默认开）：纯视觉标记，12 席时一眼看出当前是谁在行动。
+    /// 见 <see cref="LocalForegroundAuraUi"/> / <see cref="PartyStatusVisibilityPolicy"/> 同批的视觉项。
+    /// </summary>
+    public static bool ActiveSeatAura { get; private set; } = true;
+
+    /// <summary>
+    /// 背景角色血条/格挡条条件常显（r410，默认开）：只显「血量不满 或 格挡 &gt; 0」的席位，满血无格挡照旧隐藏。
+    /// 判据在 <see cref="PartyStatusVisibilityPolicy"/>。
+    /// </summary>
+    public static bool AlwaysShowPartyStatus { get; private set; } = true;
+
+    /// <summary>
+    /// 「Progress parse」校验噪音过滤（r410，默认开）：只压「未知 mod 内容 + 非致命」这一类。
+    /// 判据与汇总在 <see cref="ProgressParseNoisePolicy"/>。
+    /// </summary>
+    public static bool ProgressParseNoiseFilter { get; private set; } = true;
+
 
     /// <summary>
     /// **极速模式（Blitz）商店自动购买**（默认关，2026-11-23）：进店即替所有瓦库形态席位按
@@ -423,6 +441,9 @@ internal static class LocalWakuuAutopilotConfig
                     case nameof(WakuuConfigData.statBadge): data.statBadge = value; break;
                     case nameof(WakuuConfigData.petHpBadge): data.petHpBadge = value; break;
                     case nameof(WakuuConfigData.seatStatusBadge): data.seatStatusBadge = value; break;
+                    case nameof(WakuuConfigData.activeSeatAura): data.activeSeatAura = value; break;
+                    case nameof(WakuuConfigData.alwaysShowPartyStatus): data.alwaysShowPartyStatus = value; break;
+                    case nameof(WakuuConfigData.progressParseNoiseFilter): data.progressParseNoiseFilter = value; break;
                     case nameof(WakuuConfigData.blitzShopAutoBuy): data.blitzShopAutoBuy = value; break;
                     case nameof(WakuuConfigData.skipTurnStartDrawAnim): data.skipTurnStartDrawAnim = value; break;
                     case nameof(WakuuConfigData.fastVakuuPlay): data.fastVakuuPlay = value; break;
@@ -858,7 +879,7 @@ internal static class LocalWakuuAutopilotConfig
                 + $"shopAssistBuyRelics={data.shopAssistBuyRelics}, shopAssistBuyPotions={data.shopAssistBuyPotions}, "
                 + $"shopAssistBuyRemoval={data.shopAssistBuyRemoval}, "
                 + $"blitzShopAutoBuy={data.blitzShopAutoBuy}, "
-                + $"statBadge={data.statBadge}, " + $"statBadgeCorner={WakuuStatBadgeCorner.Normalize(data.statBadgeCorner)}, statBadgeSource={WakuuStatBadgeSource.Normalize(data.statBadgeSource)}, petHpBadge={data.petHpBadge}, seatStatusBadge={data.seatStatusBadge}, skipTurnStartDrawAnim={data.skipTurnStartDrawAnim}, fastVakuuPlay={data.fastVakuuPlay}, vakuuPlayQueue={data.vakuuPlayQueue}, vakuuPlayOverlap={data.vakuuPlayOverlap}, vakuuViewMode={WakuuViewModes.Normalize(data.vakuuViewMode)}, "
+                + $"statBadge={data.statBadge}, " + $"statBadgeCorner={WakuuStatBadgeCorner.Normalize(data.statBadgeCorner)}, statBadgeSource={WakuuStatBadgeSource.Normalize(data.statBadgeSource)}, petHpBadge={data.petHpBadge}, seatStatusBadge={data.seatStatusBadge}, activeSeatAura={data.activeSeatAura}, alwaysShowPartyStatus={data.alwaysShowPartyStatus}, progressParseNoiseFilter={data.progressParseNoiseFilter}, skipTurnStartDrawAnim={data.skipTurnStartDrawAnim}, fastVakuuPlay={data.fastVakuuPlay}, vakuuPlayQueue={data.vakuuPlayQueue}, vakuuPlayOverlap={data.vakuuPlayOverlap}, vakuuViewMode={WakuuViewModes.Normalize(data.vakuuViewMode)}, "
                 + $"personalTier={NormalizePersonalTier(data.personalTier) ?? CharacterFirstTier}, "
                 + $"purifyVakuu={data.purifyVakuu}, uniteVakuu={data.uniteVakuu}, "
                 + $"refineVakuu={data.refineVakuu}, "
@@ -934,6 +955,9 @@ internal static class LocalWakuuAutopilotConfig
         StatBadgeSource = WakuuStatBadgeSource.Normalize(data.statBadgeSource);
         PetHpBadge = data.petHpBadge;
         SeatStatusBadge = data.seatStatusBadge;
+        ActiveSeatAura = data.activeSeatAura;
+        AlwaysShowPartyStatus = data.alwaysShowPartyStatus;
+        ProgressParseNoiseFilter = data.progressParseNoiseFilter;
         BlitzShopAutoBuy = data.blitzShopAutoBuy;
         SkipTurnStartDrawAnim = data.skipTurnStartDrawAnim;
         FastWakuuPlay = data.fastVakuuPlay;

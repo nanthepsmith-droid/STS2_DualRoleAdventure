@@ -13,6 +13,7 @@ using MegaCrit.Sts2.Core.Nodes;
 using MegaCrit.Sts2.Core.Nodes.Screens.CharacterSelect;
 using MegaCrit.Sts2.Core.Nodes.Vfx;
 using MegaCrit.Sts2.Core.Platform;
+using MegaCrit.Sts2.Core.Runs;
 using MegaCrit.Sts2.Core.Saves;
 using MegaCrit.Sts2.Core.Saves.Runs;
 using MegaCrit.Sts2.Core.Unlocks;
@@ -24,6 +25,13 @@ internal static class LocalSelfCoopContext
     private const int MinLocalPlayerCount = SelfCoopSessionState.MinLocalPlayerCount;
     public const int MaxLocalPlayerCount = SelfCoopSessionState.MaxLocalPlayerCount;
     private const int MaxLocalAscensionLevel = 10;
+
+    /// <summary>
+    /// Blitz（闪电战）是**独立的一条进阶轨道**，上限 5（`SaveManager.Progress.MaxBlitzAscension`、
+    /// `StartRunLobby.MaxAscension` 按模式取 min：`StartRunLobby.cs:355`）。0.114 前我们两个上限都塞 10，
+    /// 对 Blitz 是**越界值**：席位声明"可玩到进阶 10"，而模式表只到 5。上游 v1.34 的 0.114 适配同款修正。
+    /// </summary>
+    private const int MaxLocalBlitzAscensionLevel = 5;
 
     /// <summary>
     /// 会话级可变状态的**唯一载体**（R5-3）。下面所有转发成员的名字与可见性保持原样 ⇒ 调用点零改动；
@@ -784,7 +792,6 @@ internal static class LocalSelfCoopContext
 
         UnlockState unlockState = SaveManager.Instance.GenerateUnlockStateFromProgress();
         SerializableUnlockState serializableUnlockState = unlockState.ToSerializable();
-        int maxAscension = MaxLocalAscensionLevel;
 
         List<ulong> targetPlayerIds = _localPlayerIds.Take(targetCount).ToList();
 
@@ -797,8 +804,11 @@ internal static class LocalSelfCoopContext
             }
 
             NetService.SetCurrentSenderId(playerId);
-            // 0.113：第三个参数是 maxBlitzAscension（新模式 Blitz）；本地回环两个上限都给满。
-            _ = lobby.AddLocalHostPlayerInternal(serializableUnlockState, maxAscension, maxAscension);
+            // 0.113：第三个参数是 maxBlitzAscension（新模式 Blitz）；0.114 起 Blitz 上限是 5（不是 10）。
+            _ = lobby.AddLocalHostPlayerInternal(
+                serializableUnlockState,
+                MaxLocalAscensionLevel,
+                MaxLocalBlitzAscensionLevel);
         }
 
         List<ulong> removablePlayerIds = _localPlayerIds
@@ -862,27 +872,36 @@ internal static class LocalSelfCoopContext
         {
             StartRunLobbyPlayer player = lobby.Players[i];
             // 0.113：maxMultiplayerAscensionUnlocked 拆成 maxStandardAscension / maxBlitzAscension（新模式 Blitz）。
-            if (player.maxStandardAscension >= MaxLocalAscensionLevel)
+            // 0.114：两条轨道上限不同（标准 10 / Blitz 5），**分别**补满；只判标准会漏掉 Blitz 席位。
+            bool standardShort = player.maxStandardAscension < MaxLocalAscensionLevel;
+            bool blitzShort = player.maxBlitzAscension < MaxLocalBlitzAscensionLevel;
+            if (!standardShort && !blitzShort)
             {
                 continue;
             }
 
-            player.maxStandardAscension = MaxLocalAscensionLevel;
+            player.maxStandardAscension = Math.Max(player.maxStandardAscension, MaxLocalAscensionLevel);
+            player.maxBlitzAscension = Math.Max(player.maxBlitzAscension, MaxLocalBlitzAscensionLevel);
             lobby.Players[i] = player;
             lobby.LobbyListener.PlayerChanged(player);
             changed = true;
         }
 
+        // 模式上限不同：`StartRunLobby.MaxAscension` 本身按模式取 min（`StartRunLobby.cs:355`），
+        // 这里改的是 backing field，必须自己按模式给值，否则 Blitz 大厅会被抬到标准档的 10。
+        int modeMaxAscension = lobby.GameMode == GameMode.Blitz
+            ? MaxLocalBlitzAscensionLevel
+            : MaxLocalAscensionLevel;
         int currentMaxAscension = lobby.MaxAscension;
-        if (currentMaxAscension < MaxLocalAscensionLevel)
+        if (currentMaxAscension < modeMaxAscension)
         {
             AccessTools.Field(typeof(StartRunLobby), "<MaxAscension>k__BackingField")
-                ?.SetValue(lobby, MaxLocalAscensionLevel);
+                ?.SetValue(lobby, modeMaxAscension);
             lobby.LobbyListener.MaxAscensionChanged();
             changed = true;
         }
 
-        int clampedAscension = Math.Clamp(lobby.Ascension, 0, MaxLocalAscensionLevel);
+        int clampedAscension = Math.Clamp(lobby.Ascension, 0, modeMaxAscension);
         if (lobby.Ascension != clampedAscension)
         {
             lobby.SyncAscensionChange(clampedAscension);
@@ -892,7 +911,7 @@ internal static class LocalSelfCoopContext
         if (changed)
         {
             LocalMultiControlLogger.Info(
-                $"已为本地多控开放完整进阶难度(0-{MaxLocalAscensionLevel})：players={lobby.Players.Count}, source={source}");
+                $"已为本地多控开放完整进阶难度(0-{modeMaxAscension}, mode={lobby.GameMode})：players={lobby.Players.Count}, source={source}");
         }
     }
 

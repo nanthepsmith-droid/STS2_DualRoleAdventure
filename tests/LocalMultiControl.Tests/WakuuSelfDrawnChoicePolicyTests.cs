@@ -80,6 +80,49 @@ public class WakuuSelfDrawnChoicePolicyTests
             "不在窗口内（如真人自己操作该席位）⇒ 绝不代点");
     }
 
+    // ---- IsAutoAnswerSeat：作用域外自动作答的席位口径（瓦库 + 临时席位，r410）----
+    [Test]
+    public void 自动作答席位_瓦库维持六项口径且临时席位只要求会话三件套()
+    {
+        // 瓦库：与 IsManagedWakuuSeat 完全一致（含非后台托管档仍不放行）。
+        Assert.That(AutoAnswer(vakuu: true, temporarySeat: false), Is.True);
+        Assert.That(AutoAnswer(vakuu: true, temporarySeat: false, backgroundMode: false), Is.False, "非后台托管档不放行");
+        Assert.That(AutoAnswer(vakuu: false, temporarySeat: false), Is.False, "非瓦库形态的真人席位不动");
+
+        // 临时席位（战神）：它不在 runState.Players 里、也不是瓦库形态，
+        // 只要本地多控 + 单人冒险 + 本地回环就自动作答（否则空结果 ⇒ 牌照打、效果空转）。
+        Assert.That(AutoAnswer(vakuu: false, temporarySeat: true), Is.True);
+        Assert.That(AutoAnswer(vakuu: false, temporarySeat: true, isLocalSeat: false), Is.True, "临时席位不是本地席位");
+        Assert.That(
+            AutoAnswer(vakuu: false, temporarySeat: true, backgroundMode: false),
+            Is.True,
+            "临时席位与瓦库后台档无关：它永远由托管驱动");
+
+        // 会话三件套缺一不可。
+        Assert.That(AutoAnswer(vakuu: false, temporarySeat: true, enabled: false), Is.False);
+        Assert.That(AutoAnswer(vakuu: false, temporarySeat: true, singleAdventureMode: false), Is.False);
+        Assert.That(AutoAnswer(vakuu: false, temporarySeat: true, loopbackSession: false), Is.False);
+    }
+
+    private static bool AutoAnswer(
+        bool vakuu,
+        bool temporarySeat,
+        bool enabled = true,
+        bool singleAdventureMode = true,
+        bool loopbackSession = true,
+        bool isLocalSeat = true,
+        bool backgroundMode = true)
+    {
+        return WakuuSelfDrawnChoicePolicy.IsAutoAnswerSeat(
+            enabled,
+            singleAdventureMode,
+            loopbackSession,
+            isLocalSeat,
+            backgroundMode,
+            vakuuFormMode: vakuu,
+            temporarySeat: temporarySeat);
+    }
+
     private static bool Policy(
         bool enabled,
         bool singleAdventureMode,
