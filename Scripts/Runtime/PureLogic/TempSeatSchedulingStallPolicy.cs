@@ -22,6 +22,12 @@ namespace LocalMultiControl.Scripts.Runtime;
 /// </list>
 /// 其它拒绝（`no-playable-cards` / `player-ready-to-end-turn` / `overlay-open` …）都有明确的别的收口路径，
 /// 计进来只会在正常回合里误杀战神的出牌权。
+///
+/// ⚠ **2026-11-28 追加（r410 实机）**：这两种拒绝**只在"桌上没有任何出牌循环在飞"时才算数**。
+/// 实测一局 34 次兜底收口全部是 `selector-scope-busy`，而那个 busy 来自另一席正在跑的长出牌循环
+/// （单张 700~1000ms、cap 60 ⇒ 一段循环轻松超过 8s）—— 这不是卡死，是正常排队。
+/// 运行时闸门见 `LocalMultiControlRuntime.NoteTempSeatSchedulingRejected`
+/// （`HasAnyPlayLoopInFlight` 为真时直接清掉计时）。
 /// </summary>
 internal static class TempSeatSchedulingStallPolicy
 {

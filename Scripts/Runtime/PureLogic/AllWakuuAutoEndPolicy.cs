@@ -35,7 +35,7 @@ internal enum AllWakuuAutoEndBlockReason
     /// <summary>选择器作用域在飞（同一件事的另一层记账，见 <see cref="SelectorScopeLeaseBook"/>）。</summary>
     SelectorScopeInFlight,
 
-    /// <summary>不是全瓦库局：有真人 / 第三方 Bot / 临时席位以外的活神位（**绝不抢真人的最后一张牌**）。</summary>
+    /// <summary>不是全瓦库局，且**还有真人/非托管席位没结束回合**（**绝不抢真人的最后一张牌**）。</summary>
     NotAllSeatsHosted,
 
     /// <summary>还有托管席位手上有托管能打的牌（判据必须走 `HasHostedPlayableCards`，不许绕开）。</summary>
@@ -63,6 +63,7 @@ internal readonly record struct AllWakuuAutoEndInputs(
     bool PlayLoopInFlight,
     bool SelectorScopeInFlight,
     bool AllAliveSeatsHosted,
+    bool AllHumanSeatsEndedTurn,
     bool NoHostedSeatHasPlayableCard,
     bool HasPendingSeatToEnd,
     bool AlreadyAutoEndedThisRound);
@@ -80,8 +81,9 @@ internal readonly record struct AllWakuuAutoEndInputs(
 /// <list type="bullet">
 ///   <item>四项条件缺一不可：全员无托管可打牌 + 无在飞出牌租约 + 无待作答选择器 + 前台/真人席位也没牌
 ///   （r263 / r358 两次死锁都是"还该打的时候被抢收"）；</item>
-///   <item>只在**所有活着的可行动席位都是托管席位**时生效 —— 有真人席位的局不许抢
-///   （真人可能就想自己打最后一张）；</item>
+///   <item>**全瓦库局**（所有活着的可行动席位都是托管席位）直接生效；**有真人席位的局**
+///   只在「所有真人都已点了结束回合」之后生效（2026-11-28 用户口径）——
+///   真人没结束时一律不抢（真人可能就想自己打最后一张），真人一点完就让托管收口、不用再点一次；</item>
 ///   <item>判据里的"有没有牌可打"必须来自 `HasHostedPlayableCards`（托管口径：把"需要目标却没目标"
 ///   和"托管打它会抛"的牌剔掉），**不许绕开**；</item>
 ///   <item>命中后只调 `TryEndAllPlayersWhenNoCards`（照走台账 + `WakuuTurnEndOrigin.BeginModIssuedEnd()`），
@@ -149,8 +151,10 @@ internal static class AllWakuuAutoEndPolicy
             return AllWakuuAutoEndBlockReason.SelectorScopeInFlight;
         }
 
-        // 范围：有真人席位就一律不抢（真人可能想自己打）。
-        if (!inputs.AllAliveSeatsHosted)
+        // 范围：全瓦库局直接放行；有真人席位的局**只有真人全部点了结束回合之后**才允许
+        // （2026-11-28 用户口径：真人点完了，剩下的托管席位应当自己收口，不该让真人再点一次/干等）。
+        // 真人只要还没结束回合 ⇒ 一律不抢（他可能就想自己打最后一张）。
+        if (!inputs.AllAliveSeatsHosted && !inputs.AllHumanSeatsEndedTurn)
         {
             return AllWakuuAutoEndBlockReason.NotAllSeatsHosted;
         }

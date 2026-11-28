@@ -1792,6 +1792,40 @@ internal static class LocalWakuuRelicRuntime
     }
 
     /// <summary>
+    /// 桌上**任意一席**的出牌循环此刻是否还在飞（且不超过 <paramref name="maxAgeMs"/>）。
+    ///
+    /// 用途（2026-11-28，r410 实机日志定性）：战神「长时间调度不上」的 8s 兜底**不能**在
+    /// "有人正打着牌"的时候累计。实测一局 34 次误杀都是 `reason=selector-scope-busy`，
+    /// 而那个 busy 来自**别的席位（或它自己）正在跑一段 8s+ 的长出牌循环** —— 这属于正常排队，
+    /// 不是卡住；按旧口径 8 秒到点就把战神回合强行结束，它手上还剩的牌就永远打不出去了
+    /// （用户 2026-11-28：「我点结束回合，战神那一席也被结束（它还有牌没打）」）。
+    ///
+    /// ⚠ 真卡死的循环由 `HostedWatchdogKeyPolicy.IsStuckInFlight` 在调度侧按年龄清账，
+    /// 这里同样按年龄过滤 ⇒ 超龄的记账不会把兜底永远按住。
+    /// </summary>
+    internal static bool HasAnyPlayLoopInFlight(long maxAgeMs)
+    {
+        if (_watchdogInFlight.Count == 0)
+        {
+            return false;
+        }
+
+        long nowMs = (long)Time.GetTicksMsec();
+        foreach (string key in _watchdogInFlight)
+        {
+            if (_watchdogStartedAtMs.TryGetValue(key, out long startedAtMs)
+                && startedAtMs > 0L
+                && nowMs >= startedAtMs
+                && nowMs - startedAtMs <= maxAgeMs)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
     /// r326：该席位的**出牌循环**此刻是否还在飞（且不超过 <paramref name="maxAgeMs"/>）。
     ///
     /// 用途：结束回合门每帧都要"扫整桌手牌"判断托管还有没有牌可打，而**正在飞的那一席一定还有牌**
