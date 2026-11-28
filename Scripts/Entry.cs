@@ -1022,7 +1022,12 @@ public partial class Entry
     //   `POMMEL_STRIKE`（剑柄打击）/ `SETUP_STRIKE` 被当成基础打击（权重 5 &gt; 防御 4）⇒ 用户报
     //   「不删防御、把过渡牌删了」。现在 `ClassifyCard` 要求 id 带 STRIKE/DEFEND **且** 稀有度 = Basic；
     //   六个调用点（选牌 / 商店采购 / 极速商店）统一传 `(int)card.Rarity`；未知稀有度退回旧口径。
-    private const string BuildMarker = "Revival v1.50.1 (game v0.114.0, marker=2026-11-28-r413)";
+    // r414（2026-11-28）：**建筑师共享事件的归属迁到 Act4Coordinator**（用户口径：建筑师相关接管统一由
+    //   第四幕协调器负责）—— 删除 `TheArchitectSharedEventPatch`（`EventModel.IsShared` getter postfix）+
+    //   `PatchDomainMap` 登记 + 目标基线一行。协调器侧 a4c24 用反射读 `LocalSelfCoopContext.IsEnabled`
+    //   做同款判定（仅本地多控 + `TheArchitect` + `Players ≥ 2`），锚点 `[shared] 建筑师事件已按【共享事件】处理`。
+    //   用户已确认：协调器缺席/禁用时建筑师退回原版（各席位各答各的）可以接受。
+    private const string BuildMarker = "Revival v1.50.1 (game v0.114.0, marker=2026-11-28-r414)";
 
     private static Harmony? _harmony;
 
