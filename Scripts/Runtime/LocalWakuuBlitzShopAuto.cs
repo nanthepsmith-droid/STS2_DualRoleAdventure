@@ -519,7 +519,7 @@ internal static class LocalWakuuBlitzShopAuto
     private static bool IsBasicCard(CardModel card)
     {
         WakuuCardKind kind = WakuuPriorityPicking.ClassifyCard(
-            card.Id.Entry, (int)card.Type, card.IsSlyThisTurn);
+            card.Id.Entry, (int)card.Type, card.IsSlyThisTurn, (int)card.Rarity);
         return kind is WakuuCardKind.BasicStrike or WakuuCardKind.BasicDefend;
     }
 
@@ -578,7 +578,7 @@ internal static class LocalWakuuBlitzShopAuto
             }
 
             WakuuCardKind kind = WakuuPriorityPicking.ClassifyCard(
-                card.Id.Entry, (int)card.Type, card.IsSlyThisTurn);
+                card.Id.Entry, (int)card.Type, card.IsSlyThisTurn, (int)card.Rarity);
             bool basic = kind is WakuuCardKind.BasicStrike or WakuuCardKind.BasicDefend;
             // 【愧疚】仍算诅咒（SelfRemovingCurse 只影响删除档位，不改变"这是坏牌"的判定）。
             bool junk = kind is WakuuCardKind.Curse or WakuuCardKind.SelfRemovingCurse or WakuuCardKind.Status || basic;

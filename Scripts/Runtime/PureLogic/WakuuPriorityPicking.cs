@@ -65,6 +65,8 @@ internal enum WakuuCardKind
 /// 规则表（§9.2）：
 ///   Remove（删除）：Curse &gt; Status &gt; Strike &gt; 基础防御 &gt; **SelfRemovingCurse【愧疚】（r400）** &gt;
 ///        **过渡牌（一层抓取率高、二/三层低，按落差降序；2026-11-18）** &gt; 其余 &gt; **Quest（最后，r353）**
+///        —— **已附魔的打击/防御各降一档**（打 5→4、防 4→3），同档内再**优先删未附魔**的那张
+///        （2026-11-28 两轮，见 <c>enchantedFlags</c> / <see cref="RankPriorityOf"/>）
 ///   【愧疚】自己会在 5 场战斗后离场 ⇒ 删它等于白烧一次删除，排到 打击/防御 之后（仍在「其余」之前：
 ///   宁可删它也不删一张能用的牌）。其它场景它与普通诅咒同档。
 ///   Exhaust（消耗）：Curse &gt; Status &gt; Quest &gt; Strike &gt; 基础防御 &gt; 其余（r365 与删除拆开）
@@ -81,6 +83,11 @@ internal enum WakuuCardKind
 /// 跨场景对 Sly 的默认语义：Remove 视同 Other（不优先消耗正面牌）；Copy 视同 Other（可优先复制）；
 /// Transform 硬排除（变掉会失去奇巧白嫖机制）。
 ///
+/// ⚠ **"基础打击 / 基础防御"= id 带 STRIKE/DEFEND **且** 稀有度 = `CardRarity.Basic`**（2026-11-28）：
+/// 原版各角色的 Strike/Defend 都是 Basic，而 `POMMEL_STRIKE`（剑柄打击）/ `SETUP_STRIKE` 这些
+/// 正常牌虽然名字带 STRIKE 却是 Common ⇒ 归「其余」，不许抢在防御前面被删
+/// （实机：用户报"不删防御、把过渡牌删了"）。未知稀有度（老调用方传 -1）退回只按 id 判。
+///
 /// 实现要点：按类别给权重做稳定降序排列（同权重保持原序 = "从左到右"）。
 /// </summary>
 internal static class WakuuPriorityPicking
@@ -93,6 +100,9 @@ internal static class WakuuPriorityPicking
     public const int CardTypeStatus = 4;
     public const int CardTypeCurse = 5;
     public const int CardTypeQuest = 6;
+
+    /// <summary>与游戏枚举 <c>MegaCrit.Sts2.Core.Entities.Cards.CardRarity</c> 的 <c>Basic</c> 一致（纯函数里用 int）。</summary>
+    public const int CardRarityBasic = 1;
 
     /// <summary>Transform 场景硬排除类别的权重（远低于任何可选项）。</summary>
     private const int ExcludedPriority = -100;
@@ -173,9 +183,16 @@ internal static class WakuuPriorityPicking
     /// <summary>
     /// 按卡 id 与 CardType 枚举值把卡归入优先级类别。
     /// cardType 传 (int)CardModel.Type；id 传 CardModel.Id.Entry（裸 id，含 STRIKE/DEFEND 等命名）；
-    /// isSly 传 CardModel.IsSlyThisTurn（带奇巧标签或被效果临时赋予奇巧，优先级最高优先被弃）。
+    /// isSly 传 CardModel.IsSlyThisTurn（带奇巧标签或被效果临时赋予奇巧，优先级最高优先被弃）；
+    /// rarity 传 (int)CardModel.Rarity（**强烈建议传**，见下面的"基础卡"口径）。
+    ///
+    /// ⚠ **基础打击/防御必须同时满足"id 含 STRIKE/DEFEND"和"稀有度 = Basic"**（2026-11-28 第三刀）：
+    /// 只按 id 子串会误伤 **POMMEL_STRIKE（剑柄打击）/ SETUP_STRIKE** 这类名字里带 STRIKE 的正常牌 ——
+    /// 实机 r412 用户报「现在不删防御，把过渡牌删了」，真凶就是它们被归成了基础打击（权重 5 &gt; 防御 4）。
+    /// 原版基础卡（各角色的 Strike/Defend）稀有度都是 `CardRarity.Basic`，而 PommelStrike 是 Common。
+    /// 兼容口径：<paramref name="rarity"/> 传 -1（默认 / 老调用方）时退回只按 id 判断。
     /// </summary>
-    public static WakuuCardKind ClassifyCard(string? id, int cardType, bool isSly = false)
+    public static WakuuCardKind ClassifyCard(string? id, int cardType, bool isSly = false, int rarity = -1)
     {
         if (isSly)
         {
@@ -200,12 +217,14 @@ internal static class WakuuPriorityPicking
             return WakuuCardKind.Quest;
         }
 
-        if (cardType == CardTypeAttack && WakuuCardId.IsStrikeId(id))
+        bool basicRarity = rarity < 0 || rarity == CardRarityBasic;
+
+        if (cardType == CardTypeAttack && basicRarity && WakuuCardId.IsStrikeId(id))
         {
             return WakuuCardKind.BasicStrike;
         }
 
-        if (cardType == CardTypeSkill && WakuuCardId.IsDefendId(id))
+        if (cardType == CardTypeSkill && basicRarity && WakuuCardId.IsDefendId(id))
         {
             return WakuuCardKind.BasicDefend;
         }
@@ -233,11 +252,24 @@ internal static class WakuuPriorityPicking
     /// ⇒ 改按「诅咒 &gt; 状态 &gt; 打击 &gt; 防御 &gt; 其余」排（结果与变掉哪张无关，这时该把最烂的牌换掉）。
     /// 随机变化 / 判不出来的来源保持 <c>false</c>（旧顺序）。
     /// </param>
+    /// <param name="enchantedFlags">
+    /// 可选：**删除**场景的「已附魔」标记（下标对齐 kinds，true = 这张牌已有附魔）。
+    /// 2026-11-28 用户口径（两轮）：**附魔过的牌价值更高**，删除时要往后退：
+    /// <list type="bullet">
+    /// <item>已附魔的**打击 / 防御降一档**（打 5→4、防 4→3）—— 实机 r411 用户报「还有防御的情况下
+    ///   删了附魔过的打击」⇒ 现在未附魔防御会排在已附魔打击前面；</item>
+    /// <item>同档内再按「未附魔优先」比一次（<c>ThenBy</c>），并排在「过渡牌」分值**之前** ——
+    ///   别让过渡牌分值把一张已附魔的牌顶到前面去。</item>
+    /// </list>
+    /// 其它档位（诅咒/状态/愧疚/其余/任务）的档位一个字不动（诅咒与状态本来就不能附魔）。
+    /// 其它场景传 null 即可（该口径只在删除场景确认过）。
+    /// </param>
     public static List<int> RankIndicesByScenario(
         WakuuPickScenario scenario,
         IReadOnlyList<WakuuCardKind> kinds,
         IReadOnlyList<double>? transitionScores = null,
-        bool fixedTargetTransform = false)
+        bool fixedTargetTransform = false,
+        IReadOnlyList<bool>? enchantedFlags = null)
     {
         int count = kinds?.Count ?? 0;
         List<int> indices = new(count);
@@ -254,9 +286,58 @@ internal static class WakuuPriorityPicking
         // 容忍外部传 null（防御性），count 已在上面取到 0 时直接返回空序
         IReadOnlyList<WakuuCardKind> effectiveKinds = kinds ?? Array.Empty<WakuuCardKind>();
         return indices
-            .OrderByDescending((i) => PriorityOf(scenario, effectiveKinds[i], fixedTargetTransform))
+            .OrderByDescending((i) => RankPriorityOf(
+                scenario, effectiveKinds[i], fixedTargetTransform, IsEnchantedForTieBreak(scenario, enchantedFlags, i)))
+            .ThenBy((i) => IsEnchantedForTieBreak(scenario, enchantedFlags, i) ? 1 : 0)
             .ThenByDescending((i) => SecondaryScoreOf(scenario, transitionScores, i))
             .ToList();
+    }
+
+    /// <summary>
+    /// 「这张牌是否已有附魔」的次级比较（2026-11-28）。只在**删除**场景生效：
+    /// false（未附魔）排在 true（已附魔）前面 ⇒ 同档里先删没附魔的那张。
+    /// </summary>
+    private static bool IsEnchantedForTieBreak(
+        WakuuPickScenario scenario,
+        IReadOnlyList<bool>? enchantedFlags,
+        int index)
+    {
+        if (scenario != WakuuPickScenario.Remove
+            || enchantedFlags == null
+            || index < 0
+            || index >= enchantedFlags.Count)
+        {
+            return false;
+        }
+
+        return enchantedFlags[index];
+    }
+
+    /// <summary>
+    /// 排序用的档位值（2026-11-28 第二刀）：删除场景里**已附魔的打击/防御降一档**。
+    ///
+    /// 为什么不是"同档再比一次"就够：实机 r411 用户报「还有防御的情况下删了一张已附魔的打击」——
+    /// 打击(5) 本来就高于防御(4)，同档比较永远轮不到它。所以把已附魔的打击/防御各降 1
+    /// （打 5→4、防 4→3）⇒ 已附魔打击与未附魔防御同档，再靠 `ThenBy(未附魔优先)` 判给防御。
+    ///
+    /// ⚠ 只动这两档：诅咒/状态本来就不能附魔（`EnchantmentModel.CanEnchant` 排除 Status/Curse/Quest），
+    /// 「其余」档不降（降了会掉到任务牌下面，违背 r353「尽量不删任务牌」）。
+    /// </summary>
+    private static int RankPriorityOf(
+        WakuuPickScenario scenario,
+        WakuuCardKind kind,
+        bool fixedTargetTransform,
+        bool enchanted)
+    {
+        int priority = PriorityOf(scenario, kind, fixedTargetTransform);
+        if (scenario == WakuuPickScenario.Remove
+            && enchanted
+            && (kind == WakuuCardKind.BasicStrike || kind == WakuuCardKind.BasicDefend))
+        {
+            return priority - 1;
+        }
+
+        return priority;
     }
 
     /// <summary>同一优先级档内的次级比较分值（过渡牌：删除 / 变化两个场景用它）。</summary>

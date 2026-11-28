@@ -46,6 +46,35 @@ public class PriorityPickingTests
         Assert.That(K(id, cardType), Is.EqualTo((WakuuCardKind)expectedKind));
     }
 
+    // 2026-11-28（r412 实机后第三刀）：只按 id 子串会把 POMMEL_STRIKE / SETUP_STRIKE 这类
+    // 名字里带 STRIKE 的正常牌误判成"基础打击"（权重 5 > 防御 4）⇒ 用户报"不删防御删过渡牌"。
+    // 口径 = 基础打击/防御必须 **稀有度 = Basic**（原版 Strike/Defend 都是 Basic，PommelStrike 是 Common）。
+    [TestCase("STRIKE_IRONCLAD", ATK, 1, 2)]   // Basic ⇒ BasicStrike
+    [TestCase("DEFEND_IRONCLAD", SKL, 1, 1)]   // Basic ⇒ BasicDefend
+    [TestCase("POMMEL_STRIKE", ATK, 2, 0)]     // Common ⇒ Other
+    [TestCase("SETUP_STRIKE", ATK, 2, 0)]      // Common ⇒ Other
+    [TestCase("POMMEL_STRIKE", ATK, -1, 2)]    // 未知稀有度 ⇒ 退回旧口径（只按 id）
+    public void ClassifyCard_基础卡必须稀有度Basic(string id, int cardType, int rarity, int expectedKind)
+    {
+        Assert.That(
+            WakuuPriorityPicking.ClassifyCard(id, cardType, isSly: false, rarity: rarity),
+            Is.EqualTo((WakuuCardKind)expectedKind));
+    }
+
+    [Test]
+    public void Remove_名字带STRIKE的普通攻击牌_让给基础防御()
+    {
+        // 实机 r412：牌组里有 POMMEL_STRIKE（剑柄打击）与基础防御 ⇒ 该删防御。
+        List<WakuuCardKind> kinds = new()
+        {
+            WakuuPriorityPicking.ClassifyCard("POMMEL_STRIKE", ATK, isSly: false, rarity: 2),   // Common
+            WakuuPriorityPicking.ClassifyCard("DEFEND_IRONCLAD", SKL, isSly: false, rarity: 1), // Basic
+        };
+
+        List<int> ranked = WakuuPriorityPicking.RankIndicesByScenario(WakuuPickScenario.Remove, kinds);
+        Assert.That(ranked, Is.EqualTo(new[] { 1, 0 }), "基础防御先删，普通攻击牌归「其余」");
+    }
+
     // ---------------------------------------------------------------
     // Remove（删除）：Curse > Status > Strike > 基础防御 > 其余 > Quest
     // （r353 用户口径：瓦库「尽量不删任务牌」⇒ 任务牌从第三位挪到**最后**）
@@ -192,6 +221,146 @@ public class PriorityPickingTests
 
         Assert.That(withoutScores, Is.EqualTo(new[] { 1, 2, 0 }));
         Assert.That(allZero, Is.EqualTo(withoutScores));
+    }
+
+    // ---------------------------------------------------------------
+    // Remove 的「附魔往后退」（用户 2026-11-28 两轮口径）：
+    //   ① 同档内优先删未附魔 → ② 已附魔的打击/防御各降一档（打 5→4、防 4→3）。
+    //   起因：r411 实机「还有防御的情况下删了附魔过的打击」（防御 4 < 打击 5，同档比较轮不到它）。
+    // ---------------------------------------------------------------
+
+    [Test]
+    public void Remove_同档打击_优先删未附魔的那张()
+    {
+        List<WakuuCardKind> kinds = new()
+        {
+            K("STRIKE_IRONCLAD", ATK),   // 已附魔
+            K("STRIKE_IRONCLAD", ATK),   // 未附魔
+        };
+
+        List<int> ranked = WakuuPriorityPicking.RankIndicesByScenario(
+            WakuuPickScenario.Remove,
+            kinds,
+            transitionScores: null,
+            fixedTargetTransform: false,
+            enchantedFlags: new[] { true, false });
+
+        Assert.That(ranked, Is.EqualTo(new[] { 1, 0 }), "未附魔的打击先删");
+    }
+
+    [Test]
+    public void Remove_已附魔打击让给未附魔防御_实机r411场景()
+    {
+        List<WakuuCardKind> kinds = new()
+        {
+            K("STRIKE_IRONCLAD", ATK),     // 已附魔（降一档 ⇒ 4）
+            K("DEFEND_IRONCLAD", SKL),     // 未附魔（防御 4）
+        };
+
+        List<int> ranked = WakuuPriorityPicking.RankIndicesByScenario(
+            WakuuPickScenario.Remove,
+            kinds,
+            transitionScores: null,
+            fixedTargetTransform: false,
+            enchantedFlags: new[] { true, false });
+
+        Assert.That(ranked, Is.EqualTo(new[] { 1, 0 }), "未附魔防御先删，不动已附魔的打击");
+    }
+
+    [Test]
+    public void Remove_已附魔打击仍优先于未附魔的普通牌()
+    {
+        List<WakuuCardKind> kinds = new()
+        {
+            K("FLAME_BARRIER", SKL),       // 未附魔，但不是打击/防御（其余 = 1）
+            K("STRIKE_IRONCLAD", ATK),     // 已附魔打击（5−1 = 4）
+        };
+
+        List<int> ranked = WakuuPriorityPicking.RankIndicesByScenario(
+            WakuuPickScenario.Remove,
+            kinds,
+            transitionScores: null,
+            fixedTargetTransform: false,
+            enchantedFlags: new[] { false, true });
+
+        Assert.That(ranked, Is.EqualTo(new[] { 1, 0 }), "降一档后仍是垃圾牌，不越到普通牌后面");
+    }
+
+    [Test]
+    public void Remove_已附魔防御仍优先于未附魔普通牌与任务牌()
+    {
+        List<WakuuCardKind> kinds = new()
+        {
+            K("NEOW_QUEST", QST),          // 任务牌（永远最后，不能因为附魔被顶到前面）
+            K("DEFEND_IRONCLAD", SKL),     // 已附魔防御（4−1 = 3）
+            K("FLAME_BARRIER", SKL),       // 未附魔其余（1）
+        };
+
+        List<int> ranked = WakuuPriorityPicking.RankIndicesByScenario(
+            WakuuPickScenario.Remove,
+            kinds,
+            transitionScores: null,
+            fixedTargetTransform: false,
+            enchantedFlags: new[] { false, true, false });
+
+        Assert.That(ranked, Is.EqualTo(new[] { 1, 2, 0 }), "已附魔防御 > 其余 > 任务牌");
+    }
+
+    [Test]
+    public void Remove_附魔优先比较排在过渡牌分值之前()
+    {
+        List<WakuuCardKind> kinds = new()
+        {
+            K("FLAME_BARRIER", SKL),       // 已附魔，其余档，过渡牌分值 0.9
+            K("BLOCK_UP", SKL),            // 未附魔，其余档，无过渡牌分值
+        };
+
+        List<int> ranked = WakuuPriorityPicking.RankIndicesByScenario(
+            WakuuPickScenario.Remove,
+            kinds,
+            transitionScores: new[] { 0.9, 0.0 },
+            fixedTargetTransform: false,
+            enchantedFlags: new[] { true, false });
+
+        Assert.That(ranked, Is.EqualTo(new[] { 1, 0 }), "过渡牌分值不能把已附魔的牌顶到前面");
+    }
+
+    [Test]
+    public void Remove_附魔不越级_诅咒仍然先删()
+    {
+        List<WakuuCardKind> kinds = new()
+        {
+            K("STRIKE_IRONCLAD", ATK),   // 未附魔打击
+            K("CURSE_OF_THE_BELL", CUR), // 已附魔诅咒
+        };
+
+        List<int> ranked = WakuuPriorityPicking.RankIndicesByScenario(
+            WakuuPickScenario.Remove,
+            kinds,
+            transitionScores: null,
+            fixedTargetTransform: false,
+            enchantedFlags: new[] { false, true });
+
+        Assert.That(ranked, Is.EqualTo(new[] { 1, 0 }), "档位优先：诅咒（哪怕附魔过）仍先删");
+    }
+
+    [Test]
+    public void 附魔次级比较只对删除场景生效()
+    {
+        List<WakuuCardKind> kinds = new()
+        {
+            K("FLAME_BARRIER", SKL),
+            K("BLOCK_UP", SKL),
+        };
+        bool[] enchanted = { true, false };
+
+        List<int> transform = WakuuPriorityPicking.RankIndicesByScenario(
+            WakuuPickScenario.Transform, kinds, null, false, enchanted);
+        List<int> exhaust = WakuuPriorityPicking.RankIndicesByScenario(
+            WakuuPickScenario.Exhaust, kinds, null, false, enchanted);
+
+        Assert.That(transform, Is.EqualTo(new[] { 0, 1 }), "变化场景不看附魔（保持原序）");
+        Assert.That(exhaust, Is.EqualTo(new[] { 0, 1 }), "消耗场景不看附魔（保持原序）");
     }
 
     [Test]

@@ -151,7 +151,7 @@ internal sealed class LocalWakuuStrategySelector : ICardSelector
                 // r401：带【永恒】词条的牌（如【进阶之灾】）删不了，别让它占住"有垃圾可删"这个位置。
                 candidates = options
                     .Where((c) => c != null && c.IsRemovable && WakuuCardPickPolicy.IsRemovableInJunkOnly(
-                        WakuuPriorityPicking.ClassifyCard(c.Id.Entry, (int)c.Type, c.IsSlyThisTurn)))
+                        WakuuPriorityPicking.ClassifyCard(c.Id.Entry, (int)c.Type, c.IsSlyThisTurn, (int)c.Rarity)))
                     .ToList();
                 if (candidates.Count == 0)
                 {
@@ -162,7 +162,7 @@ internal sealed class LocalWakuuStrategySelector : ICardSelector
             }
 
             List<WakuuCardKind> kinds = candidates
-                .Select((c) => WakuuPriorityPicking.ClassifyCard(c.Id.Entry, (int)c.Type, c.IsSlyThisTurn))
+                .Select((c) => WakuuPriorityPicking.ClassifyCard(c.Id.Entry, (int)c.Type, c.IsSlyThisTurn, (int)c.Rarity))
                 .ToList();
 
             // 删除 / 变化两个场景追加「过渡牌」次级分值：
@@ -174,8 +174,14 @@ internal sealed class LocalWakuuStrategySelector : ICardSelector
                     ? BuildTransitionScores(candidates, scenario)
                     : null;
 
+            // 删除（2026-11-28 用户口径）：同档优先删**未附魔**的那张 ——
+            // 附魔过的牌价值更高，别把一次删除机会烧在它身上。其它场景不做（用户只报了删除）。
+            IReadOnlyList<bool>? enchantedFlags = scenario == WakuuPickScenario.Remove
+                ? candidates.Select((c) => c.Enchantment != null).ToList()
+                : null;
+
             List<int> ranked = WakuuPriorityPicking.RankIndicesByScenario(
-                scenario, kinds, transitionScores, _transformFixedTarget);
+                scenario, kinds, transitionScores, _transformFixedTarget, enchantedFlags);
             List<CardModel> picked = ranked
                 .Take(maxSelect)
                 .Select((i) => candidates[i])
@@ -187,7 +193,7 @@ internal sealed class LocalWakuuStrategySelector : ICardSelector
                 + (scenario == WakuuPickScenario.Transform
                     ? $", 变化目标={(_transformFixedTarget ? "固定牌(先变诅咒/状态)" : "随机牌(先变打击/防御)")}"
                     : string.Empty)
-                + $", select={maxSelect}, picked={string.Join(",", picked.Select((c) => c.Id.Entry))}");
+                + $", select={maxSelect}, picked={string.Join(",", picked.Select(DescribePickedForLog))}");
             return picked;
         }
         catch (Exception exception)
@@ -201,6 +207,21 @@ internal sealed class LocalWakuuStrategySelector : ICardSelector
                     mode == WakuuChoiceModes.Rare ? (Func<CardModel, int>)RarityRank : null);
             }
         }
+    }
+
+    /// <summary>
+    /// 选牌日志里的单张描述（2026-11-28）：附魔过的牌加「(附魔)」后缀，
+    /// 这样「删除优先未附魔」这条规则在日志里一眼可验（锚点 = 删牌那句 `picked=`）。
+    /// </summary>
+    private static string DescribePickedForLog(CardModel? card)
+    {
+        if (card == null)
+        {
+            return "?";
+        }
+
+        string entry = card.Id?.Entry ?? "?";
+        return card.Enchantment != null ? $"{entry}(附魔)" : entry;
     }
 
     /// <summary>
