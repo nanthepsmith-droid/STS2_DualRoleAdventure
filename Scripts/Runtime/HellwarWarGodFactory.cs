@@ -1322,6 +1322,10 @@ internal static class HellwarWarGodFactory
             // r255（② 预设遗物）：补调"获得时"钩子（`AddRelicInternal` 不会替你调，见 HellwarWarGodRelics 注释）。
             await HellwarWarGodRelics.RunAfterObtainedAsync(presetRelics, tag);
 
+            // 2026-11-28（用户点名 待查-17）：补跑"战斗开始时"的遗物钩子 —— 战神是战斗内才造出来的，
+            // 原版的开战钩子早就跑完了（【破损核心】这类一颗球都不给）。只对本战神自己的遗物重放一次。
+            await HellwarWarGodRelics.RunCombatStartHooksAsync(creature.Player!, state, tag);
+
             // r253（2026-10-10 用户要求）：召唤当回合给战神一层【无实体】保命。
             await ApplySummonProtectionAsync(creature, tag);
 

@@ -2,9 +2,13 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
 using LocalMultiControl.Scripts.Runtime.PureLogic;
+using MegaCrit.Sts2.Core.Combat;
+using MegaCrit.Sts2.Core.Entities.Creatures;
 using MegaCrit.Sts2.Core.Entities.Players;
+using MegaCrit.Sts2.Core.GameActions.Multiplayer;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Models.Relics;
 
@@ -24,6 +28,12 @@ namespace LocalMultiControl.Scripts.Runtime;
 /// <item><b>逐动作 / 逐回合钩子</b>：`AfterCardPlayed` / `AfterDamageReceived` / `BeforeSideTurnEnd*` 之类
 ///   每个回合（或每次动作）都会再触发一次的钩子 —— 只要**没有** `TurnNumber &lt;= 1` 的分支就没问题。</item>
 /// </list>
+///
+/// 🆕 **2026-11-28（用户点名 待查-17）**：上面那条限制**对玩家自搓预设已放开** ——
+/// 生成收尾会补跑一次该战神自己的开战钩子（<see cref="RunCombatStartHooksAsync"/>：
+/// `BeforeCombatStart` / `BeforeCombatStartLate` / `BeforeSideTurnStart`），
+/// 所以【锚】【破损核心】这类"开战给 X / 第一回合给球"的遗物现在也能生效。
+/// 内置预设表仍保持原来的挑选口径（没必要为了"能跑"就换成更弱的组合）。
 ///
 /// ⚠ 三个必须记住的口径：
 /// <list type="bullet">
@@ -197,6 +207,149 @@ internal static class HellwarWarGodRelics
 
         return granted;
     }
+
+    /// <summary>
+    /// 补跑"战斗开始时"的遗物钩子（2026-11-28，用户点名 待查-17）。
+    ///
+    /// **问题**：战神是**战斗内**才造出来的（<see cref="HellwarWarGodFactory.TrySpawn"/>），
+    /// 而原版在 `CombatManager` 建战斗时就跑完了 `Hook.BeforeCombatStart` / `BeforeCombatStartLate`
+    /// （`CombatManager.cs:625`）⇒ 后造出来的席位天然错过。用户实机例子：
+    /// 给战神配【破损核心】（`CrackedCore`，战斗开始/第一回合生成闪电球）⇒ 一颗球都不给。
+    ///
+    /// **做法**：只对**该战神自己的**遗物重放一次（不是全桌 `Hook.BeforeCombatStart`，那会把别人的
+    /// 开战效果再触发一遍）：
+    /// <list type="number">
+    ///   <item>`AfterRoomEntered(当前房间)`（【金刚杵】那类"进战斗房给 X"）；</item>
+    ///   <item>`BeforeCombatStart()` / `BeforeCombatStartLate()`（【锚】那类"开战给格挡"）；</item>
+    ///   <item>`BeforeSideTurnStart` / `AfterSideTurnStart(Late)`（【破损核心】/【灯笼】那类其实是
+    ///     "第一回合开始"的钩子 —— 判定 `participants.Contains(Owner.Creature) &amp;&amp; TurnNumber &lt;= 1`，
+    ///     而战神的 `TurnNumber` 初值就是 1 ⇒ 召唤当回合补跑一次正好；下一回合它变成 2，不会重复触发）。</item>
+    /// </list>
+    ///
+    /// ⚠ 口径与坑：
+    /// <list type="bullet">
+    /// <item>**每场战斗每个席位只跑一次**（键 = 战斗身份 + 席位），避免重入（复活/再次召唤同一席位）；</item>
+    /// <item>单件遗物失败只 WARN，不影响召唤；整体异常也只 WARN；</item>
+    /// <item>只重放**遗物**：战神的卡牌/能力在召唤那一刻还没有"开战钩子"语义（卡在抽牌堆里，
+    ///   原版也只在建战斗时对它们跑一次），这里不碰；</item>
+    /// <item>与 R12（战神不参与战斗奖励）无关；这是"进场补票"，不是奖励。</item>
+    /// </list>
+    /// </summary>
+    internal static async Task RunCombatStartHooksAsync(Player player, CombatState combatState, string tag)
+    {
+        if (player?.Creature == null || combatState == null)
+        {
+            return;
+        }
+
+        string key = $"{RuntimeHelpers.GetHashCode(combatState)}:{player.NetId}";
+        if (_combatStartReplayed.Count > 512)
+        {
+            // 只是去重表，不参与任何决策；攒多了整表清掉即可（清空后最多多跑一次）。
+            _combatStartReplayed.Clear();
+        }
+
+        if (!_combatStartReplayed.Add(key))
+        {
+            return;
+        }
+
+        List<RelicModel> relics = player.Relics.ToList();
+        if (relics.Count == 0)
+        {
+            return;
+        }
+
+        int replayed = 0;
+        List<string> replayedNames = new();
+        List<string> failures = new();
+
+        foreach (RelicModel relic in relics)
+        {
+            try
+            {
+                await relic.BeforeCombatStart();
+                relic.InvokeExecutionFinished();
+                await relic.BeforeCombatStartLate();
+                relic.InvokeExecutionFinished();
+                replayed++;
+                replayedNames.Add(relic.Id.Entry);
+            }
+            catch (Exception exception)
+            {
+                failures.Add($"{relic.Id.Entry}:{exception.Message}");
+            }
+        }
+
+        // 第二段：`AfterRoomEntered`（【金刚杵】那类"进战斗房给 X"的钩子）。
+        // 传**当前房间实例** ⇒ 只有"是 CombatRoom 才生效"的遗物会触发（别的房型分支天然不命中）。
+        try
+        {
+            MegaCrit.Sts2.Core.Rooms.AbstractRoom? room = combatState.RunState?.CurrentRoom;
+            if (room != null)
+            {
+                foreach (RelicModel relic in relics)
+                {
+                    try
+                    {
+                        await relic.AfterRoomEntered(room);
+                        relic.InvokeExecutionFinished();
+                    }
+                    catch (Exception exception)
+                    {
+                        failures.Add($"{relic.Id.Entry}(进入房间):{exception.Message}");
+                    }
+                }
+            }
+        }
+        catch (Exception exception)
+        {
+            failures.Add($"进入房间段:{exception.Message}");
+        }
+
+        // 第三段：`BeforeSideTurnStart` / `AfterSideTurnStart`（【破损核心】/【灯笼】那类
+        // "第一回合开始"的钩子）。只对**该战神自己的**遗物调用；
+        // participants 传当前玩家侧全体 ⇒ `Contains(Owner.Creature)` 成立，
+        // 而战神的 `TurnNumber` 初值 1 ⇒ `TurnNumber <= 1` 的分支正好命中本回合。
+        try
+        {
+            List<Creature> participants = combatState.Players
+                .Where((candidate) => candidate?.Creature != null)
+                .Select((candidate) => candidate.Creature)
+                .ToList();
+            HookPlayerChoiceContext choiceContext = new(
+                player, player.NetId, MegaCrit.Sts2.Core.Entities.Multiplayer.GameActionType.CombatPlayPhaseOnly);
+            foreach (RelicModel relic in relics)
+            {
+                try
+                {
+                    await relic.BeforeSideTurnStart(choiceContext, CombatSide.Player, participants, combatState);
+                    relic.InvokeExecutionFinished();
+                    await relic.AfterSideTurnStart(CombatSide.Player, participants, combatState);
+                    relic.InvokeExecutionFinished();
+                    await relic.AfterSideTurnStartLate(CombatSide.Player, participants, combatState);
+                    relic.InvokeExecutionFinished();
+                }
+                catch (Exception exception)
+                {
+                    failures.Add($"{relic.Id.Entry}(回合开始):{exception.Message}");
+                }
+            }
+        }
+        catch (Exception exception)
+        {
+            failures.Add($"回合开始段:{exception.Message}");
+        }
+
+        LocalMultiControlLogger.Info(
+            $"{tag} 补跑战斗开始钩子: player={player.NetId}, 遗物={relics.Count} 件"
+            + $"（开战钩子={replayed} 件[{string.Join(", ", replayedNames)}], 失败={failures.Count}"
+            + (failures.Count > 0 ? $"[{string.Join(", ", failures)}]" : string.Empty)
+            + "）");
+    }
+
+    /// <summary>「补跑战斗开始钩子」的记账（战斗身份 + 席位，每场一次）。</summary>
+    private static readonly HashSet<string> _combatStartReplayed = new();
 
     /// <summary>
     /// 补调"获得时"钩子（<c>RelicModel.AfterObtained()</c>）—— **`AddRelicInternal` 不会替你调它**

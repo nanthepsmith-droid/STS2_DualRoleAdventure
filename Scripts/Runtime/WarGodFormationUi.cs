@@ -14,11 +14,20 @@ namespace LocalMultiControl.Scripts.Runtime;
 /// 战神立绘站位的**应用层**（r301）：把 <see cref="WarGodFormationPolicy"/> 算出的落点写到节点上。
 ///
 /// 触发点：每次召唤成功（`FinishSpawnAsync`）⇒ **重排该绑主名下全部战神**（幂等：按登记顺序重算）。
-/// 只动**战神自己的节点**（`GlobalPosition` + 解除原版"第二排置灰"），不碰真人与第三方单位。
+/// 只动**战神自己的节点**（`GlobalPosition` + 后排压暗），不碰真人与第三方单位。
 /// 任何异常只 WARN —— 站位是纯表现，绝不能影响召唤本身。
 /// </summary>
 internal static class WarGodFormationUi
 {
+    /// <summary>
+    /// 后排玩家立绘的压暗色（**照抄原版**：`NCombatRoom.PositionPlayersAndPets` 对第二排及以后的
+    /// 玩家 / 宠物写 <c>new Color(0.5f, 0.5f, 0.5f)</c>）。
+    ///
+    /// 2026-11-28 用户口径：「游戏里后排玩家立绘都是压暗的，战神现在不压暗，看起来突兀 ⇒ 战神也做成暗的」。
+    /// 旧实现（r307）是把它**恢复成白色**（当时怕玩家以为战神"没在场"）—— 现在按用户口径改回压暗。
+    /// </summary>
+    private static readonly Color BackRowDim = new(0.5f, 0.5f, 0.5f);
+
     /// <summary>
     /// 「拉开真人」只在原版支持的人数范围内做（<= 4）。人多到原版自己都排不下时，
     /// 硬按 4 人时代的 232px 下限去铺满屏幕反而更难看（r320，见 <see cref="SpreadRealPlayers"/>）。
@@ -386,16 +395,9 @@ internal static class WarGodFormationUi
                     Vector2 delta = new(points[i].X - node.GlobalPosition.X, points[i].Y - node.GlobalPosition.Y);
                     MoveWithPets(room, group[i], node, delta);
 
-                    // 原版对"第二排"的玩家会 `Visuals.Modulate` 置灰；战神不是后排小怪，
-                    // 恢复原色（否则玩家会以为它"没在场"）。
-                    try
-                    {
-                        node.Visuals.Modulate = new Color(1f, 1f, 1f, 1f);
-                    }
-                    catch (Exception)
-                    {
-                        // 视觉对象缺失时忽略：位置已经摆好了。
-                    }
+                    // 2026-11-28（用户口径）：战神与后排真人一样**压暗**（原版对第二排玩家写 0.5 灰）。
+                    // 只改 `Visuals.Modulate`：血条/名牌/前台光环都是独立节点，不会被压暗。
+                    DimWithPets(room, group[i], node);
 
                     placed.Add($"{group[i].NetId}@{points[i].X:0},{points[i].Y:0}");
                 }
@@ -408,6 +410,53 @@ internal static class WarGodFormationUi
         catch (Exception exception)
         {
             LocalMultiControlLogger.Warn($"{tag} 战神站位重排失败（已忽略，不影响召唤）: error={exception.Message}");
+        }
+    }
+
+    /// <summary>
+    /// 把战神立绘（连同它名下的宠物）压到后排暗色（2026-11-28）。
+    ///
+    /// 只碰 `Visuals.Modulate`：血条、名牌、前台光环都是别的节点，不会被压暗；
+    /// 单只失败只忽略（视觉对象缺失时位置已经摆好了）。
+    /// </summary>
+    private static void DimWithPets(NCombatRoom room, Player owner, NCreature node)
+    {
+        try
+        {
+            node.Visuals.Modulate = BackRowDim;
+        }
+        catch (Exception)
+        {
+            // 视觉对象缺失时忽略。
+        }
+
+        IReadOnlyList<Creature>? pets = owner.PlayerCombatState?.Pets;
+        if (pets == null || pets.Count == 0)
+        {
+            return;
+        }
+
+        foreach (Creature pet in pets)
+        {
+            if (pet == null)
+            {
+                continue;
+            }
+
+            NCreature? petNode = room.GetCreatureNode(pet);
+            if (petNode == null || !GodotObject.IsInstanceValid(petNode))
+            {
+                continue;
+            }
+
+            try
+            {
+                petNode.Visuals.Modulate = BackRowDim;
+            }
+            catch (Exception)
+            {
+                // 同上。
+            }
         }
     }
 
