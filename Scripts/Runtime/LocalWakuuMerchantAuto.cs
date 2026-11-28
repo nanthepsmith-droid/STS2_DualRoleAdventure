@@ -785,7 +785,7 @@ internal static class LocalWakuuMerchantAuto
                 }
 
                 WakuuCardKind kind = WakuuPriorityPicking.ClassifyCard(
-                    card.Id.Entry, (int)card.Type, card.IsSlyThisTurn);
+                    card.Id.Entry, (int)card.Type, card.IsSlyThisTurn, (int)card.Rarity);
                 if (WakuuCardPickPolicy.IsRemovableInJunkOnly(kind))
                 {
                     count++;
@@ -824,7 +824,7 @@ internal static class LocalWakuuMerchantAuto
                 }
 
                 WakuuCardKind kind = WakuuPriorityPicking.ClassifyCard(
-                    card.Id.Entry, (int)card.Type, card.IsSlyThisTurn);
+                    card.Id.Entry, (int)card.Type, card.IsSlyThisTurn, (int)card.Rarity);
                 if (WakuuCardPickPolicy.IsRemovalWorthyCurse(kind, card.IsRemovable))
                 {
                     count++;

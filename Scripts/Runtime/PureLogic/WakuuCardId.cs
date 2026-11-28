@@ -20,13 +20,22 @@ internal static class WakuuCardId
         return IsStrikeId(id) || IsDefendId(id);
     }
 
-    /// <summary>打击类基础卡识别：id 含 STRIKE（各角色变体、多级打击）。null 返回 false。</summary>
+    /// <summary>
+    /// 「名字里带 STRIKE」的卡识别：id 含 STRIKE（各角色变体、多级打击）。null 返回 false。
+    ///
+    /// ⚠ 它只是**子串匹配**：`POMMEL_STRIKE`（剑柄打击）/ `SETUP_STRIKE` 这类正常攻击牌也会命中。
+    /// 要判"基础打击"必须走 <see cref="WakuuPriorityPicking.ClassifyCard"/>（它还会校验稀有度 = Basic），
+    /// 别在别处直接拿本方法当"是基础打击"用（2026-11-28 实机：瓦库把过渡牌当基础打击删了）。
+    /// </summary>
     public static bool IsStrikeId(string? id)
     {
         return id != null && id.ToUpperInvariant().Contains("STRIKE", StringComparison.Ordinal);
     }
 
-    /// <summary>防御类基础卡识别：id 含 DEFEND（各角色变体、多级防御）。null 返回 false。</summary>
+    /// <summary>
+    /// 「名字里带 DEFEND」的卡识别：id 含 DEFEND（各角色变体、多级防御）。null 返回 false。
+    /// ⚠ 同 <see cref="IsStrikeId"/>：判"基础防御"要走 `ClassifyCard`（稀有度 = Basic）。
+    /// </summary>
     public static bool IsDefendId(string? id)
     {
         return id != null && id.ToUpperInvariant().Contains("DEFEND", StringComparison.Ordinal);
