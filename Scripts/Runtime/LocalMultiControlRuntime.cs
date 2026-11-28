@@ -153,6 +153,11 @@ internal static class LocalMultiControlRuntime
     private static readonly Dictionary<ulong, long> _tempSeatBlockedSinceMs = new();
 
     /// <summary>
+    /// 2026-11-28：`超距累计被跳过` 的去重键（`席位:回合`）—— 只在第一次说明"为什么没累计"，别每 100ms 刷。
+    /// </summary>
+    private static readonly HashSet<string> _tempSeatStallDeferredLogged = new();
+
+    /// <summary>
     /// 战神被挡多久算"卡死"（毫秒）。正常排队/并发让路都在 1~4 秒内结束（10 战神局最坏 ~4 秒），
     /// 8 秒仍被同一条理由挡回 = 等下去不会自己好。
     /// </summary>
@@ -333,6 +338,8 @@ internal static class LocalMultiControlRuntime
         _tickPlayableMemoRound = -1;
         // r358：战神"调度被挡"的计时（跨局必须清，否则上一局的计时会让新局的战神一入场就被兜底收口）。
         _tempSeatBlockedSinceMs.Clear();
+        // 2026-11-28：让开计时的去重键同样是跨局记账。
+        _tempSeatStallDeferredLogged.Clear();
         // r370：全瓦库自动收口的观察窗与被挡日志去重（退局后一律从头算）。
         ResetAllWakuuAutoEndState();
         LocalPerfProbe.Reset("run-cleanup");
@@ -1063,7 +1070,7 @@ internal static class LocalMultiControlRuntime
     ///
     /// **口径（四条，见 <see cref="AllWakuuAutoEndPolicy"/>）**：
     /// ① 判据 = 托管口径下全员无牌可打 + 无在飞出牌租约 + 无待作答选择器 + 没有该结束的席位；
-    /// ② 只在**所有活着的可行动席位都是托管席位**（瓦库形态 / 战神）时生效 —— 有真人席位一律不抢；
+    /// ② 范围：全瓦库局生效；有真人席位的局只在**真人都已结束回合**之后生效（2026-11-28 用户口径）；
     /// ③ 命中后只调 `TryEndAllPlayersWhenNoCards`（照走台账 + `WakuuTurnEndOrigin` 归因）；
     /// ④ 留 <see cref="AllWakuuAutoEndPolicy.QuietWindowMs"/> 观察窗，判据一掉回去就作废重算。
     /// </summary>
@@ -1098,6 +1105,7 @@ internal static class LocalMultiControlRuntime
             PlayLoopInFlight: facts.PlayLoopInFlight,
             SelectorScopeInFlight: LocalWakuuRelicRuntime.SelectorScopeInFlight() > 0,
             AllAliveSeatsHosted: facts.AllSeatsHosted,
+            AllHumanSeatsEndedTurn: facts.AllHumanSeatsEnded,
             NoHostedSeatHasPlayableCard: facts.NoPlayableCard,
             HasPendingSeatToEnd: facts.HasPendingSeat,
             AlreadyAutoEndedThisRound: _allPlayersAutoEndedRounds.Contains(combatState.RoundNumber)));
@@ -1190,7 +1198,8 @@ internal static class LocalMultiControlRuntime
 
             // 逐席**重新扫**（不用门里的 memo：隔了一帧，手牌/能量都可能变了）。
             DescribeAllWakuuTurn(combatState, null, out AllWakuuTurnFacts facts);
-            if (!facts.AllSeatsHosted || !facts.NoPlayableCard || facts.PlayLoopInFlight || !facts.HasPendingSeat)
+            bool scopeStillValid = facts.AllSeatsHosted || facts.AllHumanSeatsEnded;
+            if (!scopeStillValid || !facts.NoPlayableCard || facts.PlayLoopInFlight || !facts.HasPendingSeat)
             {
                 LocalMultiControlLogger.Info(
                     $"全瓦库局自动收口取消（状态已变）: round={combatState.RoundNumber}, {facts.Detail}, source={AllWakuuAutoEndSource}");
@@ -1212,6 +1221,7 @@ internal static class LocalMultiControlRuntime
     /// <summary>一次「全瓦库局面」的逐席事实（r370）。只在本文件内用，字段名就按判据命名。</summary>
     private readonly record struct AllWakuuTurnFacts(
         bool AllSeatsHosted,
+        bool AllHumanSeatsEnded,
         bool NoPlayableCard,
         bool HasPendingSeat,
         bool PlayLoopInFlight,
@@ -1233,6 +1243,7 @@ internal static class LocalMultiControlRuntime
         out AllWakuuTurnFacts facts)
     {
         bool allSeatsHosted = true;
+        bool allHumanSeatsEnded = true;
         bool noPlayableCard = true;
         bool hasPendingSeat = false;
         bool playLoopInFlight = false;
@@ -1255,11 +1266,19 @@ internal static class LocalMultiControlRuntime
 
             seats.Add(player.NetId);
 
-            // ① 不是托管席位（真人 / 第三方 Bot / 遗物被摘掉的瓦库）⇒ 全瓦库口径不成立。
+            // ① 不是托管席位（真人 / 第三方 Bot / 遗物被摘掉的瓦库）⇒ 全瓦库口径不成立；
+            //    但 2026-11-28 起允许另一种收口范围：**这些席位全部已经结束回合**之后，
+            //    剩下的托管席位也该自动收口（用户口径，见 AllWakuuAutoEndPolicy）。
             if (!LocalWakuuRelicRuntime.IsAutoplayHosted(player))
             {
                 allSeatsHosted = false;
-                blockers.Add($"{player.NetId}:not-hosted");
+                bool ready = CombatManager.Instance.IsPlayerReadyToEndTurn(player);
+                if (!ready)
+                {
+                    allHumanSeatsEnded = false;
+                }
+
+                blockers.Add($"{player.NetId}:not-hosted{(ready ? "(ready)" : string.Empty)}");
                 continue;
             }
 
@@ -1292,6 +1311,7 @@ internal static class LocalMultiControlRuntime
 
         facts = new AllWakuuTurnFacts(
             allSeatsHosted,
+            allHumanSeatsEnded,
             noPlayableCard,
             hasPendingSeat,
             playLoopInFlight,
@@ -1347,6 +1367,18 @@ internal static class LocalMultiControlRuntime
             return;
         }
 
+        // 2026-11-28（r410 实机定性）：**有人正在出牌时不许累计"卡住"**。
+        // 被挡的原因里 `selector-scope-busy` / `watchdog-in-flight` 多半是"别的席位（或它自己）
+        // 正在跑一段长出牌循环"——那是正常排队，不是卡死。旧口径 8 秒到点就替战神结束回合，
+        // 它手上剩下的牌就再也打不出去了（用户报的「点结束回合把战神回合也结束了」）。
+        // 真卡死（作用域泄漏/循环永不返回）由 `HasAnyPlayLoopInFlight` 的年龄过滤 + 调度侧超时兜住。
+        if (LocalWakuuRelicRuntime.HasAnyPlayLoopInFlight(PlayLoopInFlightTrustMs))
+        {
+            ClearTempSeatSchedulingStall(warGod.NetId);
+            NoteTempSeatStallDeferredOnce(warGod.NetId, combatState, reason);
+            return;
+        }
+
         long nowMs = (long)Time.GetTicksMsec();
         if (!_tempSeatBlockedSinceMs.TryGetValue(warGod.NetId, out long blockedSinceMs))
         {
@@ -1381,6 +1413,25 @@ internal static class LocalMultiControlRuntime
         {
             _tempSeatBlockedSinceMs.Remove(seatId);
         }
+    }
+
+    /// <summary>
+    /// 2026-11-28：「有出牌循环在飞 ⇒ 本次被挡不累计卡死」的自证锚点（每个 `席位:回合` 只打一条）。
+    ///
+    /// 之所以必须留锚点（不只是静默跳过）：这条改动会把「真的没累计」与「累计了但没到 8 秒」
+    /// 两种情况分开 —— 验收时按 `战神卡死计时已让开` 的条数对上"被挡但有人正在出牌"的次数即可。
+    /// </summary>
+    private static void NoteTempSeatStallDeferredOnce(ulong seatId, CombatState combatState, string reason)
+    {
+        string key = $"{combatState.RoundNumber}:{seatId}";
+        if (!_tempSeatStallDeferredLogged.Add(key))
+        {
+            return;
+        }
+
+        LocalMultiControlLogger.Info(
+            "战神卡死计时已让开（有出牌循环正在跑，属正常排队，不替它结束回合）: "
+            + $"seat={seatId}, reason={reason}, round={combatState.RoundNumber}");
     }
 
     /// <summary>
