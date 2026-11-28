@@ -1006,7 +1006,23 @@ public partial class Entry
     //   ③ **背景角色血条条件常显**（同节点 + `PartyStatusKeepVisiblePatch`，开关 `alwaysShowPartyStatus` 默认开）；
     //   ④ **临时席位（战神）选牌自动作答**（`WakuuSelfDrawnChoicePolicy.IsAutoAnswerSeat` 扩到临时席位，
     //   修 `TODO.md` §待查-16「SEANCE 选牌拿空结果 ⇒ 牌照打、效果空转」）。
-    private const string BuildMarker = "Revival v1.50.1 (game v0.114.0, marker=2026-11-28-r410)";
+    // r411（2026-11-28，用户点名的五条）：① 删牌**同档优先删未附魔**（`WakuuPriorityPicking` 新增 `enchantedFlags`，
+    //   只作最低次级比较；选牌日志的 `picked=` 会给附魔牌加 `(附魔)` 后缀）；
+    //   ② **全瓦库自动收口扩到"真人都已结束回合之后"**（`AllWakuuAutoEndPolicy` 新增 `AllHumanSeatsEndedTurn`）；
+    //   ③ 修**战神回合被 8s 兜底提前结束**（`HasAnyPlayLoopInFlight`：有人正在跑出牌循环时不计"卡死"，
+    //   锚点 `战神卡死计时已让开`）—— 实机 r410 一局 34 次误杀全是 `selector-scope-busy`；
+    //   ④ **战神立绘压暗**（照抄原版后排 `Color(0.5,0.5,0.5)`，血条/名牌/前台光环不受影响）；
+    //   ⑤ **战神补跑战斗开始遗物钩子**（`HellwarWarGodRelics.RunCombatStartHooksAsync`：
+    //   `BeforeCombatStart`/`BeforeCombatStartLate`/`BeforeSideTurnStart`，修【破损核心】不给球的 §待查-17）。
+    // r412（2026-11-28 实机 r411 后用户反馈）：删牌「附魔往后退」第二刀 —— 只做"同档优先未附魔"不够，
+    //   用户实测「还有防御的情况下删了附魔过的打击」（防御 4 < 打击 5，永远轮不到同档比较）
+    //   ⇒ 删除场景把**已附魔的打击/防御各降一档**（打 5→4、防 4→3），再按"未附魔优先"判；
+    //   附魔比较移到「过渡牌」分值之前（别让落差把已附魔的牌顶到前面）。
+    // r413（2026-11-28 实机 r412 后用户反馈）：**基础卡判定加稀有度门槛** —— 旧 `IsStrikeId` 是子串匹配，
+    //   `POMMEL_STRIKE`（剑柄打击）/ `SETUP_STRIKE` 被当成基础打击（权重 5 &gt; 防御 4）⇒ 用户报
+    //   「不删防御、把过渡牌删了」。现在 `ClassifyCard` 要求 id 带 STRIKE/DEFEND **且** 稀有度 = Basic；
+    //   六个调用点（选牌 / 商店采购 / 极速商店）统一传 `(int)card.Rarity`；未知稀有度退回旧口径。
+    private const string BuildMarker = "Revival v1.50.1 (game v0.114.0, marker=2026-11-28-r413)";
 
     private static Harmony? _harmony;
 
