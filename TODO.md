@@ -192,6 +192,9 @@
 > ✅ **r410（2026-11-28）已按口径 2 实现，⭐ 待实机**：只显「血量不满 **或** 格挡 &gt; 0」的席位，
 > 满血无格挡照旧隐藏；开关 `alwaysShowPartyStatus` 默认开；纯逻辑 `PartyStatusVisibilityPolicy`（+2 单测），
 > 另加 `PartyStatusKeepVisiblePatch`（拦「悬停结束时淡出」）。
+> ✅ **r418（2026-11-29）补齐「and their Osty」**：遍历扩到「玩家本体 ∪ 其 `PlayerCombatState.Pets`」
+> （`ShouldShowPetStatus` +2 测试方法，`PartyStatusKeepVisiblePatch` 同步放行宠物；显隐记账键改节点实例 id）。
+> 实机锚点 `队友血条常显: 已纳入宠物血条 pets=N`。本项关单。
 
 - **上游做法**：`alwaysShowPartyStatus`（默认开）—— 原版对"远端玩家"是**悬停才显示**，所以格挡基本看不见；
   他们把存活玩家/宠物的条强制常显，并跳过原版的悬停淡出。
@@ -205,16 +208,18 @@
 
 ### 已核过、明确不做
 
-- **切人箭头默认隐藏**（上游 `showSwitchArrows` 默认关）：我们**保持常显**——12 席靠 Tab 循环 +
-  可见按钮更稳，隐藏反而难切。
+- **切人箭头默认隐藏**（上游 `showSwitchArrows` 默认关）：我们的**默认仍是显示**（12 席靠 Tab 循环 +
+  可见按钮更稳，隐藏反而难切）；但 r417 起给了开关 `switchArrows`（设置页「顶栏切人箭头」），
+  想隐藏的人可以自己关掉 —— 默认值这块不再跟上游。
 - **跨角色额外卡组 / 幽灵手**：已有（2026-09-08 `a4388c4` 从上游合入，同一个键 `extraCrossCharacterCardReward`）。
 
 ### 隐患备查（上游 v1.34 踩过、我们暂时没中）
 
 - 幽灵手的节点若将来改成**复用节点池**，必须显式调 `NCard.UpdateVisuals`（只赋 model 只换图，
   标题/描述/费用不会重写）—— 上游那串「卡名/描述错乱 + Broken Card 占位」的根因就是这个。
-  我们目前是每 0.25s 重建节点、不复用（`LocalGhostHandsRuntime.RebuildRowCards` → `NCard.Create`），
-  结构上没有这条路径，但也没有调 `UpdateVisuals`。
+  ✅ **r418（2026-11-29）已核实并修好**：`NCard.Create` 本来就是**从节点池租**（不是新建），
+  `ReleaseCardNode` 也一直是还池 ⇒ 这条路径从一开始就存在；现在 `RebuildRowCards` 在 `AddChild` 之后
+  补了 `UpdateVisuals(PileType.Hand, CardPreviewMode.Normal)`（失败只 WARN）。本项关单。
 
 ---
 
@@ -821,6 +826,11 @@
 > （+3 单测）；开关 `progressParseNoiseFilter` **默认开**（设置页「其它设置」）。
 > 复测：`Progress parse:` 逐条 WARN 归零、出现一条 `[进度校验噪音已过滤] 共 7009 条 / 段=… 例=…`；
 > 关掉开关重开一局即恢复原版逐条 WARN。
+>
+> 🚚 **r419（2026-11-29）已迁出主 mod**（用户口径：读档校验单独提出来，做一个不上传 GitHub 的 mod）：
+> 现在是仓库外的私有工程 `D:\Download\pain\ProgressParseNoiseFilter\`（不进 git、不随 Release 分发，
+> 日志前缀 `[ProgressParseNoiseFilter]`，设 `PPN_DISABLE=1` 关掉）；主 mod 侧的补丁 / 纯逻辑 / 3 条单测 /
+> 域登记 / 配置键 / 设置页那一行**全部删除**。本条关单，后续维护在那个私有工程里做。
 
 > 用户口径：存档里那些"未启用 mod 的残留条目"**不要清**（这些 mod 以后还要玩，清了战绩/图鉴就没了）
 > ⇒ 改成**从日志侧过滤**，做一个"让游戏不报这些错"的能力。
