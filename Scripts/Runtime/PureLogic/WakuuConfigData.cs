@@ -352,6 +352,14 @@ internal sealed class WakuuConfigData
     public string statBadgeSource { get; set; } = WakuuStatBadgeSource.PersonalOnly;
 
     /// <summary>
+    /// **顶部玩家状态条的切人箭头**（r417，默认开）：本地多控时每位玩家的状态条右侧会挂一个
+    /// 「◀」箭头按钮（<c>LocalMultiplayerPlayerStateSwitchUi</c>），点一下切到该角色，并顶掉原来的玩家编号。
+    /// 关掉 = **隐藏这些箭头**、状态条恢复显示原来的玩家编号；切人仍可用 Tab / 小键盘 / 右键点该行 /
+    /// 队友面板里的「切到这个角色」按钮。
+    /// </summary>
+    public bool switchArrows { get; set; } = true;
+
+    /// <summary>
     /// 召唤物血量显示（r86，默认开）：本地多控顶部的「玩家状态条」上，给每个拥有召唤物的玩家
     /// 在 HP 条旁显示其全部宠物/召唤物血条（Osty、以及任何走原版 AddPet/pet 体系的 mod 召唤物，
     /// 如 TheQueen/女王的 minion）。判据是玩家自己 PlayerCombatState.Pets，不依赖角色职业

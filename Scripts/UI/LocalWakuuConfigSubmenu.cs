@@ -636,6 +636,13 @@ internal sealed partial class LocalWakuuConfigSubmenu : NSubmenu
             () => LocalWakuuAutopilotConfig.SeatStatusBadge,
             value => LocalWakuuAutopilotConfig.TrySetAndSave("seatStatusBadge", value));
         AddToggleRow(column,
+            LocalModText.Select("顶栏切人箭头", "Switch Arrows (Top Bar)"),
+            LocalModText.Select(
+                "默认开。本地多控时，顶部每位玩家的状态条右侧有一个 ◀ 箭头按钮，点一下切到该角色（它会顶掉原来的玩家编号）。关掉 = 隐藏这些箭头、状态条恢复显示玩家编号；切人仍可用 Tab / 小键盘 / 右键点该行 / 队友面板里的「切到这个角色」按钮。只影响显示，不改变玩法。",
+                "On by default. In local multi-control each player's top status bar has a ◀ arrow button on its right — click it to switch to that character (it replaces the player number). Off = hide those arrows and restore the player number; switching still works via Tab / numpad / right-clicking the row / the \"switch to this character\" button in the party panel. Display only."),
+            () => LocalWakuuAutopilotConfig.SwitchArrows,
+            value => LocalWakuuAutopilotConfig.TrySetAndSave("switchArrows", value));
+        AddToggleRow(column,
             LocalModText.Select("跳过他人回合开始抽牌演出", "Skip Other Players' Turn-Start Draw Animations"),
             LocalModText.Select(
                 "默认关。本地多控下每回合开始会依次把前台切到每个真人玩家、逐个播完自动抽牌动画才轮到下一个，10 人以上时要等很久。开启后回合开始只保留「当前正在看的那位」的抽牌演出，其他人的回合开始不再切前台——原版对非本地玩家的抽牌本来就不做动画（只走数据），所以他们的抽牌瞬时生效，之后切到该角色时会立刻看到完整手牌。",

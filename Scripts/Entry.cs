@@ -942,7 +942,18 @@ public partial class Entry
     //      删牌屏 `FromDeckForRemoval` 自己就过滤掉了，却会让 curseCount 永远 > 0（每店先花删牌钱）；
     //   ② 【愧疚】5 场战斗后自己离场。判据 `WakuuCardPickPolicy.IsRemovalWorthyCurse(kind, IsRemovable)`；
     //   "诅咒上限"那类判据（极速 `CanTakeCurse`）仍用全部诅咒数，不要混。
-    private const string BuildMarker = "Revival v1.47.26 (game v0.111.0, marker=2026-11-29-r415-stable)";
+    // r417（2026-11-29 回补，master r417 同款）：**顶栏切人箭头可隐藏**
+    //   （`LocalWakuuAutopilotConfig.SwitchArrows` / 配置键 `switchArrows`，默认开 = 与旧行为一致）——
+    //   关掉时 `LocalMultiplayerPlayerStateSwitchUi` 把「◀」按钮置为不可见并恢复原版玩家编号，
+    //   右键该行 / Tab / 小键盘切人照旧，战斗数值（能量/星/牌数）刷新不受影响。
+    // r418（2026-11-29 回补，master r418 的两条独立修复）：① **金币计数器改绑**
+    //   （`NTopBarGoldInitializeRebindPatch`：原版 `Initialize` 只 `+=` 不解绑，我们每次切人都调一次 ⇒
+    //   处理器累积、旧席位也还挂着 ⇒ 后台加钱也弹窗、动画被重复命中后 `_additionalGold` 被清零）；
+    //   ② **幽灵手卡面**（`NCard.Create` 取节点池旧节点，只赋 `Model` 不刷卡名/描述/费用 ⇒ 显式
+    //   `UpdateVisuals(Hand, Normal)`，且必须在 `AddChild` 之后）。
+    //   ⚠ 宠物（Osty）血条那条**没有回补** —— 它挂在 r410 的 `alwaysShowPartyStatus` 视觉层上，
+    //   而 stable/0.111 这条代码线没有 r410 的「前台光环 / 队友血条常显」两个文件。
+    private const string BuildMarker = "Revival v1.47.28 (game v0.111.0, marker=2026-11-29-r418-stable)";
 
     private static Harmony? _harmony;
 

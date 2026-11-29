@@ -274,6 +274,8 @@ internal static class PatchDomainMap
             ["NMultiplayerPlayerIntentHandlerPatch"] = PatchDomain.Ui,
             ["NMultiplayerPlayerStateReadyPatch"] = PatchDomain.Ui,
             ["NMultiplayerPlayerStatePetHpPatch"] = PatchDomain.Ui,
+            // r418：金币计数器改绑前的解绑（原版 Initialize 只 += 不解绑 ⇒ 我们每次切人都累积一个处理器）
+            ["NTopBarGoldInitializeRebindPatch"] = PatchDomain.Ui,
             ["NOverlayStackPatch"] = PatchDomain.Ui,
             // r283：没有球槽视觉节点的席位（战神 / 战斗中才加入的席位）跳过球的进出动画 ——
             // 否则原版 `NOrbManager.AddOrbAnim` 的 `_orbs.First(...)` 会抛，把 turn loop 打死。

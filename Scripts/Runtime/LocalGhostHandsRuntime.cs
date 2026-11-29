@@ -467,6 +467,19 @@ internal sealed partial class LocalGhostHandsOverlay : Control
             cardNode.Scale = new Vector2(LocalGhostHandsRuntime.GhostScale, LocalGhostHandsRuntime.GhostScale);
             row.Container.AddChild(cardNode);
             row.CardNodes.Add(cardNode);
+
+            // r418：`NCard.Create` 取的是**节点池**里的旧节点，赋 `Model` 只走 `Reload()`（换图/框/能量图标），
+            // 卡名、描述、费用这些文字不在 `Reload` 里刷 ⇒ 不显式 `UpdateVisuals` 就会显示上一张牌的内容
+            // （上游 v1.34 修的「ghost hands 文字张冠李戴 / Broken Card 占位」就是这条）。
+            // 必须放在 `AddChild` **之后**：全新实例要先跑过 `_Ready`，`UpdateVisuals` 才会真的写文字。
+            try
+            {
+                cardNode.UpdateVisuals(PileType.Hand, CardPreviewMode.Normal);
+            }
+            catch (Exception exception)
+            {
+                LocalMultiControlLogger.Warn($"幽灵手卡面刷新失败: {exception.Message}");
+            }
         }
     }
 

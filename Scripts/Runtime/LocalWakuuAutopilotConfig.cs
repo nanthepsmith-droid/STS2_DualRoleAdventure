@@ -280,6 +280,13 @@ internal static class LocalWakuuAutopilotConfig
     public static bool PetHpBadge { get; private set; } = true;
 
     /// <summary>
+    /// 顶部玩家状态条的切人箭头（r417，默认开）：关掉 = 隐藏那些「◀」箭头按钮、恢复显示玩家编号；
+    /// 切人仍可用 Tab / 小键盘 / 右键点该行 / 队友面板的「切到这个角色」。
+    /// 判据在 <see cref="LocalMultiplayerPlayerStateSwitchUi"/>（只读本开关，纯显示）。
+    /// </summary>
+    public static bool SwitchArrows { get; private set; } = true;
+
+    /// <summary>
     /// 玩家状态角标（QOL-3，默认开）：顶部玩家状态条上显示该玩家的「污染 / 沙坑」层数，
     /// 都按**本人那一份**取值（沙坑是 boss 身上的实例型 power，每个玩家一份）。
     /// 只做显示，不改变任何玩法判定。
@@ -422,6 +429,7 @@ internal static class LocalWakuuAutopilotConfig
                     case nameof(WakuuConfigData.shopAssistBuyRemoval): data.shopAssistBuyRemoval = value; break;
                     case nameof(WakuuConfigData.statBadge): data.statBadge = value; break;
                     case nameof(WakuuConfigData.petHpBadge): data.petHpBadge = value; break;
+                    case nameof(WakuuConfigData.switchArrows): data.switchArrows = value; break;
                     case nameof(WakuuConfigData.seatStatusBadge): data.seatStatusBadge = value; break;
                     case nameof(WakuuConfigData.skipTurnStartDrawAnim): data.skipTurnStartDrawAnim = value; break;
                     case nameof(WakuuConfigData.fastVakuuPlay): data.fastVakuuPlay = value; break;
@@ -857,7 +865,7 @@ internal static class LocalWakuuAutopilotConfig
                 + $"shopAssist={data.shopAssist}, shopAssistBuyNoData={data.shopAssistBuyNoData}, "
                 + $"shopAssistBuyRelics={data.shopAssistBuyRelics}, shopAssistBuyPotions={data.shopAssistBuyPotions}, "
                 + $"shopAssistBuyRemoval={data.shopAssistBuyRemoval}, "
-                + $"statBadge={data.statBadge}, " + $"statBadgeCorner={WakuuStatBadgeCorner.Normalize(data.statBadgeCorner)}, statBadgeSource={WakuuStatBadgeSource.Normalize(data.statBadgeSource)}, petHpBadge={data.petHpBadge}, seatStatusBadge={data.seatStatusBadge}, skipTurnStartDrawAnim={data.skipTurnStartDrawAnim}, fastVakuuPlay={data.fastVakuuPlay}, vakuuPlayQueue={data.vakuuPlayQueue}, vakuuPlayOverlap={data.vakuuPlayOverlap}, vakuuViewMode={WakuuViewModes.Normalize(data.vakuuViewMode)}, "
+                + $"statBadge={data.statBadge}, " + $"statBadgeCorner={WakuuStatBadgeCorner.Normalize(data.statBadgeCorner)}, statBadgeSource={WakuuStatBadgeSource.Normalize(data.statBadgeSource)}, petHpBadge={data.petHpBadge}, switchArrows={data.switchArrows}, seatStatusBadge={data.seatStatusBadge}, skipTurnStartDrawAnim={data.skipTurnStartDrawAnim}, fastVakuuPlay={data.fastVakuuPlay}, vakuuPlayQueue={data.vakuuPlayQueue}, vakuuPlayOverlap={data.vakuuPlayOverlap}, vakuuViewMode={WakuuViewModes.Normalize(data.vakuuViewMode)}, "
                 + $"personalTier={NormalizePersonalTier(data.personalTier) ?? CharacterFirstTier}, "
                 + $"purifyVakuu={data.purifyVakuu}, uniteVakuu={data.uniteVakuu}, "
                 + $"refineVakuu={data.refineVakuu}, "
@@ -933,6 +941,7 @@ internal static class LocalWakuuAutopilotConfig
         StatBadgeCorner = WakuuStatBadgeCorner.Normalize(data.statBadgeCorner);
         StatBadgeSource = WakuuStatBadgeSource.Normalize(data.statBadgeSource);
         PetHpBadge = data.petHpBadge;
+        SwitchArrows = data.switchArrows;
         SeatStatusBadge = data.seatStatusBadge;
         SkipTurnStartDrawAnim = data.skipTurnStartDrawAnim;
         FastWakuuPlay = data.fastVakuuPlay;
