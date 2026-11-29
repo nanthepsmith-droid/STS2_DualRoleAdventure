@@ -2,8 +2,8 @@
 # 只记「语义标识」（补丁类 / 目标类型 / 成员 / 种类），**不含文件与行号**：
 #   重构换文件、上下挪行号不会造成 diff；新增 / 删除 / 改名目标才会。
 # 列格式： P<TAB>补丁类<TAB>目标类型<TAB>目标方法<TAB>种类   /   S<TAB>种类<TAB>类型<TAB>成员<TAB>成员种类
-# 生成时间=2026-11-28 14:34  HEAD=76ad090
-# 统计: patch_classes=234 patch_rows=279 string_targets=229 descriptors=449
+# 生成时间=2026-11-29 18:14  HEAD=04af606
+# 统计: patch_classes=233 patch_rows=275 string_targets=231 descriptors=448
 P	ActChangeSynchronizerPatch	ActChangeSynchronizer	SetLocalPlayerReady	nameof
 P	ActionQueueSynchronizerRequestEnqueueFailSafePatch	ActionQueueSynchronizer	RequestEnqueue	string
 P	BgmProbeAudioManagerPatch	NAudioManager	-	no-target
@@ -194,6 +194,7 @@ P	NRewardButtonLabelPatch	NRewardButton	Reload	string
 P	NRewardButtonMergedRewardSelectPatch	NRewardButton	GetReward	string
 P	NRunHistoryDisplayRunPatch	NRunHistory	DisplayRun	string
 P	NSettingsScreenConfigMenuPatch	NSettingsScreen	_Ready	string
+P	NTopBarGoldInitializeRebindPatch	NTopBarGold	Initialize	nameof
 P	NTreasureRoomRelicCollectionFocusGuardPatch	NTreasureRoomRelicCollection	get_DefaultFocusedControl	string
 P	NTreasureRoomRelicCollectionHoldersPatch	NTreasureRoomRelicCollection	InitializeRelics	nameof
 P	NTreasureRoomRelicHolderFocusGuardPatch	NTreasureRoomRelicHolder	OnFocus	string
@@ -219,9 +220,6 @@ P	PlayerRemoveRelicInternalGuardPatch	Player	RemoveRelicInternal	nameof
 P	PlayerReviveBeforeCombatEndProbePatch	Player	ReviveBeforeCombatEnd	nameof
 P	PotionManualUseTargetPatch	PotionModel	EnqueueManualUse	nameof
 P	PotionProcuredAutoDrinkPatch	PotionCmd	TryToProcure	nameof
-P	ProgressParseNoiseFilterPatch	Log	Warn	nameof
-P	ProgressParseNoiseFilterPatch	Logger	LogMessage	nameof
-P	ProgressParseNoiseFilterPatch	ProgressSaveManager	LoadProgress	nameof
 P	ProgressSaveManagerUpdateWithRunDataPatch	ProgressSaveManager	UpdateWithRunData	nameof
 P	RelicCmdObtainPatch	RelicCmd	Obtain	nameof
 P	RelicCmdRemovePatch	RelicCmd	Remove	nameof
@@ -368,6 +366,8 @@ S	accesstools	NRunMusicController	_currentTrack	field
 S	accesstools	NRunMusicController	_failedTrack	field
 S	accesstools	NRunMusicController	_runState	field
 S	accesstools	NSubmenu	_stack	field
+S	accesstools	NTopBarGold	UpdateGold	method
+S	accesstools	NTopBarGold	_player	field
 S	accesstools	PacketReader	ReadInt	method
 S	accesstools	PacketWriter	WriteInt	method
 S	accesstools	PeerInputSynchronizer	GetStateForPlayer	method

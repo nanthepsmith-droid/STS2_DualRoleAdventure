@@ -652,12 +652,14 @@ internal sealed partial class LocalWakuuConfigSubmenu : NSubmenu
             () => LocalWakuuAutopilotConfig.AlwaysShowPartyStatus,
             value => LocalWakuuAutopilotConfig.TrySetAndSave("alwaysShowPartyStatus", value));
         AddToggleRow(column,
-            LocalModText.Select("读档校验噪音过滤", "Progress Parse Noise Filter"),
+            LocalModText.Select("顶栏切人箭头", "Switch Arrows (Top Bar)"),
             LocalModText.Select(
-                "默认开。游戏 0.114 起读档会把存档里「当前未启用 mod」的残留条目逐条打成 WARN（实测一局 7009 条，占日志三分之一）。开启后只压掉「未知模型 + 非致命」这一类，并在读档结束时补一条「[进度校验噪音已过滤] 共 N 条 / 段=… 例=…」汇总；存档一个字节都不改（那些 mod 以后还要玩，清了战绩/图鉴就没了）。真正的存档损坏（IsFatal）与其它校验错误照常显示。想逐条看是哪些 mod 残留时把本开关关掉再重开一次。",
-                "On by default. Since game 0.114, loading a save logs one WARN per leftover entry of currently-disabled mods (7009 lines in one measured run — a third of the log). When on, only the \"unknown model + non-fatal\" class is suppressed, plus one summary line \"[进度校验噪音已过滤] N total / section=… example=…\" per load; the save file itself is never modified (you may re-enable those mods later, and clearing would wipe their stats/compendium). Real corruption (IsFatal) and other validation errors still show. Turn it off and reload once to see the raw details."),
-            () => LocalWakuuAutopilotConfig.ProgressParseNoiseFilter,
-            value => LocalWakuuAutopilotConfig.TrySetAndSave("progressParseNoiseFilter", value));
+                "默认开。本地多控时，顶部每位玩家的状态条右侧有一个 ◀ 箭头按钮，点一下切到该角色（它会顶掉原来的玩家编号）。关掉 = 隐藏这些箭头、状态条恢复显示玩家编号；切人仍可用 Tab / 小键盘 / 右键点该行 / 队友面板里的「切到这个角色」按钮。只影响显示，不改变玩法。",
+                "On by default. In local multi-control each player's top status bar has a ◀ arrow button on its right — click it to switch to that character (it replaces the player number). Off = hide those arrows and restore the player number; switching still works via Tab / numpad / right-clicking the row / the \"switch to this character\" button in the party panel. Display only."),
+            () => LocalWakuuAutopilotConfig.SwitchArrows,
+            value => LocalWakuuAutopilotConfig.TrySetAndSave("switchArrows", value));
+        // r419：「读档校验噪音过滤」已拆成独立的本地 mod（D:\Download\pain\ProgressParseNoiseFilter\，
+        // 不进 git / 不发布）⇒ 本页不再提供这个开关；要关掉它设 PPN_DISABLE=1。
         AddToggleRow(column,
             LocalModText.Select("跳过他人回合开始抽牌演出", "Skip Other Players' Turn-Start Draw Animations"),
             LocalModText.Select(

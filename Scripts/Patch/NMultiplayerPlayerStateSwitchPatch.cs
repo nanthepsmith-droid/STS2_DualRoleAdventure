@@ -53,11 +53,22 @@ internal static class LocalMultiplayerPlayerStateSwitchUi
             return;
         }
 
-        bool shouldShow = LocalSelfCoopContext.IsEnabled && RunManager.Instance.IsInProgress;
-        button.Visible = shouldShow;
-        if (!shouldShow)
+        bool sessionActive = LocalSelfCoopContext.IsEnabled && RunManager.Instance.IsInProgress;
+        if (!sessionActive)
+        {
+            button.Visible = false;
+            RestoreOriginalIdLabel(state);
+            return;
+        }
+
+        // r417：箭头可隐藏（开关 `switchArrows`，默认开 ⇒ 与旧行为一致）。
+        // 隐藏时恢复原版玩家编号；右键该行 / Tab / 小键盘切人不受影响，战斗数值刷新照常跑。
+        bool showArrow = LocalWakuuAutopilotConfig.SwitchArrows;
+        button.Visible = showArrow;
+        if (!showArrow)
         {
             RestoreOriginalIdLabel(state);
+            RefreshCombatTrackerState(state);
             return;
         }
 

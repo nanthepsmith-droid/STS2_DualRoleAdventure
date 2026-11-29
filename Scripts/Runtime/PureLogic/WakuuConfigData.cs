@@ -368,6 +368,14 @@ internal sealed class WakuuConfigData
     public bool activeSeatAura { get; set; } = true;
 
     /// <summary>
+    /// **顶部玩家状态条的切人箭头**（r417，默认开）：本地多控时每位玩家的状态条右侧会挂一个
+    /// 「◀」箭头按钮（<c>LocalMultiplayerPlayerStateSwitchUi</c>），点一下切到该角色，并顶掉原来的玩家编号。
+    /// 关掉 = **隐藏这些箭头**、状态条恢复显示原来的玩家编号；切人仍可用 Tab / 小键盘 / 右键点该行 /
+    /// 队友面板里的「切到这个角色」按钮。
+    /// </summary>
+    public bool switchArrows { get; set; } = true;
+
+    /// <summary>
     /// **背景角色血条/格挡条条件常显**（r410，默认开）：原版对"非本地玩家"的血条是**悬停才显示**，
     /// 所以队友挨打掉了多少血、有多少格挡基本看不见。开启后，只要该席「血量不满**或**格挡 &gt; 0」
     /// 就把它的原版状态条常显；满血无格挡时照旧隐藏（12 席不挤屏）。
@@ -375,13 +383,9 @@ internal sealed class WakuuConfigData
     /// </summary>
     public bool alwaysShowPartyStatus { get; set; } = true;
 
-    /// <summary>
-    /// **「Progress parse」校验噪音过滤**（r410，默认开）：0.114 起读档会把存档里"当前未启用 mod"的
-    /// 残留条目逐条打 WARN（实测一局 7009 条，占 36%）。开启后只压「未知模型 + IsFatal = False」这一类，
-    /// 并在读档结束补一条 <c>[进度校验噪音已过滤]</c> 汇总；**不清存档**（用户口径：那些 mod 以后还要玩）。
-    /// 关掉 = 完全回到原版逐条 WARN（想逐条看是哪些 mod 残留时用）。
-    /// </summary>
-    public bool progressParseNoiseFilter { get; set; } = true;
+    // r419：「progressParseNoiseFilter」已随该功能拆到独立的本地 mod
+    // （D:\Download\pain\ProgressParseNoiseFilter\，不进 git / 不发布）。
+    // 这里刻意保留这个键的**说明**但不读取：旧 json 里残留的该键会被 JSON 反序列化直接忽略。
 
     /// <summary>
     /// **极速模式（Blitz）商店自动购买**（**默认关**，2026-11-23 用户口径）。

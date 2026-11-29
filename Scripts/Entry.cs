@@ -999,9 +999,9 @@ public partial class Entry
     //   直接走三参的毒/末日/沙坑全漏）；② 新增**探针** `HookPlayerChoiceContextBegunMismatchProbePatch`
     //   （hook 选牌的 `_localPlayerId` 与真实发起者不一致时只记日志，先量后猜）；③ Blitz 进阶上限按模式分开
     //   （标准 10 / Blitz 5；我们两个参数原来都塞 10 ⇒ 越界值）。
-    // r410（2026-11-28，用户「一次性干多点」）：① **Progress parse 校验噪音过滤**
-    //   （`ProgressParseNoiseFilterPatch` + 纯逻辑 `ProgressParseNoisePolicy`：只压「未知 mod 内容 + 非致命」，
-    //   读档结束补一条 `[进度校验噪音已过滤]` 汇总；开关 `progressParseNoiseFilter` 默认开）；
+    // r410（2026-11-28，用户「一次性干多点」）：① **Progress parse 校验噪音过滤** ——
+    //   ⚠ **r419 已拆成独立的本地 mod**（`D:\Download\pain\ProgressParseNoiseFilter\`，不进 git / 不发布，
+    //   `PPN_DISABLE=1` 关掉）；本 mod 里这一条与它的配置键、设置页开关已全部删除；
     //   ② **前台角色脚下光环**（`LocalCombatVisualCompanion` 自绘，开关 `activeSeatAura` 默认开）；
     //   ③ **背景角色血条条件常显**（同节点 + `PartyStatusKeepVisiblePatch`，开关 `alwaysShowPartyStatus` 默认开）；
     //   ④ **临时席位（战神）选牌自动作答**（`WakuuSelfDrawnChoicePolicy.IsAutoAnswerSeat` 扩到临时席位，
@@ -1034,7 +1034,29 @@ public partial class Entry
     //   ① `RAPID_SHOT` 在 0.114 已改名 `TWIN_SHOT`（`SerializableRunV21ToV22`: CARD.RAPID_SHOT → CARD.TWIN_SHOT）
     //      ⇒ 旧 id 让「愚者（瞄准爆发）」整条被跳过（实机 r415：稀有档候选里 4 个角色都有、独缺愚者）；
     //   ② 三套都按 0.114 卡池重排（箭矢循环=射击/松脱循环；瞄准爆发=瞄准叠层+磨砺/寂灭+重击；旋律交响=哇/啾/叽+终曲）。
-    private const string BuildMarker = "Revival v1.50.1 (game v0.114.0, marker=2026-11-29-r416)";
+    // r417（2026-11-29，用户：「那个箭头加个可以隐藏的开关」）：**顶栏切人箭头可隐藏**
+    //   （`LocalWakuuAutopilotConfig.SwitchArrows` / 配置键 `switchArrows`，默认开 = 与旧行为一致）——
+    //   关掉时 `LocalMultiplayerPlayerStateSwitchUi` 把「◀」按钮置为不可见并恢复原版玩家编号，
+    //   右键该行 / Tab / 小键盘切人照旧，战斗数值（能量/星/牌数）刷新不受影响。
+    //   同轮确认「背景角色血条/格挡条条件常显」已有开关（`alwaysShowPartyStatus`，r410），保持现状不改。
+    // r418（2026-11-29，对照上游 v1.34 的剩余两条缺口 + 幽灵手卡面）：
+    //   ① **金币计数器改绑**（`NTopBarGoldInitializeRebindPatch`）—— 原版 `NTopBarGold.Initialize` 只 `+=`
+    //   不解绑，我们每次切人都调一次 ⇒ 处理器累积、旧席位也还挂着 ⇒ 后台加钱也弹窗、`UpdateGoldAnim` 被
+    //   重复命中时把 `_additionalGold` 清零（弹窗只闪一下/显示 0）。改为 Initialize 之前先解绑旧 `_player`。
+    //   ② **宠物（Osty）血条条件常显** —— 原版 `_isRemotePlayerOrPet` 对"主人不是本机"的宠物同样隐藏；
+    //   `LocalCombatVisualCompanionNode` 的遍历从 Players 扩到「玩家本体 ∪ 其 `PlayerCombatState.Pets`」，
+    //   判据 = `PartyStatusVisibilityPolicy.ShouldShowPetStatus`（+5 单测），`PartyStatusKeepVisiblePatch`
+    //   同步放行宠物；显隐状态机改按**状态条节点实例 id** 记账（玩家与宠物共用）。
+    //   ③ **幽灵手卡面**（上游 v1.34「wrong text and Broken Card in ghost hands」）—— `NCard.Create` 取的是
+    //   节点池旧节点，只赋 `Model` 走 `Reload()` 不刷卡名/描述/费用 ⇒ 显式 `UpdateVisuals(Hand, Normal)`
+    //   （必须在 `AddChild` 之后，全新实例要先跑过 `_Ready`）。
+    // r419（2026-11-29，用户口径「读档校验单独提出来作为一个不上传 github 的 mod」）：
+    //   **把「Progress parse 校验噪音过滤」整套迁出主 mod** ⇒ 新独立工程
+    //   `D:\Download\pain\ProgressParseNoiseFilter\`（不进 git、不随 Release / compat-mods 分发；
+    //   `PPN_DISABLE=1` 关掉，日志前缀 `[ProgressParseNoiseFilter]`）。
+    //   主 mod 侧删除：`ProgressParseNoiseFilterPatch` / `ProgressParseNoisePolicy` / 对应单测 /
+    //   `PatchDomainMap` 登记 / 配置键 `progressParseNoiseFilter`（含设置页那一行）。
+    private const string BuildMarker = "Revival v1.50.1 (game v0.114.0, marker=2026-11-29-r419)";
 
     private static Harmony? _harmony;
 

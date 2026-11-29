@@ -77,10 +77,13 @@ internal sealed partial class LocalCombatVisualCompanionNode : Node
 
     private bool _auraLogged;
 
-    /// <summary>席位 NetId → 我们是否让它常显（只在变化时驱动原版动画，避免每帧重启 tween）。</summary>
+    /// <summary>状态条节点实例 id → 我们是否让它常显（玩家本体与宠物共用；只在变化时驱动原版动画，避免每帧重启 tween）。</summary>
     private readonly Dictionary<ulong, bool> _partyStatusShown = new();
 
     private readonly Dictionary<ulong, ulong> _partyStatusLastShowMs = new();
+
+    /// <summary>宠物血条锚点（每场战斗只打一条，判读"宠物那条路有没有进来"）。</summary>
+    private bool _petStatusLogged;
 
     private double _partyStatusTimer;
 
@@ -266,10 +269,13 @@ internal sealed partial class LocalCombatVisualCompanionNode : Node
             // 战斗结束/退局：把记录清掉即可（节点随房间释放，不需要再驱动动画）。
             _partyStatusShown.Clear();
             _partyStatusLastShowMs.Clear();
+            _petStatusLogged = false;
             return;
         }
 
-        HashSet<ulong> aliveSeats = new();
+        // 键 = 状态条节点的实例 id：玩家与宠物（Osty 等）走同一套显隐状态机。
+        HashSet<ulong> aliveDisplays = new();
+        int petCount = 0;
         foreach (Player player in players)
         {
             try
@@ -285,28 +291,45 @@ internal sealed partial class LocalCombatVisualCompanionNode : Node
                     continue;
                 }
 
-                NCreature? node = room.GetCreatureNode(player.Creature);
-                if (node == null || !GodotObject.IsInstanceValid(node))
+                ApplyPartyStatusForCreature(
+                    room,
+                    player.Creature,
+                    want: PartyStatusVisibilityPolicy.ShouldShow(
+                        enabled: true,
+                        isAlive: player.Creature.IsAlive,
+                        currentHp: player.Creature.CurrentHp,
+                        maxHp: player.Creature.MaxHp,
+                        block: player.Creature.Block),
+                    aliveDisplays);
+
+                // r418：宠物（Osty 等）的立绘血条 —— 原版按「主人不是本机」隐藏，后台席位的宠物
+                // 同样悬停才显示（上游 v1.34「HP bars always visible for background characters
+                // and their Osty」的后半句）。临时席位已在上方 continue 掉，故这里只处理本地真人席位。
+                IReadOnlyList<Creature>? pets = player.PlayerCombatState?.Pets;
+                if (pets == null)
                 {
                     continue;
                 }
 
-                NCreatureStateDisplay? display = ResolveStateDisplay(node);
-                if (display == null)
+                foreach (Creature pet in pets)
                 {
-                    continue;
+                    if (pet == null)
+                    {
+                        continue;
+                    }
+
+                    petCount++;
+                    bool wantPet = PartyStatusVisibilityPolicy.ShouldShowPetStatus(
+                        enabled: true,
+                        isAlive: pet.IsAlive,
+                        ownerIsLocalSeat: LocalSelfCoopContext.IsLocalSessionSeat(player.NetId),
+                        ownerIsTemporarySeat: false,
+                        currentHp: pet.CurrentHp,
+                        maxHp: pet.MaxHp,
+                        block: pet.Block);
+
+                    ApplyPartyStatusForCreature(room, pet, wantPet, aliveDisplays);
                 }
-
-                Creature creature = player.Creature;
-                bool want = PartyStatusVisibilityPolicy.ShouldShow(
-                    enabled: true,
-                    isAlive: creature.IsAlive,
-                    currentHp: creature.CurrentHp,
-                    maxHp: creature.MaxHp,
-                    block: creature.Block);
-
-                aliveSeats.Add(player.NetId);
-                ApplyPartyStatus(player.NetId, display, want);
             }
             catch (Exception exception)
             {
@@ -314,39 +337,66 @@ internal sealed partial class LocalCombatVisualCompanionNode : Node
             }
         }
 
+        if (petCount > 0 && !_petStatusLogged)
+        {
+            _petStatusLogged = true;
+            LocalMultiControlLogger.Info(
+                $"队友血条常显: 已纳入宠物血条 pets={petCount}（后台席位的 Osty 等同样按「不满血或有格挡」常显）");
+        }
+
         if (_partyStatusShown.Count == 0)
         {
             return;
         }
 
-        foreach (ulong netId in _partyStatusShown.Keys.Where((id) => !aliveSeats.Contains(id)).ToList())
+        foreach (ulong displayId in _partyStatusShown.Keys.Where((id) => !aliveDisplays.Contains(id)).ToList())
         {
-            _partyStatusShown.Remove(netId);
-            _partyStatusLastShowMs.Remove(netId);
+            _partyStatusShown.Remove(displayId);
+            _partyStatusLastShowMs.Remove(displayId);
         }
     }
 
-    private void ApplyPartyStatus(ulong netId, NCreatureStateDisplay display, bool want)
+    /// <summary>把一个生物（玩家本体或宠物）的原版状态条按 <paramref name="want"/> 显/隐，并记入本轮存活集合。</summary>
+    private void ApplyPartyStatusForCreature(NCombatRoom room, Creature creature, bool want, HashSet<ulong> aliveDisplays)
     {
-        bool was = _partyStatusShown.TryGetValue(netId, out bool previous) && previous;
+        NCreature? node = room.GetCreatureNode(creature);
+        if (node == null || !GodotObject.IsInstanceValid(node))
+        {
+            return;
+        }
+
+        NCreatureStateDisplay? display = ResolveStateDisplay(node);
+        if (display == null || !GodotObject.IsInstanceValid(display))
+        {
+            return;
+        }
+
+        ulong displayId = display.GetInstanceId();
+        aliveDisplays.Add(displayId);
+        ApplyPartyStatus(displayId, display, want);
+    }
+
+    private void ApplyPartyStatus(ulong displayId, NCreatureStateDisplay display, bool want)
+    {
+        bool was = _partyStatusShown.TryGetValue(displayId, out bool previous) && previous;
         if (want == was)
         {
             // 自愈：条件仍成立、但条被别的路径藏了（例如我们自己还没接手时的原版隐藏）⇒ 补一次。
             if (want
                 && (!display.Visible || display.Modulate.A < 0.98f)
-                && ShouldReshow(netId))
+                && ShouldReshow(displayId))
             {
-                _partyStatusLastShowMs[netId] = Time.GetTicksMsec();
+                _partyStatusLastShowMs[displayId] = Time.GetTicksMsec();
                 display.AnimateIn(HealthBarAnimMode.FromHidden);
             }
 
             return;
         }
 
-        _partyStatusShown[netId] = want;
+        _partyStatusShown[displayId] = want;
         if (want)
         {
-            _partyStatusLastShowMs[netId] = Time.GetTicksMsec();
+            _partyStatusLastShowMs[displayId] = Time.GetTicksMsec();
             display.AnimateIn(HealthBarAnimMode.FromHidden);
         }
         else
@@ -355,9 +405,9 @@ internal sealed partial class LocalCombatVisualCompanionNode : Node
         }
     }
 
-    private bool ShouldReshow(ulong netId)
+    private bool ShouldReshow(ulong displayId)
     {
-        if (!_partyStatusLastShowMs.TryGetValue(netId, out ulong lastMs))
+        if (!_partyStatusLastShowMs.TryGetValue(displayId, out ulong lastMs))
         {
             return true;
         }

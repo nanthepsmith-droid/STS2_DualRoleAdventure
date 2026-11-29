@@ -21,4 +21,29 @@ internal static class PartyStatusVisibilityPolicy
 
         return currentHp < maxHp || block > 0;
     }
+
+    /// <summary>
+    /// **宠物（Osty 等）的立绘血条**是否要钉住（r418）。
+    ///
+    /// <para>原版的隐藏判据是 <c>_isRemotePlayerOrPet = 玩家非本机 | 宠物主人非本机</c>
+    /// （<c>NCreature</c>）—— 本地多控下后台席位的 Osty 也算「非本机」⇒ 同样悬停才显示。
+    /// 我们只接管**本地席位自己的**宠物；临时席位（战神）的宠物、以及非本地席位的宠物不碰。</para>
+    /// </summary>
+    internal static bool ShouldShowPetStatus(
+        bool enabled,
+        bool isAlive,
+        bool ownerIsLocalSeat,
+        bool ownerIsTemporarySeat,
+        int currentHp,
+        int maxHp,
+        int block)
+    {
+        if (!ownerIsLocalSeat || ownerIsTemporarySeat)
+        {
+            return false;
+        }
+
+        // 与玩家本体同一口径：不满血 或 格挡 > 0 才显，死亡一律不显。
+        return ShouldShow(enabled, isAlive, currentHp, maxHp, block);
+    }
 }

@@ -101,7 +101,8 @@ internal static class PatchDomainMap
             ["HookPlayerChoiceContextBegunMismatchProbePatch"] = PatchDomain.Core,
             // r410：读档校验噪音过滤（Log.Warn + ProgressSaveManager.LoadProgress；只压「未知 mod 内容 + 非致命」）。
             // 放 Lobby 域（存档/档案加载），失败时不影响本地多控运行基座。
-            ["ProgressParseNoiseFilterPatch"] = PatchDomain.Lobby,
+            // r419：「Progress parse」读档校验噪音过滤已**拆成独立的本地 mod**
+            // （`D:\Download\pain\ProgressParseNoiseFilter\`，不进 git / 不发布）— 这里不再登记。
             ["PlayerChoiceSynchronizerWaitForRemoteChoicePatch"] = PatchDomain.Core,
             // BUG-23 方案 A：瓦库席位的「远端选择」防软锁兜底（第三方自绘选牌不再卡死；该次选择被跳过）
             // r264：闸门并入「临时席位（战神）」—— 它也没人会回答它的选择
@@ -302,6 +303,8 @@ internal static class PatchDomainMap
             ["NMultiplayerPlayerIntentHandlerPatch"] = PatchDomain.Ui,
             ["NMultiplayerPlayerStateReadyPatch"] = PatchDomain.Ui,
             ["NMultiplayerPlayerStatePetHpPatch"] = PatchDomain.Ui,
+            // r418：金币计数器改绑前的解绑（原版 Initialize 只 += 不解绑 ⇒ 我们每次切人都累积一个处理器）
+            ["NTopBarGoldInitializeRebindPatch"] = PatchDomain.Ui,
             // r410：队友立绘血条条件常显 —— 拦「悬停结束时淡出」（纯视觉）
             ["PartyStatusKeepVisiblePatch"] = PatchDomain.Ui,
             ["NOverlayStackPatch"] = PatchDomain.Ui,

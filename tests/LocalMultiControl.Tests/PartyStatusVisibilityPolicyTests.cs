@@ -32,4 +32,45 @@ public class PartyStatusVisibilityPolicyTests
             Is.False,
             "死亡不显（0/80 看起来「血量不满」，必须靠 isAlive 挡住）");
     }
+
+    [Test]
+    public void 宠物血条只接管本地真人席位_口径与本体一致()
+    {
+        // 背景席位的 Osty：不满血 ⇒ 钉住（上游 v1.34「and their Osty」）
+        Assert.That(
+            PartyStatusVisibilityPolicy.ShouldShowPetStatus(true, true, true, false, 10, 20, 0),
+            Is.True,
+            "本地真人席位的宠物、血量不满");
+        // 满血但主人给了格挡（宠物自己身上有格挡）⇒ 也钉住
+        Assert.That(
+            PartyStatusVisibilityPolicy.ShouldShowPetStatus(true, true, true, false, 20, 20, 6),
+            Is.True,
+            "满血但宠物身上有格挡");
+        // 满血无格挡 ⇒ 与本体同口径照旧隐藏（12 席不挤屏）
+        Assert.That(
+            PartyStatusVisibilityPolicy.ShouldShowPetStatus(true, true, true, false, 20, 20, 0),
+            Is.False,
+            "满血无格挡");
+    }
+
+    [Test]
+    public void 宠物血条不接管战神与非本地席位()
+    {
+        Assert.That(
+            PartyStatusVisibilityPolicy.ShouldShowPetStatus(true, true, true, true, 10, 20, 0),
+            Is.False,
+            "战神（临时席位）的宠物不管");
+        Assert.That(
+            PartyStatusVisibilityPolicy.ShouldShowPetStatus(true, true, false, false, 10, 20, 0),
+            Is.False,
+            "非本地席位的宠物不管");
+        Assert.That(
+            PartyStatusVisibilityPolicy.ShouldShowPetStatus(true, false, true, false, 0, 20, 0),
+            Is.False,
+            "宠物死亡不显（0/20 看起来「血量不满」，必须靠 isAlive 挡住）");
+        Assert.That(
+            PartyStatusVisibilityPolicy.ShouldShowPetStatus(false, true, true, false, 10, 20, 5),
+            Is.False,
+            "开关关");
+    }
 }
