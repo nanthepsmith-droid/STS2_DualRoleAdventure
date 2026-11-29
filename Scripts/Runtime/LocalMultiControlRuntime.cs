@@ -192,6 +192,13 @@ internal static class LocalMultiControlRuntime
     /// <summary>本战斗内每种"被挡回原因"只打一条（大多数局根本不是全瓦库，否则会每 2 秒刷一行）。</summary>
     private static readonly HashSet<AllWakuuAutoEndBlockReason> _allWakuuBlockLoggedReasons = new HashSet<AllWakuuAutoEndBlockReason>();
 
+    /// <summary>
+    /// r415：延后收口那一步的早退原因，本战斗内每种只打一条。
+    /// 之前这四条分支是静默 `return` ⇒ 日志里只有「进入观察窗」没有「自动收口」，
+    /// 分不清是"没触发"还是"触发了又被哪个条件挡回去"（r414 实机 15 次进窗、0 次收口就是这么藏住的）。
+    /// </summary>
+    private static readonly HashSet<string> _allWakuuExecuteSkipLoggedReasons = new HashSet<string>();
+
     /// <summary>实机锚点用的固定 source（验证契约里按它 grep）。</summary>
     private const string AllWakuuAutoEndSource = "all-wakuu-exhausted-auto-end";
 
@@ -1164,18 +1171,29 @@ internal static class LocalMultiControlRuntime
         {
             if (!LocalSelfCoopContext.IsEnabled || !RunManager.Instance.IsInProgress || !CombatManager.Instance.IsInProgress)
             {
+                LogAllWakuuExecuteSkippedOnce(
+                    "env-off",
+                    combatState,
+                    $"enabled={LocalSelfCoopContext.IsEnabled}, run={RunManager.Instance.IsInProgress}, "
+                    + $"combat={CombatManager.Instance.IsInProgress}");
                 return;
             }
 
             // 开关在延后这一帧里被关掉 ⇒ 放弃这次收口（设置页改动是立即生效的）。
             if (!LocalWakuuAutopilotConfig.AllVakuuAutoEndTurn)
             {
+                LogAllWakuuExecuteSkippedOnce("switch-off", combatState, "allVakuuAutoEndTurn=false");
                 return;
             }
 
             if (combatState.CurrentSide != CombatSide.Player
                 || RunManager.Instance.ActionQueueSynchronizer.CombatState != ActionSynchronizerCombatState.PlayPhase)
             {
+                LogAllWakuuExecuteSkippedOnce(
+                    "phase-left",
+                    combatState,
+                    $"side={combatState.CurrentSide}, "
+                    + $"sync={RunManager.Instance.ActionQueueSynchronizer.CombatState}");
                 return;
             }
 
@@ -1184,6 +1202,10 @@ internal static class LocalMultiControlRuntime
             CombatState? liveState = combatUi != null ? TryGetCombatState(combatUi) : null;
             if (liveState == null || !ReferenceEquals(liveState, combatState))
             {
+                LogAllWakuuExecuteSkippedOnce(
+                    "combat-swapped",
+                    combatState,
+                    liveState == null ? "live=null" : "live=其他场次");
                 return;
             }
 
@@ -1334,6 +1356,22 @@ internal static class LocalMultiControlRuntime
             + $"source={AllWakuuAutoEndSource}");
     }
 
+    /// <summary>
+    /// r415：延后收口早退原因**本战斗内每种只打一条**（同 <see cref="LogAllWakuuBlockedOnce"/> 的理由：
+    /// 非全瓦库局这条路径会反复进观察窗，不去重会每 800ms 刷一行）。
+    /// </summary>
+    private static void LogAllWakuuExecuteSkippedOnce(string reason, CombatState combatState, string detail)
+    {
+        if (!_allWakuuExecuteSkipLoggedReasons.Add(reason))
+        {
+            return;
+        }
+
+        LocalMultiControlLogger.Info(
+            $"全瓦库局自动收口早退: reason={reason}, round={combatState.RoundNumber}, {detail}, "
+            + $"source={AllWakuuAutoEndSource}");
+    }
+
     private static void ResetAllWakuuQuietWindow()
     {
         _allWakuuQuietSinceMs = 0L;
@@ -1342,12 +1380,13 @@ internal static class LocalMultiControlRuntime
         _allWakuuQuietCombatIdentity = int.MinValue;
     }
 
-    /// <summary>换战斗 / 退局复位：观察窗 + "已排延后"标记 + 被挡日志去重。</summary>
+    /// <summary>换战斗 / 退局复位：观察窗 + "已排延后"标记 + 被挡日志去重（含 r415 的延后早退去重）。</summary>
     private static void ResetAllWakuuAutoEndState()
     {
         ResetAllWakuuQuietWindow();
         _allWakuuAutoEndDeferred = false;
         _allWakuuBlockLoggedReasons.Clear();
+        _allWakuuExecuteSkipLoggedReasons.Clear();
     }
 
     /// <summary>
