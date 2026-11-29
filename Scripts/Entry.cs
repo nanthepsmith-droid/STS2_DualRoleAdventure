@@ -1027,7 +1027,14 @@ public partial class Entry
     //   `PatchDomainMap` 登记 + 目标基线一行。协调器侧 a4c24 用反射读 `LocalSelfCoopContext.IsEnabled`
     //   做同款判定（仅本地多控 + `TheArchitect` + `Players ≥ 2`），锚点 `[shared] 建筑师事件已按【共享事件】处理`。
     //   用户已确认：协调器缺席/禁用时建筑师退回原版（各席位各答各的）可以接受。
-    private const string BuildMarker = "Revival v1.50.1 (game v0.114.0, marker=2026-11-28-r414)";
+    // r415（2026-11-29）：**只加日志** —— `ExecuteAllWakuuAutoEnd` 的 4 条静默 `return` 补「早退原因」
+    //   （env-off / switch-off / phase-left / combat-swapped，本战斗内每种只打一条）。
+    //   r414 判读时 15 次进入观察窗、0 次走到自动收口却没有取消日志 ⇒ 分不清"没触发"还是"被哪条挡回去"。
+    // r416（2026-11-29）：**重搓「愚者」三档战神预设**（`Scripts/Data/hellwar_presets.json`）——
+    //   ① `RAPID_SHOT` 在 0.114 已改名 `TWIN_SHOT`（`SerializableRunV21ToV22`: CARD.RAPID_SHOT → CARD.TWIN_SHOT）
+    //      ⇒ 旧 id 让「愚者（瞄准爆发）」整条被跳过（实机 r415：稀有档候选里 4 个角色都有、独缺愚者）；
+    //   ② 三套都按 0.114 卡池重排（箭矢循环=射击/松脱循环；瞄准爆发=瞄准叠层+磨砺/寂灭+重击；旋律交响=哇/啾/叽+终曲）。
+    private const string BuildMarker = "Revival v1.50.1 (game v0.114.0, marker=2026-11-29-r416)";
 
     private static Harmony? _harmony;
 
