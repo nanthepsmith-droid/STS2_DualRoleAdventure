@@ -1,0 +1,11 @@
+{
+    "id": "BaseLibEmptyTipsFix",
+    "name": "BaseLib Empty Tips Fix",
+    "author": "fix",
+    "description": "修复 BaseLib 的「Mod 来源悬浮提示」在空提示列表上越界。BaseLib 的 BaseLib.Patches.UI.ModSourceTooltip.Fold(tips, model, foldLast=false) 在确认模型属于某个 mod 之后写的是 num = 0 然后 list[num] —— 空列表直接抛 ArgumentOutOfRangeException；而原版 PowerModel.HoverTips 对「不可见（IsVisible=false）的状态」直接返回空列表 ⇒ 任何 mod 的隐形状态一旦被悬停，整个角色的悬浮提示就会抛异常（提示整块不出，日志每次悬停刷一条 ERROR）。典型触发者：本地多控的【战灵守卫】与【我挡】承伤状态（都刻意不可见，因为本项目没有 PCK 图标，可见会刷引擎级 ERROR）。本补丁只在 Fold 收到空列表时跳过其原实现（非空时完全放行，「来源标注」功能照旧），不改任何状态的可视性与文案，也不影响战斗逻辑。历史上悬停自己/队友刷 ERROR 的用户可装。",
+    "version": "1.0.0",
+    "has_pck": false,
+    "has_dll": true,
+    "dependencies": [],
+    "affects_gameplay": false
+}
