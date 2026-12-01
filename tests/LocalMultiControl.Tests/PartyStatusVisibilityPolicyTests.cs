@@ -73,4 +73,34 @@ public class PartyStatusVisibilityPolicyTests
             Is.False,
             "开关关");
     }
+
+    [Test]
+    public void 已经整条可见的常显血条不再重播淡入()
+    {
+        // 唯一该拦的组合：FromHidden + 已可见 + 不透明 + 条件常显仍成立
+        Assert.That(
+            PartyStatusVisibilityPolicy.ShouldSkipReplayAnimateIn(true, true, 1f, true),
+            Is.True,
+            "亮着的条再播一次 AnimateIn = 先归零再淡回（闪一下）");
+
+        // 真的从隐藏/半透明态淡入 ⇒ 必须放行（含我们自己的补显路径）
+        Assert.That(
+            PartyStatusVisibilityPolicy.ShouldSkipReplayAnimateIn(true, false, 1f, true),
+            Is.False,
+            "不可见 ⇒ 这是正常补显");
+        Assert.That(
+            PartyStatusVisibilityPolicy.ShouldSkipReplayAnimateIn(true, true, 0.5f, true),
+            Is.False,
+            "半透明 ⇒ 还在淡入过程中，别再插一脚");
+
+        // 入场动画（战斗开始 / 召唤 / 复活）与「不归我们管」的条一律不动
+        Assert.That(
+            PartyStatusVisibilityPolicy.ShouldSkipReplayAnimateIn(false, true, 1f, true),
+            Is.False,
+            "非 FromHidden 是入场动画");
+        Assert.That(
+            PartyStatusVisibilityPolicy.ShouldSkipReplayAnimateIn(true, true, 1f, false),
+            Is.False,
+            "不是条件常显的条（怪物 / 满血无格挡 / 战神）");
+    }
 }

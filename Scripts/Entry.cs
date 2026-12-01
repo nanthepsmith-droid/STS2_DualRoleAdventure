@@ -1056,7 +1056,15 @@ public partial class Entry
     //   `PPN_DISABLE=1` 关掉，日志前缀 `[ProgressParseNoiseFilter]`）。
     //   主 mod 侧删除：`ProgressParseNoiseFilterPatch` / `ProgressParseNoisePolicy` / 对应单测 /
     //   `PatchDomainMap` 登记 / 配置键 `progressParseNoiseFilter`（含设置页那一行）。
-    private const string BuildMarker = "Revival v1.50.1 (game v0.114.0, marker=2026-12-01-r426)";
+    // r427（2026-12-01，顶栏与队友血条的两处小修）：
+    //   ① **顶栏血量改绑前解绑**（`NTopBarHpInitializeRebindPatch`）—— 原版 `NTopBarHp.Initialize` 只 `+=`
+    //   不解绑（与金币同一个坑，r418 只修了那一半）⇒ 我们每切一次前台就多挂两个处理器；
+    //   数字不会错，但每次掉血都重复跑 N 遍"重算 + 自适应字号"。改成 Initialize 之前先解绑旧 `_player`。
+    //   ② **常显血条不再重播淡入**（`PartyStatusKeepVisibleAnimateInPatch`）—— 原版 `NCreature.OnFocus`
+    //   对非本地玩家无条件 `AnimateIn(FromHidden)`，而它第一步就是把 alpha 归零再 0.15s 淡回 ⇒
+    //   我们既然拦了淡出，划过后台席位立绘时就会"闪一下"；判据 `PartyStatusVisibilityPolicy.ShouldSkipReplayAnimateIn`
+    //   （纯逻辑 +1 单测），只拦「已整条可见」的那一次，入场动画与补显路径照旧。
+    private const string BuildMarker = "Revival v1.50.1 (game v0.114.0, marker=2026-12-01-r427)";
 
     private static Harmony? _harmony;
 

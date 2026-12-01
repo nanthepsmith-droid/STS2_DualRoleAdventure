@@ -46,4 +46,16 @@ internal static class PartyStatusVisibilityPolicy
         // 与玩家本体同一口径：不满血 或 格挡 > 0 才显，死亡一律不显。
         return ShouldShow(enabled, isAlive, currentHp, maxHp, block);
     }
+
+    /// <summary>
+    /// 「已经整条可见」时是否该跳过一次 <c>AnimateIn(FromHidden)</c> 的重播（r427）。
+    ///
+    /// <para>原版 <c>AnimateIn</c> 的第一步是 <c>Modulate.A = 0</c> + 把位置推回去，再花 0.15s 淡回来；
+    /// 对一条本来就亮着的常显血条来说，这一次重播等于「亮 → 消失 → 淡回」的一下闪。
+    /// 只有在 <c>FromHidden</c> 且条已经可见且不透明时才拦，战斗开始/召唤的入场动画照旧。</para>
+    /// </summary>
+    internal static bool ShouldSkipReplayAnimateIn(bool fromHidden, bool visible, float alpha, bool keptVisible)
+    {
+        return fromHidden && visible && alpha >= 0.99f && keptVisible;
+    }
 }
