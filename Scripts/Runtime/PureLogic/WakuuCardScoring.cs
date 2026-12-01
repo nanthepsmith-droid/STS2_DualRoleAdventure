@@ -30,6 +30,23 @@ internal enum WakuuScoreKeywords
     Retain = 4,
 }
 
+/// <summary>评分用的卡牌稀有度（纯逻辑镜像，避免 PureLogic 依赖游戏模型）。</summary>
+internal enum WakuuScoreRarity
+{
+    /// <summary>未识别（默认：不加不减，保持旧行为）。</summary>
+    Unknown = 0,
+
+    /// <summary>基础牌（打击 / 防御）：卡组填充物，同等效果下应让位给更强的牌。</summary>
+    Basic,
+
+    Common,
+    Uncommon,
+    Rare,
+
+    /// <summary>其它（先古 / 事件 / 衍生 / 状态等）：不参与基础牌惩罚。</summary>
+    Other,
+}
+
 /// <summary>评分关注的指向类型（只区分会改变评分口径的几种）。</summary>
 internal enum WakuuScoreTargetKind
 {
@@ -59,7 +76,9 @@ internal readonly struct WakuuScoreInput
         WakuuScoreKeywords keywords,
         WakuuScoreTargetKind targetKind,
         int estimatedDamage,
-        int estimatedBlock)
+        int estimatedBlock,
+        WakuuScoreRarity rarity = WakuuScoreRarity.Unknown,
+        bool hasNonDamageEffect = false)
     {
         Kind = kind;
         Cost = cost;
@@ -69,6 +88,8 @@ internal readonly struct WakuuScoreInput
         TargetKind = targetKind;
         EstimatedDamage = estimatedDamage;
         EstimatedBlock = estimatedBlock;
+        Rarity = rarity;
+        HasNonDamageEffect = hasNonDamageEffect;
     }
 
     public WakuuScoreCardKind Kind { get; }
@@ -91,6 +112,18 @@ internal readonly struct WakuuScoreInput
 
     /// <summary>粗估格挡（含敏捷；不含其它 Hook 修正）。</summary>
     public int EstimatedBlock { get; }
+
+    /// <summary>
+    /// 卡牌稀有度（2026-11-30 实机后加入）：基础牌（打击/防御）是同效果下最差的一档，
+    /// 不能再靠"最左兜底"压过武装这类更强的牌。
+    /// </summary>
+    public WakuuScoreRarity Rarity { get; }
+
+    /// <summary>
+    /// 攻击牌是否带**伤害以外的效果**（抽牌 / 上易伤虚弱 / 加格挡 / 加资源…）。
+    /// 只用于"敌方免疫伤害"时的降分档位（r423）：纯伤害攻击几乎清零，带特效的攻击只降一部分。
+    /// </summary>
+    public bool HasNonDamageEffect { get; }
 }
 
 /// <summary>战场态势（评分用的标量快照，全部由 <c>ScoredWakuuBrain</c> 现算）。</summary>
@@ -104,7 +137,8 @@ internal readonly struct WakuuScoreSituation
         int enemyCount,
         int weakestEnemyEffectiveHp,
         bool lethalDanger,
-        bool allEnemiesIntangible = false)
+        bool allEnemiesIntangible = false,
+        bool allEnemiesDamageImmune = false)
     {
         PlayerHp = playerHp;
         PlayerMaxHp = playerMaxHp;
@@ -114,6 +148,7 @@ internal readonly struct WakuuScoreSituation
         WeakestEnemyEffectiveHp = weakestEnemyEffectiveHp;
         LethalDanger = lethalDanger;
         AllEnemiesIntangible = allEnemiesIntangible;
+        AllEnemiesDamageImmune = allEnemiesDamageImmune;
     }
 
     public int PlayerHp { get; }
@@ -138,10 +173,17 @@ internal readonly struct WakuuScoreSituation
     public bool LethalDanger { get; }
 
     /// <summary>
-    /// 所有可打击敌人都处于【无实体】（`IntangiblePower`，受到的伤害被压成 1）—— 攻击牌这时几乎只值 1 点，
-    /// 应当优先格挡 / 铺能力 / 抽牌（2026-11-10 用户口径）。
+    /// 所有可打击敌人都处于"打上去白打"状态：无实体（伤害压成 1）或无限血/护壳耗尽（本回合 0 伤害）。
+    /// 攻击牌这时几乎只值 1 点，应当优先格挡 / 铺能力 / 抽牌（2026-11-10 用户口径 + r421 扩展）。
     /// </summary>
     public bool AllEnemiesIntangible { get; }
+
+    /// <summary>
+    /// 所有可打击敌人都**免疫伤害**（无限血 / 护壳耗尽，本回合打上去恒为 0）——
+    /// 与 <see cref="AllEnemiesIntangible"/> 的区别：无实体还能 1 点/段补刀，这里是真的 0，
+    /// 所以攻击牌应当**一张都不打**（r421，2026-11-30 实机：打瀑布巨人 / 硬化外壳为 0 的精英）。
+    /// </summary>
+    public bool AllEnemiesDamageImmune { get; }
 }
 
 /// <summary>
@@ -168,6 +210,28 @@ internal static class WakuuCardScoring
     /// <summary>格挡量加分上限（§18.2.4：格挡越高分越高，封顶 20）。</summary>
     private const int MaxBlockBonus = 20;
 
+    /// <summary>
+    /// 基础牌（打击 / 防御）惩罚：它们只是卡组填充物，同等效果下必须让位给更强的牌。
+    /// 2026-11-30 实机：武装（1 费技能，5 格挡 + 升级一张牌）与防御同为 40 分 ⇒ 并列按最左
+    /// 每回合先打防御；打击同样会压过 2 费的特效攻击（65 vs 60）。
+    /// </summary>
+    private const int BasicCardPenalty = 20;
+
+    /// <summary>攻击牌按粗估伤害加权的上限（避免无限血/巨额伤害牌把线性总分撑爆）。</summary>
+    private const int MaxDamageBonus = 15;
+
+    /// <summary>
+    /// 敌方全部免疫伤害时：**纯伤害攻击**的惩罚（r423）。基础 30 + 费用 15 = 45，扣 80 后必落到 0，
+    /// 只要手上有任何别的牌就不会再选它。
+    /// </summary>
+    private const int ImmunePureDamageAttackPenalty = 80;
+
+    /// <summary>
+    /// 敌方全部免疫伤害时：**带特效攻击**的惩罚（r423）。只扣 10 —— 伤害部分已经不算了（见 Score 里的
+    /// 伤害加成），抽牌/上状态/格挡这些效果仍然有效，所以它应当还能和技能牌竞争。
+    /// </summary>
+    private const int ImmuneEffectAttackPenalty = 10;
+
     /// <summary>单张牌的总分（0-100+，见类注释的取舍说明）。</summary>
     public static int Score(WakuuScoreInput card, WakuuScoreSituation situation)
     {
@@ -193,6 +257,20 @@ internal static class WakuuCardScoring
             score += 5;
         }
 
+        // 攻击牌按"实际能打多少"加权：让 2 费 12 点的特效攻击压过 1 费 6 点的打击
+        // （旧版只看类型与费用，Strike 65 / 2 费攻击 60 ⇒ 永远先打打击）。
+        // r423：敌方全部免疫伤害时伤害实际为 0，这项不再给分。
+        if (card.Kind == WakuuScoreCardKind.Attack && !situation.AllEnemiesDamageImmune)
+        {
+            score += Math.Min(Math.Max(card.EstimatedDamage, 0), MaxDamageBonus);
+        }
+
+        // 基础牌降档：打击/防御是填充物，同效果时排在所有非基础牌之后。
+        if (card.Rarity == WakuuScoreRarity.Basic)
+        {
+            score -= BasicCardPenalty;
+        }
+
         score += ContextModifier(card, situation);
 
         if ((card.Keywords & WakuuScoreKeywords.Exhaust) != 0)
@@ -214,6 +292,17 @@ internal static class WakuuCardScoring
     }
 
     /// <summary>
+    /// 是否需要防御（§18.2.4）：致死线，或当前血量低于上限一半。
+    /// 抽出来给大脑判"免疫伤害时要不要保留带格挡的攻击牌"（如铁斩波：0 伤害但 5 格挡）。
+    /// </summary>
+    internal static bool NeedsDefense(WakuuScoreSituation situation)
+    {
+        return situation.LethalDanger
+            || (situation.PlayerMaxHp > 0
+                && situation.PlayerHp * DangerHpDenominator < situation.PlayerMaxHp * DangerHpNumerator);
+    }
+
+    /// <summary>
     /// 场景修正（§18.2.4，核心智能所在）。判据全部来自 <see cref="WakuuScoreSituation"/> 的标量快照。
     /// </summary>
     private static int ContextModifier(WakuuScoreInput card, WakuuScoreSituation situation)
@@ -221,9 +310,7 @@ internal static class WakuuCardScoring
         int mod = 0;
 
         // 防御优先：致死线或血量危险时，格挡牌大幅加分。
-        bool needsDefense = situation.LethalDanger
-            || (situation.PlayerMaxHp > 0
-                && situation.PlayerHp * DangerHpDenominator < situation.PlayerMaxHp * DangerHpNumerator);
+        bool needsDefense = NeedsDefense(situation);
         if (needsDefense && card.GainsBlock)
         {
             mod += 30;
@@ -253,9 +340,15 @@ internal static class WakuuCardScoring
             }
         }
 
-        if (situation.AllEnemiesIntangible && card.Kind == WakuuScoreCardKind.Attack)
+        if (situation.AllEnemiesDamageImmune && card.Kind == WakuuScoreCardKind.Attack)
         {
-            mod -= 25; // 打不出伤害的攻击牌：把基础分（30）压到不如技能牌
+            // r423（用户口径 2026-11-30）：伤害归零，但**效果照常结算**（抽牌 / 上易伤虚弱 / 加格挡…）。
+            // 所以纯伤害攻击压到几乎不可能被选（打出去 0 伤害 0 效果），带特效的只降一部分、照常打。
+            mod -= card.HasNonDamageEffect ? ImmuneEffectAttackPenalty : ImmunePureDamageAttackPenalty;
+        }
+        else if (situation.AllEnemiesIntangible && card.Kind == WakuuScoreCardKind.Attack)
+        {
+            mod -= 25; // 无实体（伤害压成 1/段）：把基础分压到不如技能牌，但仍保留 1 点补刀价值
         }
 
         // 第一回合：能力牌额外加分（早铺永久增益）。

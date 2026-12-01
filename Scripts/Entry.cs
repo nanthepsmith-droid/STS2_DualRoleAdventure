@@ -953,7 +953,12 @@ public partial class Entry
     //   `UpdateVisuals(Hand, Normal)`，且必须在 `AddChild` 之后）。
     //   ⚠ 宠物（Osty）血条那条**没有回补** —— 它挂在 r410 的 `alwaysShowPartyStatus` 视觉层上，
     //   而 stable/0.111 这条代码线没有 r410 的「前台光环 / 队友血条常显」两个文件。
-    private const string BuildMarker = "Revival v1.47.28 (game v0.111.0, marker=2026-11-29-r418-stable)";
+    // r420（2026-12-01 回补，事件软锁）：自动选择入口改 CallDeferred + 本地席位等"事件房间已显示该事件"
+    //   再选；选项执行抛异常且 WasChosen 已置位 ⇒ 按原版故障口径 FinishAfterFault 收尾（否则永久软锁）。
+    // r421~r423（2026-12-01 回补，出牌评分与免伤目标）：基础牌降档 + 伤害加权；无限血（瀑布巨人）/
+    //   护壳耗尽（鬼祟珊瑚群）识别为"打不上伤害"并从攻击目标里剔除；免伤时纯伤害攻击压到 0 分、
+    //   带特效攻击只降一部分（效果照常打）；判据与 `HasHostedPlayableCards` **同源**（r422 空转死锁教训）。
+    private const string BuildMarker = "Revival v1.47.29 (game v0.111.0, marker=2026-12-01-r423-stable)";
 
     private static Harmony? _harmony;
 
