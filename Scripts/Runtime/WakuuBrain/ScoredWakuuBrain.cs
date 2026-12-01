@@ -60,6 +60,23 @@ internal sealed class ScoredWakuuBrain : IWakuuCombatBrain
 
             WakuuScoreSituation situation = DescribeSituation(ctx);
 
+            // r421/r423：敌方全部免疫伤害（无限血 / 护壳耗尽）时，**纯伤害攻击**打上去 0 伤害 0 效果，
+            // 直接从候选里剔除（只留技能/能力/带特效的攻击）。带特效的攻击由评分降一部分（-10），照常打。
+            // ⚠ 判据必须与 HasHostedPlayableCards 共用（WakuuEnemyTargeting.ShouldSkipHostedAttack），
+            //   否则"大脑不出牌 / 收口认为有牌"会互相打架 ⇒ 回合收不了、看门狗空转（r422 实机）。
+            if (situation.AllEnemiesDamageImmune)
+            {
+                // lambda 不能捕获 `in ctx`（编译期拒绝），先把归属者取出来。
+                Player ownerForFilter = ctx.Wakuu;
+                playable.RemoveAll(card => WakuuEnemyTargeting.ShouldSkipHostedAttack(
+                    ownerForFilter, card, allHittableEnemiesDamageImmune: true));
+                if (playable.Count == 0)
+                {
+                    action = EndTurn();
+                    return true;
+                }
+            }
+
             List<WakuuScoreInput> inputs = new(playable.Count);
             foreach (CardModel card in playable)
             {
@@ -72,13 +89,19 @@ internal sealed class ScoredWakuuBrain : IWakuuCombatBrain
                 int score = WakuuCardScoring.Score(inputs[index], situation);
                 // 无实体时在锚点尾标 `:intangible` —— 判读"这轮为什么优先格挡/能力"时不用再猜
                 string intangibleTag = situation.AllEnemiesIntangible ? ":intangible" : string.Empty;
+                Creature? target = ResolveTarget(card, ctx);
+                // r421：攻击牌没有可伤害目标（全是无限血/护壳耗尽）⇒ 出牌循环会放弃这张；
+                // 在 reason 里点名，日志上不必再猜"为什么 target 是空"。
+                string noTargetTag = target == null && card.Type == CardType.Attack && card.TargetType == TargetType.AnyEnemy
+                    ? ":no-damageable-target"
+                    : string.Empty;
                 action = new WakuuPlannedAction(
                     WakuuActionKind.PlayCard,
                     card,
-                    ResolveTarget(card, ctx),
+                    target,
                     null,
                     0,
-                    $"scored:score={score}:{card.Id}{intangibleTag}",
+                    $"scored:score={score}:{card.Id}{intangibleTag}{noTargetTag}",
                     confident: true);
                 return true;
             }
@@ -170,9 +193,26 @@ internal sealed class ScoredWakuuBrain : IWakuuCombatBrain
     {
         List<Creature> enemies = ctx.Combat.HittableEnemies.ToList();
 
+        // r421：只有"打得上伤害"的敌人才参与击杀窗口与最薄血目标。
+        // 无实体（每段 1 点）与"无限血 / 护壳已耗尽"的敌人都属于打上去白打 —— 把它们算进来会让
+        // 大脑为了一个根本打不动的目标反复出攻击牌（实机：ABOUT_TO_BLOW 后还在打瀑布巨人）。
         int weakestEffectiveHp = -1;
+        bool allAttackWasted = enemies.Count > 0;
+        bool allDamageImmune = enemies.Count > 0;
         foreach (Creature enemy in enemies)
         {
+            if (WakuuEnemyTargeting.IsDamageImmune(enemy))
+            {
+                continue; // 本回合 0 伤害：不参与击杀窗口，也不给攻击牌任何价值
+            }
+
+            allDamageImmune = false;
+            if (!WakuuEnemyTargeting.IsIntangible(enemy))
+            {
+                allAttackWasted = false;
+            }
+
+            // 无实体仍按"1 点/段"参与击杀窗口（补刀还有意义），所以放在这里统一取最薄血。
             int effective = Math.Max(0, enemy.CurrentHp - enemy.Block);
             if (weakestEffectiveHp < 0 || effective < weakestEffectiveHp)
             {
@@ -187,22 +227,6 @@ internal sealed class ScoredWakuuBrain : IWakuuCombatBrain
         // 致死线：预估来袭伤害足以打穿「当前血 + 格挡」（0 血即死，所以用 >=）。
         bool lethal = incoming > 0 && incoming >= hp + self.Block;
 
-        // 无实体（2026-11-10 用户口径）：敌人受到的伤害被压成 1/段 ⇒ 攻击牌几乎无效。
-        // 只有「全部可打击敌人都无实体」才成立（部分无实体时还能打别的目标）。
-        bool allIntangible = false;
-        if (enemies.Count > 0)
-        {
-            allIntangible = true;
-            foreach (Creature enemy in enemies)
-            {
-                if (!IsIntangible(enemy))
-                {
-                    allIntangible = false;
-                    break;
-                }
-            }
-        }
-
         return new WakuuScoreSituation(
             playerHp: hp,
             playerMaxHp: self.MaxHp,
@@ -211,20 +235,10 @@ internal sealed class ScoredWakuuBrain : IWakuuCombatBrain
             enemyCount: enemies.Count,
             weakestEnemyEffectiveHp: weakestEffectiveHp,
             lethalDanger: lethal,
-            allEnemiesIntangible: allIntangible);
-    }
-
-    /// <summary>该生物是否处于【无实体】（伤害被压成 1）。读不到能力一律按"没有"处理（保守）。</summary>
-    private static bool IsIntangible(Creature creature)
-    {
-        try
-        {
-            return creature.GetPowerAmount<IntangiblePower>() > 0;
-        }
-        catch
-        {
-            return false;
-        }
+            // 语义沿用既有字段：这里 = "对任何敌人都打不出有效攻击"（无实体 ∪ 无限血/护壳耗尽），
+            // 评分里只用于压攻击牌（-25、不给补刀加分）。
+            allEnemiesIntangible: allAttackWasted,
+            allEnemiesDamageImmune: allDamageImmune);
     }
 
     private static WakuuScoreInput Describe(CardModel card, in WakuuDecisionContext ctx, bool enemiesIntangible)
@@ -262,7 +276,11 @@ internal sealed class ScoredWakuuBrain : IWakuuCombatBrain
             keywords: keywords,
             targetKind: MapTargetKind(card.TargetType),
             estimatedDamage: EstimateDamage(card, ctx.Wakuu, enemiesIntangible),
-            estimatedBlock: EstimateBlock(card, ctx.Wakuu));
+            estimatedBlock: EstimateBlock(card, ctx.Wakuu),
+            rarity: MapRarity(card.Rarity),
+            // r423：攻击牌是否带"伤害以外的效果"（抽牌 / 上状态 / 格挡 / 资源）——
+            // 决定免伤敌人面前的降分档位：纯伤害几乎清零，带特效只降一部分。
+            hasNonDamageEffect: card.Type == CardType.Attack && !WakuuEnemyTargeting.IsPureDamageAttack(card));
     }
 
     private static WakuuScoreCardKind MapKind(CardType type)
@@ -288,6 +306,23 @@ internal sealed class ScoredWakuuBrain : IWakuuCombatBrain
             TargetType.AllAllies => WakuuScoreTargetKind.AllAllies,
             TargetType.None => WakuuScoreTargetKind.None,
             _ => WakuuScoreTargetKind.Other,
+        };
+    }
+
+    /// <summary>
+    /// 稀有度映射（2026-11-30）：只用于把"基础牌"降一档 —— 打击/防御是卡组填充物，
+    /// 不该靠"同分取最左"压过武装这类更强的牌。其它档位不额外加减分（保持既有量级）。
+    /// </summary>
+    private static WakuuScoreRarity MapRarity(CardRarity rarity)
+    {
+        return rarity switch
+        {
+            CardRarity.Basic => WakuuScoreRarity.Basic,
+            CardRarity.Common => WakuuScoreRarity.Common,
+            CardRarity.Uncommon => WakuuScoreRarity.Uncommon,
+            CardRarity.Rare => WakuuScoreRarity.Rare,
+            CardRarity.None => WakuuScoreRarity.Unknown,
+            _ => WakuuScoreRarity.Other,
         };
     }
 
@@ -348,13 +383,51 @@ internal sealed class ScoredWakuuBrain : IWakuuCombatBrain
         };
     }
 
-    /// <summary>可击杀优先 → 有效血量最低（§18.2.6）；不再像旧实现那样盲取"第一个可打敌人"。</summary>
+    /// <summary>
+    /// 可击杀优先 → 有效血量最低（§18.2.6）；不再像旧实现那样盲取"第一个可打敌人"。
+    ///
+    /// r421（2026-11-30 实机）：**攻击牌只在"能打得上伤害"的敌人里选目标**。
+    /// 无限血（瀑布巨人 ABOUT_TO_BLOW）/ 护壳已耗尽（SkulkingColony）的敌人本回合伤害全部归零，
+    /// 打它们纯属浪费；一个合法目标都没有时返回 null ⇒ 出牌循环按 r261 口径放弃这张、留手牌。
+    /// 需要指向敌人的**技能**（上虚弱/易伤等）不受此限：优先挑可伤害目标，没有就退回全部敌人。
+    /// </summary>
     private static Creature? ResolveBestEnemyTarget(CardModel card, in WakuuDecisionContext ctx)
     {
-        List<Creature> enemies = ctx.Combat.HittableEnemies.ToList();
-        if (enemies.Count == 0)
+        List<Creature> allEnemies = ctx.Combat.HittableEnemies.ToList();
+        if (allEnemies.Count == 0)
         {
             return null;
+        }
+
+        bool isAttack = card.Type == CardType.Attack;
+        List<Creature> damageable = allEnemies
+            .Where((enemy) => !WakuuEnemyTargeting.IsDamageImmune(enemy))
+            .ToList();
+
+        // 攻击牌只看可伤害目标；全部免疫时**纯伤害攻击**放弃（r261 口径），
+        // 但**带特效的攻击**（抽牌 / 上易伤虚弱 / 加格挡…）仍允许打：伤害虽然是 0，效果照样结算（r423）。
+        List<Creature> enemies;
+        if (isAttack)
+        {
+            if (damageable.Count > 0)
+            {
+                enemies = damageable;
+            }
+            else if (!WakuuEnemyTargeting.IsPureDamageAttack(card))
+            {
+                enemies = allEnemies;
+            }
+            else
+            {
+                return null;
+            }
+        }
+        else
+        {
+            // 技能优先可伤害目标、没有才退回全部（保持"能给谁上状态就给谁"）。
+            enemies = damageable
+                .Concat(allEnemies.Where((enemy) => WakuuEnemyTargeting.IsDamageImmune(enemy)))
+                .ToList();
         }
 
         // ④ 瓦库的爹【你攻】：本回合被点名的集火目标优先 —— 本人手上那张牌打不打得动它不管，先集火
@@ -371,7 +444,7 @@ internal sealed class ScoredWakuuBrain : IWakuuCombatBrain
         foreach (Creature enemy in enemies)
         {
             effective.Add(Math.Max(0, enemy.CurrentHp - enemy.Block));
-            if (!IsIntangible(enemy))
+            if (!WakuuEnemyTargeting.IsIntangible(enemy))
             {
                 allIntangible = false;
             }

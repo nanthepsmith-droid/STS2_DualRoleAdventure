@@ -26,9 +26,11 @@ public class WakuuCardScoringTests
         WakuuScoreKeywords keywords = WakuuScoreKeywords.None,
         WakuuScoreTargetKind targetKind = WakuuScoreTargetKind.None,
         int damage = 0,
-        int block = 0)
+        int block = 0,
+        WakuuScoreRarity rarity = WakuuScoreRarity.Unknown,
+        bool hasNonDamageEffect = false)
     {
-        return new WakuuScoreInput(kind, cost, isXCost, gainsBlock, keywords, targetKind, damage, block);
+        return new WakuuScoreInput(kind, cost, isXCost, gainsBlock, keywords, targetKind, damage, block, rarity, hasNonDamageEffect);
     }
 
     /// <summary>平静局面：满血、2 回合、单敌、无击杀窗口、无致死线。</summary>
@@ -142,14 +144,14 @@ public class WakuuCardScoringTests
             playerHp: 5, playerMaxHp: 80, energy: 3, turnNumber: 2,
             enemyCount: 1, weakestEnemyEffectiveHp: 10, lethalDanger: true);
 
-        // 攻击：0 费 + 有击杀窗口且能击杀 ⇒ 30+15+20+40 = 105
+        // 攻击：0 费 + 有击杀窗口且能击杀 + 伤害 20（封顶 15） ⇒ 30+15+15+20+40 = 120
         WakuuScoreInput attack = Card(cost: 0, damage: 20);
         // 格挡：技能 35 + 致死线防御 30 + 格挡量 5 = 70
         WakuuScoreInput block = Card(kind: WakuuScoreCardKind.Skill, cost: 2, gainsBlock: true, block: 5);
 
         Assert.Multiple(() =>
         {
-            Assert.That(WakuuCardScoring.Score(attack, lethal), Is.EqualTo(105), "先确认攻击牌分更高（否则这条测试没意义）");
+            Assert.That(WakuuCardScoring.Score(attack, lethal), Is.EqualTo(120), "先确认攻击牌分更高（否则这条测试没意义）");
             Assert.That(WakuuCardScoring.Score(block, lethal), Is.EqualTo(70));
             Assert.That(WakuuCardScoring.PickBestIndex(new List<WakuuScoreInput> { attack, block }, lethal),
                 Is.EqualTo(1), "致死线优先保命：必须选格挡牌，而不是分数更高的攻击牌");
@@ -163,8 +165,8 @@ public class WakuuCardScoringTests
             playerHp: 5, playerMaxHp: 80, energy: 3, turnNumber: 2,
             enemyCount: 1, weakestEnemyEffectiveHp: 10, lethalDanger: true);
 
-        WakuuScoreInput big = Card(cost: 0, damage: 20);   // 105
-        WakuuScoreInput small = Card(cost: 3, damage: 1);  // 30（无击杀窗口加分：1 < 10 ⇒ 仍有 +20 ⇒ 50）
+        WakuuScoreInput big = Card(cost: 0, damage: 20);   // 120
+        WakuuScoreInput small = Card(cost: 3, damage: 1);  // 30+1（无击杀窗口加分：1 < 10 ⇒ 仍有 +20）
 
         Assert.That(WakuuCardScoring.PickBestIndex(new List<WakuuScoreInput> { small, big }, lethal),
             Is.EqualTo(1));
@@ -174,7 +176,7 @@ public class WakuuCardScoringTests
     public void 非致死线_不强制格挡_按分数选()
     {
         WakuuScoreSituation calm = Calm(weakestEffectiveHp: 10);
-        WakuuScoreInput attack = Card(cost: 0, damage: 20);  // 30+15+20+40 = 105
+        WakuuScoreInput attack = Card(cost: 0, damage: 20);  // 30+15+15+20+40 = 120
         WakuuScoreInput block = Card(kind: WakuuScoreCardKind.Skill, cost: 2, gainsBlock: true, block: 5);
 
         Assert.That(WakuuCardScoring.PickBestIndex(new List<WakuuScoreInput> { attack, block }, calm),
@@ -363,7 +365,8 @@ public class WakuuCardScoringTests
         int lethalBlow = WakuuCardScoring.Score(attack, Calm(weakestEffectiveHp: 1, intangible: true));
         int noBlow = WakuuCardScoring.Score(plain, Calm(weakestEffectiveHp: 1, intangible: true));
 
-        Assert.That(lethalBlow - noBlow, Is.EqualTo(40), "能补刀就还是 +40，只是不再有 +20 窗口");
+        // r421 起攻击牌按伤害加权：差 1 点伤害 = 多 1 分，所以这里 40 + 1。
+        Assert.That(lethalBlow - noBlow, Is.EqualTo(41), "能补刀就还是 +40，只是不再有 +20 窗口（另加 1 点伤害权重）");
     }
 
     [Test]
@@ -379,5 +382,115 @@ public class WakuuCardScoringTests
             Card(kind: WakuuScoreCardKind.Attack, cost: 1, damage: 30), dangerous);
 
         Assert.That(block, Is.GreaterThan(attack));
+    }
+
+    // ------------------------------------------------------------------
+    // r421：基础牌降档 + 攻击伤害加权（2026-11-30 实机：先打打击 / 先打防御）
+    // ------------------------------------------------------------------
+
+    [Test]
+    public void 基础牌降档_同等效果下让位给非基础牌()
+    {
+        WakuuScoreSituation calm = Calm();
+        // 防御（基础）vs 武装（普通）：同 1 费、同 5 格挡，旧版都是 40 分 ⇒ 并列取最左。
+        WakuuScoreInput basic = Card(kind: WakuuScoreCardKind.Skill, cost: 1, gainsBlock: true, block: 5, rarity: WakuuScoreRarity.Basic);
+        WakuuScoreInput common = Card(kind: WakuuScoreCardKind.Skill, cost: 1, gainsBlock: true, block: 5, rarity: WakuuScoreRarity.Common);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(WakuuCardScoring.Score(basic, calm), Is.EqualTo(WakuuCardScoring.Score(common, calm) - 20));
+            Assert.That(WakuuCardScoring.PickBestIndex(new List<WakuuScoreInput> { basic, common }, calm), Is.EqualTo(1),
+                "手牌先放基础防御、后放武装：必须选武装");
+        });
+    }
+
+    [Test]
+    public void 基础攻击打不过两费的更强攻击()
+    {
+        WakuuScoreSituation calm = Calm(weakestEffectiveHp: 40);
+
+        // 打击：30 + 5（1 费）+ 6（伤害）- 20（基础） + 20（窗口） + 10（单体集火）= 51
+        WakuuScoreInput strike = Card(cost: 1, damage: 6, rarity: WakuuScoreRarity.Basic);
+        // 2 费特效攻击：30 + 12（伤害） + 20（窗口） + 10（单体集火）= 72
+        WakuuScoreInput heavy = Card(cost: 2, damage: 12, rarity: WakuuScoreRarity.Common);
+
+        Assert.That(WakuuCardScoring.PickBestIndex(new List<WakuuScoreInput> { strike, heavy }, calm), Is.EqualTo(1),
+            "旧版打击 65 vs 2 费攻击 60，会先打打击");
+    }
+
+    [Test]
+    public void 攻击伤害加权_伤害越高分越高且封顶十五()
+    {
+        WakuuScoreSituation calm = Calm();
+        int six = WakuuCardScoring.Score(Card(cost: 2, damage: 6), calm);
+        int twelve = WakuuCardScoring.Score(Card(cost: 2, damage: 12), calm);
+        int huge = WakuuCardScoring.Score(Card(cost: 2, damage: 99), calm);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(twelve - six, Is.EqualTo(6));
+            Assert.That(huge - twelve, Is.EqualTo(3), "伤害加成封顶 15");
+        });
+    }
+
+    [Test]
+    public void 未知稀有度不加不减_保持旧行为()
+    {
+        WakuuScoreSituation calm = Calm();
+        WakuuScoreInput unknown = Card(kind: WakuuScoreCardKind.Attack, cost: 2, rarity: WakuuScoreRarity.Unknown);
+        WakuuScoreInput common = Card(kind: WakuuScoreCardKind.Attack, cost: 2, rarity: WakuuScoreRarity.Common);
+
+        Assert.That(WakuuCardScoring.Score(unknown, calm), Is.EqualTo(WakuuCardScoring.Score(common, calm)));
+    }
+
+    [Test]
+    public void 需要防御的判据_致死线或半血以下()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(WakuuCardScoring.NeedsDefense(new WakuuScoreSituation(5, 80, 3, 2, 1, 10, true)), Is.True, "致死线");
+            Assert.That(WakuuCardScoring.NeedsDefense(new WakuuScoreSituation(39, 80, 3, 2, 1, -1, false)), Is.True, "半血以下");
+            Assert.That(WakuuCardScoring.NeedsDefense(new WakuuScoreSituation(40, 80, 3, 2, 1, -1, false)), Is.False, "正好一半不算危险");
+            Assert.That(WakuuCardScoring.NeedsDefense(new WakuuScoreSituation(80, 0, 3, 2, 1, -1, false)), Is.False, "最大血为 0 不判危险");
+        });
+    }
+
+    [Test]
+    public void 免疫伤害时_纯伤害攻击压到零分()
+    {
+        WakuuScoreSituation immune = new(80, 80, 3, 2, 1, -1, false, allEnemiesDamageImmune: true);
+        WakuuScoreInput pure = Card(kind: WakuuScoreCardKind.Attack, cost: 2, damage: 12);
+
+        Assert.That(WakuuCardScoring.Score(pure, immune), Is.EqualTo(0),
+            "纯伤害攻击打上去 0 伤害 0 效果，只要还有别的牌就不该选它");
+    }
+
+    [Test]
+    public void 免疫伤害时_带特效的攻击只降一部分()
+    {
+        WakuuScoreSituation normal = Calm();
+        WakuuScoreSituation immune = new(80, 80, 3, 2, 1, -1, false, allEnemiesDamageImmune: true);
+        WakuuScoreInput effectAttack = Card(
+            kind: WakuuScoreCardKind.Attack, cost: 1, damage: 6, hasNonDamageEffect: true);
+
+        int immuneScore = WakuuCardScoring.Score(effectAttack, immune);
+        int normalScore = WakuuCardScoring.Score(effectAttack, normal);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(immuneScore, Is.EqualTo(30 + 5 - 10), "基础 30 + 1 费 5 − 特效攻击惩罚 10（伤害不加分）");
+            Assert.That(immuneScore, Is.GreaterThan(0), "抽牌/上状态仍然有效，不能被清零");
+            Assert.That(immuneScore, Is.LessThan(normalScore), "伤害部分没了，应当比正常局面低");
+        });
+    }
+
+    [Test]
+    public void 免疫伤害时_攻击伤害加成不再计入()
+    {
+        WakuuScoreSituation immune = new(80, 80, 3, 2, 1, -1, false, allEnemiesDamageImmune: true);
+        WakuuScoreInput small = Card(kind: WakuuScoreCardKind.Attack, cost: 2, damage: 6, hasNonDamageEffect: true);
+        WakuuScoreInput big = Card(kind: WakuuScoreCardKind.Attack, cost: 2, damage: 20, hasNonDamageEffect: true);
+
+        Assert.That(WakuuCardScoring.Score(small, immune), Is.EqualTo(WakuuCardScoring.Score(big, immune)));
     }
 }

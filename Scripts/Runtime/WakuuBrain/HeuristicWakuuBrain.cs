@@ -5,7 +5,6 @@ using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Entities.Creatures;
 using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Models;
-using MegaCrit.Sts2.Core.Models.Powers;
 
 namespace LocalMultiControl.Scripts.Runtime;
 
@@ -25,16 +24,31 @@ internal sealed class HeuristicWakuuBrain : IWakuuCombatBrain
         // 原逻辑：PileType.Hand.GetPile(owner).Cards.FirstOrDefault(candidate => candidate.CanPlay())
         // 2026-11-10：敌方全部【无实体】（伤害被压成 1/段）时，攻击牌几乎只值 1 点
         // ⇒ 先找非攻击牌（格挡/铺能力/抽牌），没有才回到"最左可打牌"。除此之外行为零变化。
-        CardModel? card = AllHittableEnemiesIntangible(ctx.Combat)
-            ? ctx.Hand.FirstOrDefault((candidate) => candidate.CanPlay() && candidate.Type != CardType.Attack)
-              ?? ctx.Hand.FirstOrDefault((candidate) => candidate.CanPlay())
-            : ctx.Hand.FirstOrDefault((candidate) => candidate.CanPlay());
+        // r421：敌方全部**免疫伤害**（无限血 / 护壳耗尽，本回合恒 0）时连"补刀兜底"都不要 ——
+        // 只剩攻击牌就当无牌可出（结束回合），别把能量白扔在打不动的目标上。
+        // ⚠ 判据与 HasHostedPlayableCards 共用（WakuuEnemyTargeting.ShouldSkipHostedAttack），
+        //   否则"大脑不出牌 / 收口认为有牌"会互相打架（r422 实机死锁）。
+        bool immune = WakuuEnemyTargeting.AreAllHittableEnemiesDamageImmune(ctx.Combat);
+        bool wasted = AllHittableEnemiesIntangible(ctx.Combat);
+        // lambda 不能捕获 `in ctx`（编译期拒绝），先把归属者取出来。
+        Player ownerForFilter = ctx.Wakuu;
+        CardModel? card = wasted
+            ? ctx.Hand.FirstOrDefault((candidate) => candidate.CanPlay()
+                    && candidate.Type != CardType.Attack
+                    && !WakuuEnemyTargeting.ShouldSkipHostedAttack(ownerForFilter, candidate, immune))
+              ?? ctx.Hand.FirstOrDefault((candidate) => candidate.CanPlay()
+                    && !WakuuEnemyTargeting.ShouldSkipHostedAttack(ownerForFilter, candidate, immune))
+            : ctx.Hand.FirstOrDefault((candidate) => candidate.CanPlay()
+                    && !WakuuEnemyTargeting.ShouldSkipHostedAttack(ownerForFilter, candidate, immune));
         if (card != null)
         {
             Creature? target = ResolveTarget(card, ctx.Combat, ctx.Wakuu);
+            string noTargetTag = target == null && card.Type == CardType.Attack && card.TargetType == TargetType.AnyEnemy
+                ? ":no-damageable-target"
+                : string.Empty;
             action = new WakuuPlannedAction(
                 WakuuActionKind.PlayCard, card, target, null, 0,
-                $"heuristic-first-playable:{card.Id}", confident: true);
+                $"heuristic-first-playable:{card.Id}{noTargetTag}", confident: true);
             return true;
         }
 
@@ -72,7 +86,7 @@ internal sealed class HeuristicWakuuBrain : IWakuuCombatBrain
     }
 
     /// <summary>
-    /// 所有可打击敌人是否都处于【无实体】（`IntangiblePower`，受到的伤害压成 1）。
+    /// 所有可打击敌人是否都处于"打上去白打"状态：无实体（伤害压成 1）或无限血/护壳耗尽（本回合 0 伤害）。
     /// 空场返回 false（空场不靠这条判断，敌方目标牌另有"没有敌人"口径）。
     /// </summary>
     private static bool AllHittableEnemiesIntangible(ICombatState combatState)
@@ -88,7 +102,7 @@ internal sealed class HeuristicWakuuBrain : IWakuuCombatBrain
                 }
 
                 any = true;
-                if (enemy.GetPowerAmount<IntangiblePower>() <= 0)
+                if (!WakuuEnemyTargeting.IsAttackWasted(enemy))
                 {
                     return false;
                 }
@@ -106,18 +120,48 @@ internal sealed class HeuristicWakuuBrain : IWakuuCombatBrain
     /// 目标解析（原 LocalWakuuRelicRuntime.ResolveTarget 原样搬移）：
     /// AnyEnemy→**本回合被【你攻】点名的敌人**（还活着且还能打时）→ 否则第一个可打敌人；
     /// AnyAlly→存活真我队友中随机；AnyPlayer→自己；其余→null。
+    ///
+    /// r421：攻击牌跳过"无限血 / 护壳已耗尽"的敌人（本回合打上去是 0 伤害）；
+    /// 一个可伤害目标都没有时返回 null，交给出牌循环按 r261 口径放弃这张。
     /// </summary>
     private static Creature? ResolveTarget(CardModel card, ICombatState combatState, Player owner)
     {
         return card.TargetType switch
         {
             // consumer=owner：临时席位（战神）命中集火时由登记处打一条 R13 自证锚点（见 TryGetFocus）。
-            TargetType.AnyEnemy => WakuuDaddyCombatState.TryGetFocus(combatState.HittableEnemies, owner)
-                ?? combatState.HittableEnemies.FirstOrDefault(),
+            TargetType.AnyEnemy => ResolveEnemyTarget(card, combatState, owner),
             TargetType.AnyAlly => owner.RunState.Rng.CombatTargets.NextItem(
                 combatState.Allies.Where((creature) => creature != null && creature.IsAlive && creature.IsPlayer && creature != owner.Creature)),
             TargetType.AnyPlayer => owner.Creature,
             _ => null
         };
+    }
+
+    private static Creature? ResolveEnemyTarget(CardModel card, ICombatState combatState, Player owner)
+    {
+        if (card.Type != CardType.Attack)
+        {
+            // 需要指向敌人的技能（上虚弱/易伤等）：目标照旧，不受"打不上伤害"限制。
+            return WakuuDaddyCombatState.TryGetFocus(combatState.HittableEnemies, owner)
+                ?? combatState.HittableEnemies.FirstOrDefault();
+        }
+
+        List<Creature> damageable = combatState.HittableEnemies
+            .Where((enemy) => !WakuuEnemyTargeting.IsDamageImmune(enemy))
+            .ToList();
+
+        // r423：全部免疫时**纯伤害攻击**没有合法目标（放弃这张）；带特效的攻击照样可以打。
+        if (damageable.Count == 0 && WakuuEnemyTargeting.IsPureDamageAttack(card))
+        {
+            return null;
+        }
+
+        List<Creature> enemies = damageable.Count > 0 ? damageable : combatState.HittableEnemies.ToList();
+        if (enemies.Count == 0)
+        {
+            return null; // 空场不选目标（交给出牌循环放弃这张）
+        }
+
+        return WakuuDaddyCombatState.TryGetFocus(enemies, owner) ?? enemies[0];
     }
 }

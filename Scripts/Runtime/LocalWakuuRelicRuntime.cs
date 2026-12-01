@@ -495,6 +495,11 @@ internal static class LocalWakuuRelicRuntime
         {
             _intangibleRoundLogged.Remove(key);
         }
+
+        foreach (string key in _hostedZeroPlayLogged.Where((key) => !key.StartsWith(prefix, StringComparison.Ordinal)).ToList())
+        {
+            _hostedZeroPlayLogged.Remove(key);
+        }
     }
 
     /// <summary>
@@ -566,6 +571,8 @@ internal static class LocalWakuuRelicRuntime
         // （用户现象原话"2 个战神一直「唔」"）。这里让台词只在真有牌落地时播。
         int playsSucceeded = 0;
         bool gateHeld = false;
+        // r422 诊断：本次循环是不是被"相位不安全"闸门拦下的（拦下时已有自己的锚点，不再报判据不一致）。
+        bool haltedByGuard = false;
         // 改进-2 / 方案 D：路径在整轮里是常量（只由开关/场景决定），所以在进作用域之前就定下来。
         // 第二步（并发出牌档）正是靠它决定「要不要抢全局闸门」，见 WakuuPlayQueuePolicy。
         WakuuPlayPath playPath = WakuuPlayQueuePolicy.DecidePath(
@@ -630,6 +637,7 @@ internal static class LocalWakuuRelicRuntime
                             dedupePerRoundPlayer: true);
                         LocalMultiControlLogger.Warn(
                             $"瓦库自动出牌已熔断跳过本次执行: player={player.NetId}, round={combatState.RoundNumber}, reason={unsafeReason}, played={cardsPlayed}");
+                        haltedByGuard = true;
                         break;
                     }
 
@@ -687,9 +695,9 @@ internal static class LocalWakuuRelicRuntime
                         {
                             // 第一次记入 ⇒ 只报一条（名单按席位分槽 + 同键只记一次，r263 顺手把 r262 的 765 条噪声降下来）。
                             LocalMultiControlLogger.Warn(
-                                $"瓦库放弃「需要目标但解析不到目标」的牌（本回合不再考虑它；第三方自定义 TargetType 常见）: "
+                                $"瓦库放弃「需要目标但解析不到目标」的牌（本回合不再考虑它；第三方自定义 TargetType / 敌方无限血均会命中）: "
                                 + $"player={player.NetId}, round={combatState.RoundNumber}, card={next.Card.Id.Entry}, "
-                                + $"targetType={next.Card.TargetType}（真人可自己打这张）");
+                                + $"targetType={next.Card.TargetType}, reason={next.Reason}（真人可自己打这张）");
                             continue;
                         }
 
@@ -750,6 +758,17 @@ internal static class LocalWakuuRelicRuntime
                 }
 
                 reachedPlayLimit = cardsPlayed >= maxCardsThisTurn;
+
+                // r422：托管口径说有牌、这次却一张没出（且不是战斗结束 / 不是相位闸门拦下）⇒
+                // 选牌判据与 HasHostedPlayableCards 分叉。上一版就是这样每毫秒空转、回合永远收不了。
+                if (!haltedByGuard
+                    && cardsPlayed == 0
+                    && playsSucceeded == 0
+                    && !CombatManager.Instance.IsOverOrEnding
+                    && HasHostedPlayableCards(owner, combatState.RoundNumber))
+                {
+                    LogHostedZeroPlayMismatchOnce(player, combatState.RoundNumber);
+                }
                 if (reachedPlayLimit && formFullPlay)
                 {
                     // 全量模式触到护栏上限：大概率是异常效果反复生成可出牌，记录日志便于排查。
@@ -1022,6 +1041,12 @@ internal static class LocalWakuuRelicRuntime
     private static readonly HashSet<string> _intangibleRoundLogged = new();
 
     /// <summary>
+    /// 「托管口径说有牌、本次却一张没出」提示的去重（键 = `回合:席位`，随回合推进清理）。
+    /// r422 实机教训：这个不一致会让看门狗无限空转、回合永远收不了，必须在日志里点名。
+    /// </summary>
+    private static readonly HashSet<string> _hostedZeroPlayLogged = new();
+
+    /// <summary>
     /// 本回合敌方**全部**处于【无实体】（`IntangiblePower`：受到的伤害被压成 1）时打一条锚点。
     ///
     /// 为什么在出牌循环里打（而不是大脑里）：`IWakuuCombatBrain` 约定"快路径无副作用"，
@@ -1063,6 +1088,27 @@ internal static class LocalWakuuRelicRuntime
                 $"瓦库出牌：敌方全部处于【无实体】（伤害恒为 1），本回合优先非攻击牌: "
                 + $"player={player.NetId}, round={combatState.RoundNumber}");
         }
+    }
+
+    /// <summary>
+    /// 诊断：托管口径（<see cref="HasHostedPlayableCards"/>）认为还有可打的牌，本次出牌循环却一张都没出。
+    ///
+    /// 这**不应该发生**：两边必须同口径（见 r422 死锁 —— 大脑按"敌方免伤"过滤攻击牌，
+    /// 而收口判据没过滤 ⇒ 回合收不了、看门狗每 1ms 空转一次，实机 85 次）。
+    /// 每回合每席位只报一条，避免刷屏。命中即说明有新的判据分叉，先修判据而不是加强制收口。
+    /// </summary>
+    private static void LogHostedZeroPlayMismatchOnce(Player player, int round)
+    {
+        string key = $"{round}:{player.NetId}";
+        if (!_hostedZeroPlayLogged.Add(key))
+        {
+            return;
+        }
+
+        LocalMultiControlLogger.Warn(
+            "托管出牌判据不一致：托管口径仍认为有可出牌，但本次出牌循环一张都没出"
+            + $"（会导致回合收不了 + 看门狗空转，请检查选牌判据与 HasHostedPlayableCards 是否分叉）: "
+            + $"player={player.NetId}, round={round}");
     }
 
     /// <summary>
@@ -1198,11 +1244,14 @@ internal static class LocalWakuuRelicRuntime
             return false;
         }
 
+        // r422：把"敌方全部免伤"算一次（逐张判会重复枚举敌人），再喂给逐张判据。
+        bool allEnemiesDamageImmune = WakuuEnemyTargeting.AreAllHittableEnemiesDamageImmune(player.Creature?.CombatState);
         foreach (CardModel card in handPile.Cards)
         {
             if (card.CanPlay()
                 && !IsExcludedFromHostedPlay(player.NetId, round, card)
-                && !IsBlockedByMissingEnemies(player, round, card))
+                && !IsBlockedByMissingEnemies(player, round, card)
+                && !WakuuEnemyTargeting.ShouldSkipHostedAttack(player, card, allEnemiesDamageImmune))
             {
                 return true;
             }
