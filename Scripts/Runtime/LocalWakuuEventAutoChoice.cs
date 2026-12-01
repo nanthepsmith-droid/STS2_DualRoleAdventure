@@ -725,7 +725,32 @@ internal static class LocalWakuuEventAutoChoice
     {
         try
         {
-            eventModel.FinishAfterFault();
+            // 0.114 起原版提供 EventModel.FinishAfterFault()；0.111 没有，只有 protected
+            // SetEventFinished(LocString)（内部 = SetEventState(desc, 空) + IsFinished + EnsureCleanup）。
+            // 双版本共用同一份源码 ⇒ 按"有就用、没有就反射调 SetEventFinished"处理。
+            System.Reflection.MethodInfo? finishAfterFault = AccessTools.Method(typeof(EventModel), "FinishAfterFault");
+            if (finishAfterFault != null)
+            {
+                finishAfterFault.Invoke(eventModel, null);
+            }
+            else
+            {
+                System.Reflection.MethodInfo? setFinished = AccessTools.Method(
+                    typeof(EventModel),
+                    "SetEventFinished",
+                    new[] { typeof(MegaCrit.Sts2.Core.Localization.LocString) });
+                if (setFinished == null)
+                {
+                    LocalMultiControlLogger.Warn(
+                        "瓦库事件故障收尾不可用（找不到 FinishAfterFault / SetEventFinished）: "
+                        + $"event={eventModel.Id.Entry}");
+                    return;
+                }
+
+                // 传当前描述（可能为 null，原版 SetEventState 允许）——只要求把选项清空并标记结束。
+                setFinished.Invoke(eventModel, new object?[] { eventModel.Description });
+            }
+
             LocalMultiControlLogger.Warn(
                 $"瓦库事件已按故障收尾结束（房间将出现 Proceed）: event={eventModel.Id.Entry}, "
                 + $"source={source}, isFinished={eventModel.IsFinished}");
