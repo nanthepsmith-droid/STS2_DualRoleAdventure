@@ -611,6 +611,19 @@ internal static class LocalWakuuRewardAutoClaim
                     return WakuuRewardSettleOutcome.Settled;
 
                 case RelicReward relic:
+                    // 蛇眼判据（2026-12-01 用户口径）：【异蛇之眼】/【异蛇之眼？？？】在卡组平均费用
+                    // ≤ 1.5 时按规则放弃（混乱把非 X 费随机成 0~3，期望 1.5；低费卡组拿它纯亏）。
+                    // 返回 SkippedByRule ⇒ 合并奖励屏留给真人（不拦真人自己拿）、自定义奖励走 OnSkipped
+                    // 以免事件链挂起（那条链本来就没有真人能点）。
+                    if (!LocalWakuuConfusedRelicGate.ShouldConsiderRelic(
+                            owner, relic.Relic?.Id.Entry, "遗物奖励"))
+                    {
+                        LocalMultiControlLogger.Info(
+                            $"瓦库遗物奖励按规则放弃（蛇眼判据：卡组平均费用不足）: "
+                            + $"player={owner.NetId}, relic={relic.Relic?.Id.Entry ?? "?"}");
+                        return WakuuRewardSettleOutcome.SkippedByRule;
+                    }
+
                     // 拾遗物时若遗物效果触发卡牌选择（如 YUI「灵草丹」等"获得遗物时把一张卡变化"的
                     // 遗物会走 FromDeckForTransformation / FromDeckForUpgrade / FromDeckForRemoval），
                     // 由 LocalWakuuRelicEffectAutoChoice 在 RelicCmd.Obtain 期间统一自动作答（r94）。

@@ -958,7 +958,11 @@ public partial class Entry
     // r421~r423（2026-12-01 回补，出牌评分与免伤目标）：基础牌降档 + 伤害加权；无限血（瀑布巨人）/
     //   护壳耗尽（鬼祟珊瑚群）识别为"打不上伤害"并从攻击目标里剔除；免伤时纯伤害攻击压到 0 分、
     //   带特效攻击只降一部分（效果照常打）；判据与 `HasHostedPlayableCards` **同源**（r422 空转死锁教训）。
-    private const string BuildMarker = "Revival v1.47.29 (game v0.111.0, marker=2026-12-01-r423-stable)";
+    // r424~r426（2026-12-01 回补，master 同轮）：**蛇眼判据**（混乱类遗物按卡组平均费用 > 1.5 才考虑，
+    //   覆盖事件选项 / 商店遗物 / 遗物奖励）+ **假商人自动采购覆盖**（库存挂在各角色的
+    //   `FakeMerchant.Inventory`、房间是 EventRoom，原先只认 MerchantRoom ⇒ 一件都不买）
+    //   + 商店采购按库存品类裁剪（假商人只有遗物，不再空跑买卡/买药水/删牌）。
+    private const string BuildMarker = "Revival v1.47.30 (game v0.111.0, marker=2026-12-01-r426-stable)";
 
     private static Harmony? _harmony;
 
