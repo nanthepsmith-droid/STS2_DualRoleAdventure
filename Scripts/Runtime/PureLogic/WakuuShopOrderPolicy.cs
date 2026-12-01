@@ -84,4 +84,53 @@ internal static class WakuuShopOrderPolicy
             WakuuShopStep.Removal,
         };
     }
+
+    /// <summary>
+    /// 按库存**实际有的品类**裁剪顺序（r425）：假商人（<c>FakeMerchant</c>）的库存只有遗物
+    /// （卡/药水条目为空、删牌服务为 null），若照用全量顺序，运行层会空跑买卡/买药水/删牌三步，
+    /// 每个席位多打两条"无符合条件候选 / 删牌服务不可用"的日志 —— 纯噪音，没有任何收益。
+    ///
+    /// <para>裁剪只决定"跑哪些步骤"，不改顺序：<see cref="Decide"/> 给出的相对次序原样保留。</para>
+    /// </summary>
+    public static IReadOnlyList<WakuuShopStep> FilterByStock(
+        IReadOnlyList<WakuuShopStep>? order,
+        bool hasCards,
+        bool hasRelics,
+        bool hasPotions,
+        bool hasRemoval)
+    {
+        List<WakuuShopStep> steps = new(order?.Count ?? 0);
+        if (order == null)
+        {
+            return steps;
+        }
+
+        foreach (WakuuShopStep step in order)
+        {
+            if (HasStock(step, hasCards, hasRelics, hasPotions, hasRemoval))
+            {
+                steps.Add(step);
+            }
+        }
+
+        return steps;
+    }
+
+    /// <summary>该步骤在本店是否有货（见 <see cref="FilterByStock"/>）。</summary>
+    public static bool HasStock(
+        WakuuShopStep step,
+        bool hasCards,
+        bool hasRelics,
+        bool hasPotions,
+        bool hasRemoval)
+    {
+        return step switch
+        {
+            WakuuShopStep.Cards => hasCards,
+            WakuuShopStep.Relics => hasRelics,
+            WakuuShopStep.Potions => hasPotions,
+            WakuuShopStep.Removal => hasRemoval,
+            _ => false,
+        };
+    }
 }

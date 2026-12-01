@@ -17,6 +17,7 @@ using MegaCrit.Sts2.Core.Entities.Relics;
 using MegaCrit.Sts2.Core.Helpers;
 using MegaCrit.Sts2.Core.Hooks;
 using MegaCrit.Sts2.Core.Models;
+using MegaCrit.Sts2.Core.Models.Events;
 using MegaCrit.Sts2.Core.Nodes;
 using MegaCrit.Sts2.Core.Nodes.Screens.Shops;
 using MegaCrit.Sts2.Core.Rooms;
@@ -103,7 +104,7 @@ internal static class LocalWakuuMerchantAuto
             }
 
             LocalMultiControlLogger.Info($"瓦库商店自动采购启动: player={player.NetId}");
-            TaskHelper.RunSafely(RunAsync(room, player));
+            TaskHelper.RunSafely(RunAsync(room, player, inventoryOverride: null));
         }
         catch (Exception exception)
         {
@@ -111,7 +112,80 @@ internal static class LocalWakuuMerchantAuto
         }
     }
 
-    private static async Task RunAsync(MerchantRoom room, Player player)
+    /// <summary>
+    /// 假商人（<c>FakeMerchant</c>）事件库存初始化时调用（r425，由 <c>NMerchantInventoryPatch</c> 分派）。
+    ///
+    /// <para><b>为什么要单开一条</b>：假商人是**共享的自定义布局事件**，库存挂在每个角色自己的
+    /// <c>FakeMerchant.Inventory</c> 上（不是 `MerchantRoom`），而 <see cref="OnMerchantInventoryShown"/>
+    /// 的门禁是 `CurrentRoom is MerchantRoom` ⇒ 瓦库在假商人**一件都不买**（2026-12-01 实机日志确认：
+    /// 事件期间只有角标刷新，没有任何 `商店库存绑定到当前角色` / `自动采购启动`）。</para>
+    ///
+    /// <para>触发时机与普通商店保持一致：仍是"该角色的库存被 Initialize"（= 切到该角色、其事件界面按角色
+    /// 重建的时刻），所以后台席位不会凭空花钱。归属者取 <c>inventory.Player</c>（事件实例的主人），
+    /// 不依赖回环上下文当前对着谁 —— 共享事件重建时上下文可能正停在别人身上。</para>
+    /// </summary>
+    public static void OnFakeMerchantInventoryShown(MerchantInventory? inventory)
+    {
+        try
+        {
+            if (!LocalSelfCoopContext.IsEnabled
+                || !LocalWakuuAutopilotConfig.ShopAssist
+                || !RunManager.Instance.IsInProgress
+                || inventory == null)
+            {
+                return;
+            }
+
+            Player? player = inventory.Player;
+            if (player == null || !LocalWakuuRelicRuntime.IsVakuuFormMode(player))
+            {
+                return;
+            }
+
+            if (RunManager.Instance.DebugOnlyGetState()?.CurrentRoom is not EventRoom room)
+            {
+                return;
+            }
+
+            // 只认"这份库存就是该玩家假商人事件的库存"——避免别的事件也拿 MerchantInventory 初始化时误触发。
+            if (!IsFakeMerchantInventoryOf(player, inventory))
+            {
+                return;
+            }
+
+            lock (_lock)
+            {
+                if (!_handled.Add((room, player.NetId)))
+                {
+                    return; // 本事件本角色已采购过
+                }
+            }
+
+            LocalMultiControlLogger.Info(
+                $"瓦库假商人采购启动: player={player.NetId}, 遗物={inventory.RelicEntries.Count}, "
+                + $"金币={player.Gold}");
+            TaskHelper.RunSafely(RunAsync(room, player, inventoryOverride: inventory));
+        }
+        catch (Exception exception)
+        {
+            LocalMultiControlLogger.Warn($"瓦库假商人采购启动失败: {exception.Message}");
+        }
+    }
+
+    private static bool IsFakeMerchantInventoryOf(Player player, MerchantInventory inventory)
+    {
+        try
+        {
+            return RunManager.Instance.EventSynchronizer.GetEventForPlayer(player) is FakeMerchant fake
+                   && ReferenceEquals(fake.Inventory, inventory);
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+    }
+
+    private static async Task RunAsync(AbstractRoom room, Player player, MerchantInventory? inventoryOverride)
     {
         // R3 B4：钉扎前保存原值走唯一取数入口（读侧；写侧与还原照旧）。
         ulong? previousNetId = LocalSeatSource.ContextSeatId();
@@ -123,8 +197,26 @@ internal static class LocalWakuuMerchantAuto
                 return;
             }
 
-            MerchantInventory inventory = LocalMerchantInventoryRuntime.GetOrCreateInventory(room, player);
-            LocalMerchantInventoryRuntime.BindInventoryToRoom(room, player, inventory);
+            // 假商人（inventoryOverride）是事件房间：延迟期间真人可能已经离开事件，别再隔着房间花钱。
+            if (inventoryOverride != null
+                && RunManager.Instance.DebugOnlyGetState()?.CurrentRoom != room)
+            {
+                LocalMultiControlLogger.Info(
+                    $"瓦库假商人采购取消：已离开事件房间。player={player.NetId}");
+                return;
+            }
+
+            MerchantInventory inventory;
+            if (inventoryOverride != null)
+            {
+                inventory = inventoryOverride;
+            }
+            else
+            {
+                MerchantRoom merchantRoom = (MerchantRoom)room;
+                inventory = LocalMerchantInventoryRuntime.GetOrCreateInventory(merchantRoom, player);
+                LocalMerchantInventoryRuntime.BindInventoryToRoom(merchantRoom, player, inventory);
+            }
 
             AlignContext(player.NetId);
             _purchaseOwnerId.Value = player.NetId;
@@ -139,8 +231,21 @@ internal static class LocalWakuuMerchantAuto
                 int curseCount = CountRemovalWorthyCurses(player);
                 bool hasGoodCard = HasGoodCardCandidate(player, inventory, out string? bestCardId, out double bestCardWinRate);
                 bool removalAffordable = IsRemovalAffordable(player, inventory);
-                IReadOnlyList<WakuuShopStep> order = WakuuShopOrderPolicy.Decide(
+                IReadOnlyList<WakuuShopStep> fullOrder = WakuuShopOrderPolicy.Decide(
                     deckSize, curseCount, hasGoodCard, removalAffordable);
+
+                // r425：按库存实际有的品类裁剪（假商人只有遗物 ⇒ 不再空跑买卡/买药水/删牌，
+                // 每席位省两条无意义日志）。裁剪只决定跑哪些步骤，顺序仍是 fullOrder 的相对次序。
+                bool hasCardStock = inventory.CardEntries.Any();
+                bool hasRelicStock = inventory.RelicEntries.Count > 0;
+                bool hasPotionStock = inventory.PotionEntries.Count > 0;
+                bool hasRemovalStock = inventory.CardRemovalEntry != null;
+                IReadOnlyList<WakuuShopStep> order = WakuuShopOrderPolicy.FilterByStock(
+                    fullOrder, hasCardStock, hasRelicStock, hasPotionStock, hasRemovalStock);
+                List<WakuuShopStep> emptyCategories = fullOrder
+                    .Where((step) => !WakuuShopOrderPolicy.HasStock(
+                        step, hasCardStock, hasRelicStock, hasPotionStock, hasRemovalStock))
+                    .ToList();
 
                 // 2026-11-10 用户反馈「大卡组还是不删牌」：卡组已很厚时**先把删牌钱扣出来**，
                 // 否则买卡会把金币花到只剩保底线，删牌永远执行不到（实测 r339：买了 6 张卡花 388，
@@ -159,7 +264,10 @@ internal static class LocalWakuuMerchantAuto
                     + $"店里有好牌={hasGoodCard}(胜率≥{WakuuShopOrderPolicy.GoodCardWinRate}"
                     + (hasGoodCard ? $"，最好={bestCardId}@{bestCardWinRate:F2}" : string.Empty) + "), "
                     + $"删牌可用={removalAffordable}, 预留删牌金={removalReserve}, "
-                    + $"金币={player.Gold}, 顺序=[{string.Join(",", order)}]");
+                    + $"金币={player.Gold}, 顺序=[{string.Join(",", order)}]"
+                    + (emptyCategories.Count > 0
+                        ? $", 本店无该品类=[{string.Join(",", emptyCategories)}]"
+                        : string.Empty));
 
                 int reserve = removalReserve;
                 foreach (WakuuShopStep step in order)
@@ -314,6 +422,13 @@ internal static class LocalWakuuMerchantAuto
             if (relic?.Id?.Entry == null)
             {
                 continue; // 未上架 / 已被买走（ClearAfterPurchase 会把 Model 置 null）
+            }
+
+            // 蛇眼判据（2026-12-01 用户口径）：混乱类遗物只在卡组平均费用 > 1.5 时才买
+            // （异蛇之眼？？？只给混乱，低费卡组买了纯亏）。第三方往商店里塞的同名遗物走同一条。
+            if (!LocalWakuuConfusedRelicGate.ShouldConsiderRelic(player, relic.Id.Entry, "商店遗物"))
+            {
+                continue;
             }
 
             plan.Add((

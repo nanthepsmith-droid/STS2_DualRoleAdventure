@@ -532,6 +532,22 @@ internal static class LocalWakuuEventAutoChoice
                     return;
                 }
 
+                // 蛇眼判据（2026-12-01 用户口径）：先古之民（Darv）等把遗物做成选项的事件里，
+                // 【异蛇之眼】/【异蛇之眼？？？】只在卡组平均费用 > 1.5 时才进入候选
+                // （混乱把非 X 费随机成 0~3，期望 1.5；低费卡组拿它纯亏）。判据见 WakuuConfusedRelicPolicy。
+                List<EventOption> consideredCandidates = safeCandidates
+                    .Where((o) => LocalWakuuConfusedRelicGate.ShouldConsiderEventOption(eventModel.Owner, o))
+                    .ToList();
+                if (consideredCandidates.Count == 0)
+                {
+                    LocalMultiControlLogger.Info(
+                        $"瓦库事件当前页只剩混乱类遗物选项且卡组太便宜，停住等真人处理: "
+                        + $"event={eventModel.Id.Entry}, page={page}, options={safeCandidates.Count}");
+                    return;
+                }
+
+                safeCandidates = consideredCandidates;
+
                 // 三级决策链：①个人统计（本机偏好）→ ②社区统计（SkadaHelper）→ ③既有策略（first/last/random）。
                 EventOption? option = SelectByPersonalStats(eventModel, safeCandidates)
                                       ?? SelectByCommunityStats(eventModel, safeCandidates)

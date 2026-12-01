@@ -93,4 +93,43 @@ public class WakuuShopOrderPolicyTests
 
         Assert.That(order.First(), Is.EqualTo(WakuuShopStep.Removal));
     }
+
+    [Test]
+    public void 假商人只有遗物_只保留遗物这一步()
+    {
+        IReadOnlyList<WakuuShopStep> order = WakuuShopOrderPolicy.Decide(
+            deckSize: 20, curseCount: 0, hasGoodCard: false, removalAffordable: false);
+
+        IReadOnlyList<WakuuShopStep> filtered = WakuuShopOrderPolicy.FilterByStock(
+            order, hasCards: false, hasRelics: true, hasPotions: false, hasRemoval: false);
+
+        Assert.That(filtered, Is.EqualTo(new[] { WakuuShopStep.Relics }));
+    }
+
+    [Test]
+    public void 裁剪只去空品类_不改相对顺序()
+    {
+        // 有诅咒 ⇒ 顺序是 Removal, Cards, Relics, Potions；店里没有卡/药水/删牌 ⇒ 只剩 Relics
+        IReadOnlyList<WakuuShopStep> order = WakuuShopOrderPolicy.Decide(
+            deckSize: 20, curseCount: 2, hasGoodCard: true, removalAffordable: true);
+
+        IReadOnlyList<WakuuShopStep> filtered = WakuuShopOrderPolicy.FilterByStock(
+            order, hasCards: false, hasRelics: true, hasPotions: false, hasRemoval: false);
+        Assert.That(filtered, Is.EqualTo(new[] { WakuuShopStep.Relics }));
+
+        // 都有 ⇒ 原样返回
+        IReadOnlyList<WakuuShopStep> all = WakuuShopOrderPolicy.FilterByStock(
+            order, hasCards: true, hasRelics: true, hasPotions: true, hasRemoval: true);
+        Assert.That(all, Is.EqualTo(order));
+
+        // 全无 ⇒ 空
+        Assert.That(
+            WakuuShopOrderPolicy.FilterByStock(
+                order, hasCards: false, hasRelics: false, hasPotions: false, hasRemoval: false),
+            Is.Empty);
+        // null 也不抛
+        Assert.That(
+            WakuuShopOrderPolicy.FilterByStock(null, true, true, true, true),
+            Is.Empty);
+    }
 }

@@ -1056,7 +1056,7 @@ public partial class Entry
     //   `PPN_DISABLE=1` 关掉，日志前缀 `[ProgressParseNoiseFilter]`）。
     //   主 mod 侧删除：`ProgressParseNoiseFilterPatch` / `ProgressParseNoisePolicy` / 对应单测 /
     //   `PatchDomainMap` 登记 / 配置键 `progressParseNoiseFilter`（含设置页那一行）。
-    private const string BuildMarker = "Revival v1.50.1 (game v0.114.0, marker=2026-11-30-r423)";
+    private const string BuildMarker = "Revival v1.50.1 (game v0.114.0, marker=2026-12-01-r426)";
 
     private static Harmony? _harmony;
 

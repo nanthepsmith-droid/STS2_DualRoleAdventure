@@ -23,6 +23,15 @@ internal static class NMerchantInventoryPatch
         RunState? runState = RunManager.Instance.DebugOnlyGetState();
         if (runState?.CurrentRoom is not MerchantRoom merchantRoom)
         {
+            // r425：假商人（FakeMerchant）是**共享自定义布局事件**，库存挂在各角色自己的事件实例上，
+            // 房间类型是 EventRoom ⇒ 上面那条 MerchantRoom 门禁会让瓦库在假商人一件都不买
+            // （2026-12-01 实机日志：事件期间没有任何「商店库存绑定到当前角色」/「自动采购启动」）。
+            // 这里把"库存初始化"这个时机分派给假商人专用入口；归属者取 inventory.Player（事件实例的主人）。
+            if (runState?.CurrentRoom is EventRoom)
+            {
+                LocalWakuuMerchantAuto.OnFakeMerchantInventoryShown(inventory);
+            }
+
             return;
         }
 
