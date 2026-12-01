@@ -962,7 +962,11 @@ public partial class Entry
     //   覆盖事件选项 / 商店遗物 / 遗物奖励）+ **假商人自动采购覆盖**（库存挂在各角色的
     //   `FakeMerchant.Inventory`、房间是 EventRoom，原先只认 MerchantRoom ⇒ 一件都不买）
     //   + 商店采购按库存品类裁剪（假商人只有遗物，不再空跑买卡/买药水/删牌）。
-    private const string BuildMarker = "Revival v1.47.30 (game v0.111.0, marker=2026-12-01-r426-stable)";
+    // r427（2026-12-01 回补）：**顶栏血量改绑前解绑** —— 原版 `NTopBarHp.Initialize` 只 `+=` 不解绑
+    //   （与金币同一个坑，r418 只修了那一半）⇒ 每切一次前台就多挂两个处理器；数字不会错，但每次掉血
+    //   重复跑 N 遍"重算 + 自适应字号"。单机路径 `_player` 为空，前缀什么都不做。
+    //   ⚠ 同一轮的"常显血条不重播淡入"不适用本线：0.111 没有队友血条常显这套功能。
+    private const string BuildMarker = "Revival v1.47.31 (game v0.111.0, marker=2026-12-01-r427-stable)";
 
     private static Harmony? _harmony;
 
