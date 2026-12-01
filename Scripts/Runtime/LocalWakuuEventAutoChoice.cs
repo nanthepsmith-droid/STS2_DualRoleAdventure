@@ -4,12 +4,15 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Godot;
+using HarmonyLib;
 using LocalMultiControl.Scripts.Patch;
 using MegaCrit.Sts2.Core.Commands;
+using MegaCrit.Sts2.Core.Context;
 using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Events;
 using MegaCrit.Sts2.Core.Helpers;
 using MegaCrit.Sts2.Core.Models;
+using MegaCrit.Sts2.Core.Nodes.Rooms;
 using MegaCrit.Sts2.Core.Nodes.Screens.Overlays;
 using MegaCrit.Sts2.Core.Runs;
 
@@ -52,6 +55,10 @@ internal static class LocalWakuuEventAutoChoice
     /// <summary>正在自动选择的事件归属者（按玩家去重，双瓦库局互不阻塞）。</summary>
     private static readonly HashSet<ulong> _inFlightOwners = new();
     private static readonly object _flightLock = new();
+
+    /// <summary>事件房间当前绑定的 EventModel（`NEventRoom._event`）——判断"房间是否已就位"用，只解析一次。</summary>
+    private static readonly System.Reflection.FieldInfo? EventRoomEventField =
+        AccessTools.Field(typeof(NEventRoom), "_event");
 
     /// <summary>random 策略用的独立随机源：不动游戏 RunState RNG，避免污染局内随机序列。</summary>
     private static readonly Random _random = new();
@@ -444,6 +451,13 @@ internal static class LocalWakuuEventAutoChoice
         try
         {
             int page = 0;
+            // r420：本地席位的事件必须等**事件房间建好**再自动选。我们的入口挂在
+            // EventSynchronizer.BeginEvent 之后，而 NEventRoom.Create 在同一次进入房间的流程里更靠后；
+            // 有些原版选项会对 NEventRoom.Instance 做 UI 操作（实证：WATERFALL_OF_OBVIOUS_SECRETS 首页
+            // 在 LocalContext.IsMe(Owner) 时 SetPortrait）⇒ 提前执行 = NRE，选项被标记 WasChosen 却推不动页面。
+            // 后台席位 IsMe=false，不走那条 UI 分支，所以只有"前台那一个瓦库"会炸。
+            bool localOwner = IsLocalEventOwner(eventModel);
+            bool roomWaitLogged = false;
             while (RunManager.Instance.IsInProgress && !eventModel.IsFinished)
             {
                 // 首页需等待事件模型异步初始化（EventSynchronizer.BeginEvent 内部
@@ -453,11 +467,31 @@ internal static class LocalWakuuEventAutoChoice
                     int waitedMs = 0;
                     while (RunManager.Instance.IsInProgress
                            && !eventModel.IsFinished
-                           && !HasSelectableOption(eventModel)
-                           && waitedMs < OptionsReadyTimeoutMs)
+                           && waitedMs < OptionsReadyTimeoutMs
+                           && (!HasSelectableOption(eventModel)
+                               || WakuuEventChoiceRecoveryPolicy.ShouldWaitForEventRoom(
+                                   localOwner, EventRoomShows(eventModel), eventModel.IsFinished)))
                     {
+                        if (!roomWaitLogged && localOwner && !EventRoomShows(eventModel))
+                        {
+                            roomWaitLogged = true;
+                            LocalMultiControlLogger.Info(
+                                $"瓦库事件等待事件房间就绪再自动选择（r420 防 NEventRoom.Instance 为 null）: "
+                                + $"player={ownerId}, event={eventModel.Id.Entry}");
+                        }
+
                         await Task.Delay(150);
                         waitedMs += 150;
+                    }
+
+                    // 等不到房间就不要再往下走：本地席位的选项可能操作 NEventRoom.Instance（见上），
+                    // 硬推进会重演 r420 的 NRE（还会把事件按故障收尾掉、白白丢奖励）。这里停住交还真人。
+                    if (!eventModel.IsFinished && localOwner && !EventRoomShows(eventModel))
+                    {
+                        LocalMultiControlLogger.Warn(
+                            "瓦库事件等待事件房间就绪超时，放弃自动选择（交还真人）: "
+                            + $"player={ownerId}, event={eventModel.Id.Entry}");
+                        return;
                     }
                 }
 
@@ -468,6 +502,21 @@ internal static class LocalWakuuEventAutoChoice
                 {
                     LocalMultiControlLogger.Info(
                         $"瓦库事件无可自动选择的选项，停住等真人处理: event={eventModel.Id.Entry}, page={page}");
+                    return;
+                }
+
+                // r420：EventOption.Chosen() 是"先置 WasChosen、再执行效果"⇒ 效果中途抛异常会让这一页的
+                // 选项**永久失效**（再选直接空转返回）。这种页面已经无法推进，只能按原版故障口径收尾，
+                // 否则本循环会在同一页空转成死循环。
+                if (WakuuEventChoiceRecoveryPolicy.IsPagePoisoned(
+                        eventModel.IsFinished,
+                        candidates.Count,
+                        candidates.Count((o) => !o.WasChosen)))
+                {
+                    LocalMultiControlLogger.Warn(
+                        "瓦库事件本页选项都已被标记选择但事件未推进（上一次执行中途抛异常的残留），按原版故障收尾结束事件: "
+                        + $"event={eventModel.Id.Entry}, page={page + 1}, options={candidates.Count}");
+                    FinishEventAfterFault(eventModel, "poisoned-page");
                     return;
                 }
 
@@ -545,6 +594,28 @@ internal static class LocalWakuuEventAutoChoice
 
                                 await chosenTask;
                             }
+                            catch (Exception chosenException)
+                            {
+                                // r420（2026-11-30 实机软锁）：`Chosen()` 的 WasChosen 先于效果执行 ⇒ 效果抛异常后
+                                // 这个选项永久失效、页面不推进，真人再点也只会走"空转返回"（实机：点了 4 次没反应）。
+                                // 原版 `EventSynchronizer.ChooseOrFinish` 这种情况下会做 FinishAfterFault 让房间出现
+                                // Proceed；我们是直调 Chosen()，绕过了那一层，所以必须在这里补同款收尾。
+                                if (WakuuEventChoiceRecoveryPolicy.ShouldFinishAfterFault(eventModel.IsFinished, option.WasChosen))
+                                {
+                                    LocalMultiControlLogger.Warn(
+                                        "瓦库事件选项执行抛异常且该选项已被标记选择（不兜底会永久软锁），按原版故障收尾结束事件: "
+                                        + $"event={eventModel.Id.Entry}, page={page + 1}, option={option.TextKey}, "
+                                        + $"error={DescribeException(chosenException)}");
+                                    FinishEventAfterFault(eventModel, "option-threw");
+                                    return;
+                                }
+
+                                LocalMultiControlLogger.Warn(
+                                    "瓦库事件选项执行抛异常，剩余部分交还真人: "
+                                    + $"event={eventModel.Id.Entry}, page={page + 1}, option={option.TextKey}, "
+                                    + $"error={DescribeException(chosenException)}");
+                                return;
+                            }
                             finally
                             {
                                 InEventAutoChoiceScope.Value = false;
@@ -599,7 +670,8 @@ internal static class LocalWakuuEventAutoChoice
         catch (Exception exception)
         {
             LocalMultiControlLogger.Warn(
-                $"瓦库事件自动选择异常，剩余部分交还真人: event={eventModel.Id.Entry}, error={exception.Message}");
+                "瓦库事件自动选择异常，剩余部分交还真人: "
+                + $"event={eventModel.Id.Entry}, error={DescribeException(exception)}");
         }
         finally
         {
@@ -607,6 +679,95 @@ internal static class LocalWakuuEventAutoChoice
             {
                 _inFlightOwners.Remove(ownerId);
             }
+        }
+    }
+
+    /// <summary>
+    /// 本事件是否归**本地（前台）席位**。只有这种席位的事件房间会被真正创建，原版选项也可能对它做 UI 操作。
+    /// 判定失败一律按"后台席位"处理：宁可不等，也不要把后台事件卡在等待里（后台根本没有房间可等）。
+    /// </summary>
+    private static bool IsLocalEventOwner(EventModel eventModel)
+    {
+        try
+        {
+            return eventModel.Owner != null && LocalContext.IsMe(eventModel.Owner);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    /// <summary>当前事件房间显示的是不是这个事件（= 房间已就位，`NEventRoom.Instance` 不再为 null）。</summary>
+    private static bool EventRoomShows(EventModel eventModel)
+    {
+        try
+        {
+            NEventRoom? room = NEventRoom.Instance;
+            if (room == null || EventRoomEventField == null)
+            {
+                return false;
+            }
+
+            return ReferenceEquals(EventRoomEventField.GetValue(room) as EventModel, eventModel);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// 按原版 `EventSynchronizer.ChooseOrFinish` 的故障口径收尾：让房间出现 Proceed，避免整局卡死。
+    /// 这会把事件标记为已完成（该事件的奖励拿不到），但比"永久软锁、只能退局"好——原版遇到同样的异常也是这么做的。
+    /// </summary>
+    private static void FinishEventAfterFault(EventModel eventModel, string source)
+    {
+        try
+        {
+            eventModel.FinishAfterFault();
+            LocalMultiControlLogger.Warn(
+                $"瓦库事件已按故障收尾结束（房间将出现 Proceed）: event={eventModel.Id.Entry}, "
+                + $"source={source}, isFinished={eventModel.IsFinished}");
+        }
+        catch (Exception exception)
+        {
+            LocalMultiControlLogger.Warn(
+                $"瓦库事件故障收尾失败: event={eventModel.Id.Entry}, source={source}, error={DescribeException(exception)}");
+        }
+    }
+
+    /// <summary>
+    /// 异常摘要 = 类型 + 消息 + 栈顶 4 帧。
+    /// ⚠ 只打 Message（旧做法）在 "Object reference not set to an instance of an object." 这类异常上等于没信息
+    /// —— 2026-11-30 这次软锁就是因为没有栈，只能靠反编译原版事件才定到 `NEventRoom.Instance` 为 null。
+    /// </summary>
+    private static string DescribeException(Exception exception)
+    {
+        try
+        {
+            System.Text.StringBuilder builder = new();
+            builder.Append(exception.GetType().Name).Append(": ").Append(exception.Message);
+            using System.IO.StringReader reader = new(exception.ToString());
+            int frames = 0;
+            string? line;
+            while (frames < 4 && (line = reader.ReadLine()) != null)
+            {
+                string trimmed = line.Trim();
+                if (!trimmed.StartsWith("at ", StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                builder.Append(" | ").Append(trimmed);
+                frames++;
+            }
+
+            return builder.ToString();
+        }
+        catch
+        {
+            return $"{exception.GetType().Name}: {exception.Message}";
         }
     }
 }
