@@ -1246,18 +1246,38 @@ internal static class LocalWakuuRelicRuntime
 
         // r422：把"敌方全部免伤"算一次（逐张判会重复枚举敌人），再喂给逐张判据。
         bool allEnemiesDamageImmune = WakuuEnemyTargeting.AreAllHittableEnemiesDamageImmune(player.Creature?.CombatState);
+
+        // 2026-12-01：冰淇淋 / 佩尔之泪 —— 大脑会主动"留着不打"的牌，这里也必须不算"有活干"，
+        // 否则收口与结束回合门会认为这一席还有牌 ⇒ 回合永不收口、看门狗空转（r422 同类死循环）。
+        WakuuHoldSituation hold = WakuuCardValue.DescribeHoldSituation(player, player.Creature?.CombatState);
         foreach (CardModel card in handPile.Cards)
         {
             if (card.CanPlay()
                 && !IsExcludedFromHostedPlay(player.NetId, round, card)
                 && !IsBlockedByMissingEnemies(player, round, card)
-                && !WakuuEnemyTargeting.ShouldSkipHostedAttack(player, card, allEnemiesDamageImmune))
+                && !WakuuEnemyTargeting.ShouldSkipHostedAttack(player, card, allEnemiesDamageImmune)
+                && !ShouldHoldForEnergy(player, hold, card))
             {
                 return true;
             }
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// 能量保留判据的统一入口（大脑与 <see cref="HasHostedPlayableCards"/> 共用）。
+    /// 只在 `vakuuBrain=scored` 且身上有冰淇淋 / 佩尔之泪时生效，其余情况恒 false（行为零变化）。
+    /// </summary>
+    private static bool ShouldHoldForEnergy(Player player, in WakuuHoldSituation hold, CardModel card)
+    {
+        if (hold.Retention == WakuuEnergyRetention.None)
+        {
+            return false;
+        }
+
+        WakuuHoldCard holdCard = WakuuCardValue.DescribeHoldCard(card, player, hold.Retention);
+        return WakuuCardValue.ShouldHold(in hold, in holdCard, out _);
     }
 
     /// <summary>

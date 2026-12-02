@@ -78,7 +78,8 @@ internal readonly struct WakuuScoreInput
         int estimatedDamage,
         int estimatedBlock,
         WakuuScoreRarity rarity = WakuuScoreRarity.Unknown,
-        bool hasNonDamageEffect = false)
+        bool hasNonDamageEffect = false,
+        bool hasKillBonus = false)
     {
         Kind = kind;
         Cost = cost;
@@ -90,6 +91,7 @@ internal readonly struct WakuuScoreInput
         EstimatedBlock = estimatedBlock;
         Rarity = rarity;
         HasNonDamageEffect = hasNonDamageEffect;
+        HasKillBonus = hasKillBonus;
     }
 
     public WakuuScoreCardKind Kind { get; }
@@ -124,6 +126,12 @@ internal readonly struct WakuuScoreInput
     /// 只用于"敌方免疫伤害"时的降分档位（r423）：纯伤害攻击几乎清零，带特效的攻击只降一部分。
     /// </summary>
     public bool HasNonDamageEffect { get; }
+
+    /// <summary>
+    /// 这张牌斩杀敌人时有额外收益（狂宴 +最大生命 / 狩猎 +卡牌奖励 / 贪婪之手 +金币，
+    /// 以及卡面文本带"斩杀"的第三方牌）。只在"能斩杀非爪牙敌人"时加一次高分（2026-12-01 用户口径）。
+    /// </summary>
+    public bool HasKillBonus { get; }
 }
 
 /// <summary>战场态势（评分用的标量快照，全部由 <c>ScoredWakuuBrain</c> 现算）。</summary>
@@ -138,7 +146,9 @@ internal readonly struct WakuuScoreSituation
         int weakestEnemyEffectiveHp,
         bool lethalDanger,
         bool allEnemiesIntangible = false,
-        bool allEnemiesDamageImmune = false)
+        bool allEnemiesDamageImmune = false,
+        bool blockAmplified = false,
+        int killBonusTargetEffectiveHp = -1)
     {
         PlayerHp = playerHp;
         PlayerMaxHp = playerMaxHp;
@@ -149,6 +159,8 @@ internal readonly struct WakuuScoreSituation
         LethalDanger = lethalDanger;
         AllEnemiesIntangible = allEnemiesIntangible;
         AllEnemiesDamageImmune = allEnemiesDamageImmune;
+        BlockAmplified = blockAmplified;
+        KillBonusTargetEffectiveHp = killBonusTargetEffectiveHp;
     }
 
     public int PlayerHp { get; }
@@ -184,6 +196,18 @@ internal readonly struct WakuuScoreSituation
     /// 所以攻击牌应当**一张都不打**（r421，2026-11-30 实机：打瀑布巨人 / 硬化外壳为 0 的精英）。
     /// </summary>
     public bool AllEnemiesDamageImmune { get; }
+
+    /// <summary>
+    /// 此刻打格挡牌会被翻倍（佩尔的士兵非休眠 / 护腕 / 【不动】 / 影子融合）。
+    /// 用户口径 2026-12-01：翻倍时应当优先选"格挡更多"的那张，别把翻倍浪费在小格挡上。
+    /// </summary>
+    public bool BlockAmplified { get; }
+
+    /// <summary>
+    /// 最薄血的**非爪牙**（主敌人）有效血量；没有这样的敌人时 -1。
+    /// 只有"斩杀它"时才给带斩杀收益的牌加分 —— 爪牙（小兵）本来就会跟着主敌人死，不值得为它留牌。
+    /// </summary>
+    public int KillBonusTargetEffectiveHp { get; }
 }
 
 /// <summary>
@@ -231,6 +255,18 @@ internal static class WakuuCardScoring
     /// 伤害加成），抽牌/上状态/格挡这些效果仍然有效，所以它应当还能和技能牌竞争。
     /// </summary>
     private const int ImmuneEffectAttackPenalty = 10;
+
+    /// <summary>
+    /// 格挡翻倍生效时给格挡牌的额外加分上限（2026-12-01 用户口径）。与"缺防御时的格挡加分"叠加：
+    /// 翻倍时每一份格挡都值两倍，所以 30 格挡的牌必须压过 5 格挡的防御。
+    /// </summary>
+    private const int AmplifiedBlockBonus = 20;
+
+    /// <summary>
+    /// 能斩杀非爪牙敌人时，带"斩杀收益"的牌（狂宴 / 狩猎 / 贪婪之手）的加分（2026-12-01 用户口径）。
+    /// 60 分足够压过 AOE / 补刀加成，但仍在"致死线只选格挡牌"的硬门槛之下（那一步在 PickBestIndex）。
+    /// </summary>
+    private const int KillBonusModifier = 60;
 
     /// <summary>单张牌的总分（0-100+，见类注释的取舍说明）。</summary>
     public static int Score(WakuuScoreInput card, WakuuScoreSituation situation)
@@ -349,6 +385,23 @@ internal static class WakuuCardScoring
         else if (situation.AllEnemiesIntangible && card.Kind == WakuuScoreCardKind.Attack)
         {
             mod -= 25; // 无实体（伤害压成 1/段）：把基础分压到不如技能牌，但仍保留 1 点补刀价值
+        }
+
+        // 格挡翻倍（佩尔的士兵 / 护腕 / 不动 / 影子融合）：每一份格挡都值两倍 ⇒
+        // 即使当前不缺防御，也要按格挡量排序，别把翻倍浪费在 5 点的防御上。
+        if (situation.BlockAmplified && card.GainsBlock)
+        {
+            mod += 10 + Math.Min(Math.Max(card.EstimatedBlock, 0), AmplifiedBlockBonus);
+        }
+
+        // 斩杀收益牌：能斩杀**非爪牙**敌人时优先把这一下交给它（狂宴 +最大生命 / 狩猎 +卡牌奖励 /
+        // 贪婪之手 +金币）。爪牙会跟着主敌人一起死，不值得为它交掉斩杀牌。
+        if (card.HasKillBonus
+            && card.Kind == WakuuScoreCardKind.Attack
+            && situation.KillBonusTargetEffectiveHp >= 0
+            && card.EstimatedDamage >= situation.KillBonusTargetEffectiveHp)
+        {
+            mod += KillBonusModifier;
         }
 
         // 第一回合：能力牌额外加分（早铺永久增益）。

@@ -623,6 +623,20 @@ internal sealed partial class LocalWakuuConfigSubmenu : NSubmenu
                 "On by default. In a run, press NUMPAD 1-9, /, *, - to jump straight to local seats 1-12 (seat order is the same session order used by Tab cycling, not the left-to-right portrait order). ⚠ Main-keyboard digits are deliberately NOT used — vanilla binds 1-0 to \"select the Nth hand card\", which would collide. Only responds in local multi-control runs, and only in-run: outside a run the main-keyboard - / = stay bound to \"change local player count\" and are unaffected by this switch. Pressing a nonexistent seat, or a seat that is not in this combat (escaped/dead), shows a one-line notice instead of switching. Off = exactly the old behavior (Tab cycling only)."),
             () => LocalWakuuAutopilotConfig.SeatHotkeySwitch,
             value => LocalWakuuAutopilotConfig.TrySetAndSave("seatHotkeySwitch", value));
+        // 2026-12-01（候选-5 可改键第一步）：只做「切人」两个动作，改过的动作写进
+        // 独立的 dual_role_adventure_controls.json；没改过的动作继续走旧版写死的键位。
+        column.AddChild(CreateHotkeyRow(
+            ControlAction.SwitchNext,
+            LocalModText.Select("快捷键：切到下一位", "Hotkey: Switch Next"),
+            LocalModText.Select(
+                "默认 Tab / ] / R / /（局内外都生效）。点「改为…」后按下一个键即绑定；按 Esc 或 30 秒不按自动放弃。改过之后只认这一个组合（旧别名全部失效），想回退点「恢复默认」。小键盘 1~12 的位置切人不在这里改（它是号位而不是动作）。",
+                "Defaults to Tab / ] / R / / (works in and out of a run). Click \"Rebind…\" then press a key; Esc or 30s idle cancels. After rebinding only that combo works (the old aliases stop responding); \"Reset\" restores the defaults. Numpad 1-12 seat jumps are positional and not part of this.")));
+        column.AddChild(CreateHotkeyRow(
+            ControlAction.SwitchPrevious,
+            LocalModText.Select("快捷键：切到上一位", "Hotkey: Switch Previous"),
+            LocalModText.Select(
+                "默认 Shift+Tab / [ / T。改键方式同上；与「切到下一位」绑同一组合会被拒绝（会互相抢）。",
+                "Defaults to Shift+Tab / [ / T. Same rebinding flow; binding the same combo as \"Switch Next\" is rejected (they would fight each other).")));
         AddToggleRow(column,
             LocalModText.Select("召唤物血量显示", "Summon HP Display"),
             LocalModText.Select(
@@ -1202,6 +1216,81 @@ internal sealed partial class LocalWakuuConfigSubmenu : NSubmenu
     /// 默认左下：皮皮军师（SkadaHelper）会自己把社区统计标签画在卡的右侧，放右下会与它重叠。
     /// 取值经 TrySetAndSaveString("statBadgeCorner", ...) 即时写回 json。
     /// </summary>
+    /// <summary>
+    /// 「快捷键」行（2026-12-01 候选-5）：左侧标题/说明，右侧两个按钮 ——
+    /// 主按钮显示当前绑定（默认时显示旧别名），点一下进入捕获态；副按钮恢复默认。
+    /// 捕获本身由 <see cref="LocalControlBindingsStore"/> + `NGameInputPatch` 完成（Esc / 30s 超时放弃）。
+    /// </summary>
+    private Control CreateHotkeyRow(ControlAction action, string title, string description)
+    {
+        HBoxContainer row = new();
+        row.AddThemeConstantOverride("separation", 28);
+
+        VBoxContainer textColumn = new();
+        textColumn.CustomMinimumSize = new Vector2(880f, 0f);
+        textColumn.SizeFlagsHorizontal = (SizeFlags)3; // ExpandFill
+        textColumn.AddThemeConstantOverride("separation", 2);
+
+        Label titleLabel = CreateLabel(title, 26, new Color(1f, 0.85f, 0.35f));
+        titleLabel.HorizontalAlignment = HorizontalAlignment.Left;
+        textColumn.AddChild(titleLabel);
+
+        Label descLabel = CreateLabel(description, 19, new Color(0.8f, 0.78f, 0.72f));
+        descLabel.HorizontalAlignment = HorizontalAlignment.Left;
+        descLabel.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+        textColumn.AddChild(descLabel);
+
+        row.AddChild(textColumn);
+
+        HBoxContainer buttons = new();
+        buttons.AddThemeConstantOverride("separation", 12);
+
+        LocalSimpleTextButton rebindButton = new()
+        {
+            ButtonText = DescribeHotkey(action),
+            FontSize = 22,
+            SizeFlagsVertical = (SizeFlags)4, // ShrinkCenter
+        };
+        rebindButton.CustomMinimumSize = new Vector2(230f, 64f);
+        rebindButton.Connect(NClickableControl.SignalName.Released, Callable.From<NClickableControl>(_ =>
+        {
+            LocalControlBindingsStore.BeginCapture(action);
+            rebindButton.ButtonText = LocalModText.Select("请按键…（Esc 取消）", "Press a key… (Esc cancels)");
+        }));
+        buttons.AddChild(rebindButton);
+
+        LocalSimpleTextButton resetButton = new()
+        {
+            ButtonText = LocalModText.Select("恢复默认", "Reset"),
+            FontSize = 22,
+            SizeFlagsVertical = (SizeFlags)4,
+        };
+        resetButton.CustomMinimumSize = new Vector2(150f, 64f);
+        resetButton.Connect(NClickableControl.SignalName.Released, Callable.From<NClickableControl>(_ =>
+        {
+            LocalControlBindingsStore.Reset(action);
+            rebindButton.ButtonText = DescribeHotkey(action);
+        }));
+        buttons.AddChild(resetButton);
+
+        row.AddChild(buttons);
+        return row;
+    }
+
+    private static string DescribeHotkey(ControlAction action)
+    {
+        if (LocalControlBindingsStore.TryGetCustom(action, out ControlKeyBinding binding))
+        {
+            return LocalControlBindingsStore.DescribeKey(binding);
+        }
+
+        return action switch
+        {
+            ControlAction.SwitchNext => LocalModText.Select("默认 Tab / ] / R / /", "Default Tab / ] / R / /"),
+            _ => LocalModText.Select("默认 Shift+Tab / [ / T", "Default Shift+Tab / [ / T"),
+        };
+    }
+
     private Control CreateStatBadgeCornerRow(string title, string description)
     {
         HBoxContainer row = new();

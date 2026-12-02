@@ -475,13 +475,21 @@ internal static class LocalMultiControlRuntime
     /// （只看到一次刷新动画），第二次才停住——因为弹回本身是按「每回合一次」登记的，
     /// 第一次弹回把名额用掉了，第二次才没人再弹。这里把「用户手动选择了瓦库」
     /// 也视为该名额已用掉，从第一次起就不再弹。
-    /// 只在「该瓦库当前确实没有可出的牌」时登记：有牌可出的情况下自动化本来也不会切走，
+    /// 只在「该瓦库当刻**托管口径**确实没有可出的牌」时登记：有牌可出的情况下自动化本来也不会切走，
     /// 不该抢掉本回合的名额。
+    ///
+    /// 🆕 2026-12-01（r429 复发，两处修正）：
+    /// ① **入口白名单补全** —— 原来只认 `hotkey` / `player-state`，从「战斗界面 Ping 上下按钮」
+    ///    （`combat-ui-*`）或手柄切过去时不登记 ⇒ 同样被弹回。改为
+    ///    <see cref="WakuuManualSwitchSourcePolicy"/> 统一判"是不是玩家手动按的"。
+    /// ② **判据与自动切走同源** —— 原来用裸 `card.CanPlay()`；冰淇淋 / 佩尔之泪的"保留能量"
+    ///    让托管口径变成"无牌可打"而裸 `CanPlay()` 仍为真 ⇒ 手动切过去不登记 ⇒ 下一个 tick 弹回。
+    ///    现在改用 <see cref="LocalWakuuRelicRuntime.HasHostedPlayableCards"/>（与
+    ///    `TryAutoSwitchFromWakuuWhenAllWakuuNoPlayableCards` 完全同一口径）。
     /// </summary>
     private static void NoteManualSwitchToWakuu(string source)
     {
-        if (!source.StartsWith("hotkey", StringComparison.Ordinal)
-            && !source.StartsWith("player-state", StringComparison.Ordinal))
+        if (!WakuuManualSwitchSourcePolicy.IsManualSwitchSource(source))
         {
             return;
         }
@@ -505,7 +513,16 @@ internal static class LocalMultiControlRuntime
         }
 
         Player? player = combatState.GetPlayer(playerId);
-        if (player == null || PileType.Hand.GetPile(player).Cards.Any((card) => card.CanPlay()))
+        if (player == null)
+        {
+            return;
+        }
+
+        // ⚠ 判据必须与"自动切走"那两条**同源**（`HasHostedPlayableCards`）。原来这里用裸
+        // `CanPlay()`，2026-12-01 r429 实机就栽在这上面：冰淇淋 / 佩尔之泪的"保留能量"让
+        // 托管口径变成"无牌可打"，而裸 `CanPlay()` 仍为真 ⇒ 手动切到瓦库不登记名额 ⇒ 同一个
+        // tick 立刻把它弹回真人 ⇒ 现象"每回合第一次切视角等于没切，第二次才停住"。
+        if (LocalWakuuRelicRuntime.HasHostedPlayableCards(player, combatState.RoundNumber))
         {
             return;
         }

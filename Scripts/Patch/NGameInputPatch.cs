@@ -26,22 +26,45 @@ internal static class NGameInputPatch
         Key keycode = keyEvent.Keycode;
         Key physicalKeycode = keyEvent.PhysicalKeycode;
 
+        // 2026-12-01（候选-5 可改键）：处在"等待新按键"状态时，这一次按键只用于绑定，
+        // 不再触发任何热键（否则按 Tab 会先切人再被记成新键）。Esc 取消，见 Store。
+        int capturedKey = (int)keycode != 0 ? (int)keycode : (int)physicalKeycode;
+        if (LocalControlBindingsStore.TryConsumeCapture(
+                capturedKey,
+                keyEvent.ShiftPressed,
+                keyEvent.CtrlPressed,
+                keyEvent.AltPressed,
+                out string captureMessage))
+        {
+            NGame.Instance?.AddChildSafely(NFullscreenTextVfx.Create(captureMessage));
+            return;
+        }
+
         // Tab cycles forward, Shift+Tab cycles backward; legacy keys kept as aliases.
         bool isTab = keycode == Key.Tab || physicalKeycode == Key.Tab;
 
-        bool isPrevious = (isTab && keyEvent.ShiftPressed) ||
-                          keycode == Key.Bracketleft ||
-                          physicalKeycode == Key.Bracketleft ||
-                          keycode == Key.T ||
-                          physicalKeycode == Key.T;
+        bool legacyPrevious = (isTab && keyEvent.ShiftPressed) ||
+                              keycode == Key.Bracketleft ||
+                              physicalKeycode == Key.Bracketleft ||
+                              keycode == Key.T ||
+                              physicalKeycode == Key.T;
 
-        bool isNext = (isTab && !keyEvent.ShiftPressed) ||
-                      keycode == Key.Bracketright ||
-                      physicalKeycode == Key.Bracketright ||
-                      keycode == Key.R ||
-                      physicalKeycode == Key.R ||
-                      keycode == Key.Slash ||
-                      physicalKeycode == Key.Slash;
+        bool legacyNext = (isTab && !keyEvent.ShiftPressed) ||
+                          keycode == Key.Bracketright ||
+                          physicalKeycode == Key.Bracketright ||
+                          keycode == Key.R ||
+                          physicalKeycode == Key.R ||
+                          keycode == Key.Slash ||
+                          physicalKeycode == Key.Slash;
+
+        // 改过键的动作只认新键；没改过的动作继续走上面那套旧别名（升级后键位一字不变）。
+        bool isPrevious = LocalControlBindingsStore.TryGetCustom(ControlAction.SwitchPrevious, out ControlKeyBinding previousBinding)
+            ? MatchesBinding(previousBinding, keyEvent, keycode, physicalKeycode)
+            : legacyPrevious;
+
+        bool isNext = LocalControlBindingsStore.TryGetCustom(ControlAction.SwitchNext, out ControlKeyBinding nextBinding)
+            ? MatchesBinding(nextBinding, keyEvent, keycode, physicalKeycode)
+            : legacyNext;
 
         bool isDecreasePlayerCount = keycode == Key.Minus || physicalKeycode == Key.Minus;
         bool isIncreasePlayerCount = keycode == Key.Equal ||
@@ -118,6 +141,24 @@ internal static class NGameInputPatch
         {
             LocalSelfCoopContext.SwitchLobbyEditingPlayer(next: true);
         }
+    }
+
+    /// <summary>
+    /// 一次按键是否命中玩家自定义的绑定（逻辑键码或物理键码任一相等即可 —— 与 Tab 循环键同口径，
+    /// 这样非美式键盘布局下也不会失灵）。修饰键必须完全一致。
+    /// </summary>
+    private static bool MatchesBinding(in ControlKeyBinding binding, InputEventKey keyEvent, Key keycode, Key physicalKeycode)
+    {
+        if (!binding.IsValid)
+        {
+            return false;
+        }
+
+        bool keyMatches = (int)keycode == binding.Key || (int)physicalKeycode == binding.Key;
+        return keyMatches
+            && keyEvent.ShiftPressed == binding.Shift
+            && keyEvent.CtrlPressed == binding.Ctrl
+            && keyEvent.AltPressed == binding.Alt;
     }
 
     /// <summary>
