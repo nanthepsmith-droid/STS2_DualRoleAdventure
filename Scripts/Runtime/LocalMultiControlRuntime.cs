@@ -453,8 +453,9 @@ internal static class LocalMultiControlRuntime
     /// </summary>
     private static void NoteManualSwitchToWakuu(string source)
     {
-        if (!source.StartsWith("hotkey", StringComparison.Ordinal)
-            && !source.StartsWith("player-state", StringComparison.Ordinal))
+        // 2026-12-01（r429 复发）：入口白名单补全（战斗界面 Ping 按钮 / 手柄也要算），
+        // 判据统一到 WakuuManualSwitchSourcePolicy（有单测）。
+        if (!WakuuManualSwitchSourcePolicy.IsManualSwitchSource(source))
         {
             return;
         }
@@ -478,7 +479,16 @@ internal static class LocalMultiControlRuntime
         }
 
         Player? player = combatState.GetPlayer(playerId);
-        if (player == null || PileType.Hand.GetPile(player).Cards.Any((card) => card.CanPlay()))
+        if (player == null)
+        {
+            return;
+        }
+
+        // ⚠ 判据必须与"自动切走"那两条**同源**（`HasHostedPlayableCards`）。原来这里用裸
+        // `CanPlay()`，2026-12-01 r429 实机就栽在这上面：冰淇淋 / 佩尔之泪的"保留能量"让
+        // 托管口径变成"无牌可打"，而裸 `CanPlay()` 仍为真 ⇒ 手动切到瓦库不登记名额 ⇒ 同一个
+        // tick 立刻把它弹回真人 ⇒ 现象"每回合第一次切视角等于没切，第二次才停住"。
+        if (LocalWakuuRelicRuntime.HasHostedPlayableCards(player, combatState.RoundNumber))
         {
             return;
         }

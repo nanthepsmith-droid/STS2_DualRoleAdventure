@@ -77,10 +77,47 @@ internal sealed class ScoredWakuuBrain : IWakuuCombatBrain
                 }
             }
 
+            // 2026-12-01 用户口径：有【冰淇淋】/【佩尔之泪】时**别为了花能量而打牌** ——
+            // 冰淇淋把剩余能量留到下一回合、佩尔之泪给"带着剩余能量结束回合"下回合 +2，
+            // 所以"零价值的一张牌"实际是在拿下一回合的资源换现在的空气。
+            // ⚠ 与 `HasHostedPlayableCards` 共用同一份判据（WakuuCardValue.ShouldHold），
+            //   否则又是 r422 那种"大脑不打 / 收口说还有牌"的死循环。
+            WakuuHoldSituation hold = WakuuCardValue.DescribeHoldSituation(ctx.Wakuu, ctx.Combat);
+            if (hold.Retention != WakuuEnergyRetention.None)
+            {
+                Player ownerForHold = ctx.Wakuu;
+                // 逐张留一条名字 + 原因：实机判读"要不要留"时，光看"跳过=N张"没法判断规则是不是过激。
+                List<string> heldCards = new();
+                int heldCount = playable.RemoveAll(card =>
+                {
+                    WakuuHoldCard holdCard = WakuuCardValue.DescribeHoldCard(card, ownerForHold, hold.Retention);
+                    if (!WakuuCardValue.ShouldHold(in hold, in holdCard, out string holdReason))
+                    {
+                        return false;
+                    }
+
+                    heldCards.Add($"{card.Id.Entry}({holdReason})");
+                    return true;
+                });
+                if (heldCount > 0)
+                {
+                    LocalMultiControlLogger.Info(
+                        $"瓦库保留能量: player={ctx.Wakuu.NetId}, round={ctx.TurnNumber}, energy={ctx.Energy}, "
+                        + $"跳过={heldCount}张[{string.Join(", ", heldCards)}], 仍可打={playable.Count}, 来源={hold.Retention}");
+                }
+
+                if (playable.Count == 0)
+                {
+                    action = new WakuuPlannedAction(
+                        WakuuActionKind.EndTurn, null, null, null, 0, "scored-hold-energy", confident: true);
+                    return true;
+                }
+            }
+
             List<WakuuScoreInput> inputs = new(playable.Count);
             foreach (CardModel card in playable)
             {
-                inputs.Add(Describe(card, ctx, situation.AllEnemiesIntangible));
+                inputs.Add(Describe(card, ctx, situation.AllEnemiesIntangible, situation.BlockAmplified));
             }
             int index = WakuuCardScoring.PickBestIndex(inputs, situation);
             if (index >= 0 && index < playable.Count)
@@ -227,6 +264,23 @@ internal sealed class ScoredWakuuBrain : IWakuuCombatBrain
         // 致死线：预估来袭伤害足以打穿「当前血 + 格挡」（0 血即死，所以用 >=）。
         bool lethal = incoming > 0 && incoming >= hp + self.Block;
 
+        // 2026-12-01：斩杀收益牌只在"能斩杀**非爪牙**敌人"时加分。
+        // 爪牙（IsSecondaryEnemy）会跟着主敌人一起死，为它交掉狂宴/狩猎/贪婪之手是亏的。
+        int killBonusTargetHp = -1;
+        foreach (Creature enemy in enemies)
+        {
+            if (!enemy.IsPrimaryEnemy || WakuuEnemyTargeting.IsDamageImmune(enemy))
+            {
+                continue;
+            }
+
+            int effective = Math.Max(0, enemy.CurrentHp - enemy.Block);
+            if (killBonusTargetHp < 0 || effective < killBonusTargetHp)
+            {
+                killBonusTargetHp = effective;
+            }
+        }
+
         return new WakuuScoreSituation(
             playerHp: hp,
             playerMaxHp: self.MaxHp,
@@ -238,10 +292,13 @@ internal sealed class ScoredWakuuBrain : IWakuuCombatBrain
             // 语义沿用既有字段：这里 = "对任何敌人都打不出有效攻击"（无实体 ∪ 无限血/护壳耗尽），
             // 评分里只用于压攻击牌（-25、不给补刀加分）。
             allEnemiesIntangible: allAttackWasted,
-            allEnemiesDamageImmune: allDamageImmune);
+            allEnemiesDamageImmune: allDamageImmune,
+            // 格挡翻倍时按格挡量排序（用户口径：别把翻倍浪费在小格挡上）。
+            blockAmplified: WakuuCardValue.IsBlockAmplified(ctx.Wakuu),
+            killBonusTargetEffectiveHp: killBonusTargetHp);
     }
 
-    private static WakuuScoreInput Describe(CardModel card, in WakuuDecisionContext ctx, bool enemiesIntangible)
+    private static WakuuScoreInput Describe(CardModel card, in WakuuDecisionContext ctx, bool enemiesIntangible, bool blockAmplified)
     {
         WakuuScoreKeywords keywords = WakuuScoreKeywords.None;
         IReadOnlySet<CardKeyword> applied = card.Keywords;
@@ -268,6 +325,14 @@ internal sealed class ScoredWakuuBrain : IWakuuCombatBrain
             keywords |= WakuuScoreKeywords.Retain;
         }
 
+        int estimatedBlock = WakuuCardValue.EstimateBlock(card, ctx.Wakuu);
+
+        // 格挡翻倍生效 ⇒ 按"翻倍后"的格挡量比较（只影响排序，实际结算由原版遗物/Power 决定）。
+        if (blockAmplified && estimatedBlock > 0)
+        {
+            estimatedBlock *= 2;
+        }
+
         return new WakuuScoreInput(
             kind: MapKind(card.Type),
             cost: card.EnergyCost.GetAmountToSpend(),
@@ -275,12 +340,14 @@ internal sealed class ScoredWakuuBrain : IWakuuCombatBrain
             gainsBlock: card.GainsBlock,
             keywords: keywords,
             targetKind: MapTargetKind(card.TargetType),
-            estimatedDamage: EstimateDamage(card, ctx.Wakuu, enemiesIntangible),
-            estimatedBlock: EstimateBlock(card, ctx.Wakuu),
+            estimatedDamage: WakuuCardValue.EstimateDamage(card, ctx.Wakuu, enemiesIntangible),
+            estimatedBlock: estimatedBlock,
             rarity: MapRarity(card.Rarity),
             // r423：攻击牌是否带"伤害以外的效果"（抽牌 / 上状态 / 格挡 / 资源）——
             // 决定免伤敌人面前的降分档位：纯伤害几乎清零，带特效只降一部分。
-            hasNonDamageEffect: card.Type == CardType.Attack && !WakuuEnemyTargeting.IsPureDamageAttack(card));
+            hasNonDamageEffect: card.Type == CardType.Attack && !WakuuEnemyTargeting.IsPureDamageAttack(card),
+            // 2026-12-01：狂宴 / 狩猎 / 贪婪之手这类"斩杀有额外收益"的牌，能斩杀主敌人时优先。
+            hasKillBonus: WakuuCardValue.HasKillBonus(card));
     }
 
     private static WakuuScoreCardKind MapKind(CardType type)
@@ -326,47 +393,7 @@ internal sealed class ScoredWakuuBrain : IWakuuCombatBrain
         };
     }
 
-    /// <summary>
-    /// 对单个目标的粗估伤害 = (卡面伤害含附魔 + 力量) × 段数（§18.2.7 连击按总伤害估值）。
-    /// 没有 Damage 变量（纯功能牌 / 计算型伤害）按 0 处理 —— 计算型伤害（CalculatedDamage）本期不解析。
-    /// </summary>
-    private static int EstimateDamage(CardModel card, Player owner, bool enemiesIntangible)
-    {
-        // ⚠ 一律走 WakuuCardVarReader：`DynamicVars.Damage` / `.Repeat` 是硬转型访问器
-        // （游戏内部 `(DamageVar)_vars["Damage"]` / `(RepeatVar)_vars["Repeat"]`），
-        // 第三方卡把同名变量声明成别的类型就会抛 InvalidCastException ——
-        // 实测猪猪 mod `PIG_MULTI_SHOT` 的 "Repeat"，且本方法还会被"降级路径"调用，
-        // 抛出去就是整轮自动出牌被打断（遗物反复闪 + 当回合不出牌）。
-        if (!WakuuCardVarReader.TryReadEnchantedInt(card, "Damage", out int perHit))
-        {
-            return 0;
-        }
-
-        int hits = WakuuVarMath.RepeatOrDefault(
-            WakuuCardVarReader.TryReadInt(card, "Repeat", out int repeat),
-            repeat);
-
-        // 无实体：命中伤害恒为 1/段 ⇒ 力量/数值全部不再放大（多段至少还能打 hits 点）。
-        if (enemiesIntangible)
-        {
-            return Math.Max(0, hits);
-        }
-
-        int strength = owner.Creature.GetPowerAmount<StrengthPower>();
-        return WakuuVarMath.EstimateAttackDamage(perHit, strength, hits);
-    }
-
-    /// <summary>粗估格挡 = 卡面格挡（含附魔）+ 敏捷。</summary>
-    private static int EstimateBlock(CardModel card, Player owner)
-    {
-        if (!WakuuCardVarReader.TryReadEnchantedInt(card, "Block", out int baseBlock))
-        {
-            return 0;
-        }
-
-        int dexterity = owner.Creature.GetPowerAmount<DexterityPower>();
-        return WakuuVarMath.EstimateBlockGain(baseBlock, dexterity);
-    }
+    // 卡面伤害/格挡的粗估已收敛到 WakuuCardValue（与 HasHostedPlayableCards 共用同一份取数）。
 
     // ------------------------------------------------------------------
     // 目标选择（§18.2.6）
@@ -451,7 +478,7 @@ internal sealed class ScoredWakuuBrain : IWakuuCombatBrain
         }
 
         // 无实体时"能击杀"的判断也要按 1 点/段算，否则会把打不死的目标当补刀目标
-        int index = WakuuTargetPicking.PickEnemyIndex(effective, EstimateDamage(card, ctx.Wakuu, allIntangible));
+        int index = WakuuTargetPicking.PickEnemyIndex(effective, WakuuCardValue.EstimateDamage(card, ctx.Wakuu, allIntangible));
         return index >= 0 && index < enemies.Count ? enemies[index] : enemies[0];
     }
 

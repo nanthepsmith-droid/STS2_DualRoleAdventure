@@ -183,6 +183,10 @@ internal static class PatchDomainMap
             ["ThievingHopperPatch"] = PatchDomain.Combat,
             ["ToolboxPatch"] = PatchDomain.Combat,
             ["UsePotionActionWatchdogPatch"] = PatchDomain.Combat,
+            // TODO §待办-1（2026-12-01）：药水「喝了没反应 / 卡在半路」轨迹锚点（只加日志、不改行为）
+            ["PotionUseTracePatch"] = PatchDomain.Combat,
+            // 2026-12-01：敌人意图伤害按「当前受控席位」重算（原版用 LocalContext.GetMe，会显示成别的席位）
+            ["AttackIntentForegroundDamagePatch"] = PatchDomain.Combat,
             // 火堆流程（选项 / 守卫）
             ["RestSiteOptionPatch"] = PatchDomain.Combat,
             ["HealRestSiteOptionPatch"] = PatchDomain.Combat,
@@ -199,6 +203,8 @@ internal static class PatchDomainMap
             ["NRewardButtonMergedRewardSelectPatch"] = PatchDomain.Rewards,
             ["RewardsCmdOfferCustomPatch"] = PatchDomain.Rewards,
             ["RewardsCmdPatch"] = PatchDomain.Rewards,
+            // 2026-12-01：点开别人那份奖励前先切到归属席位（真人席位才切，瓦库自动领取不切）
+            ["RewardSelectSwitchForegroundPatch"] = PatchDomain.Rewards,
             ["RewardsSetPatch"] = PatchDomain.Rewards,
 
             // ============ Wakuu：瓦库托管 ============
@@ -242,6 +248,8 @@ internal static class PatchDomainMap
 
             // ============ Ui：纯 UI 表现层 ============
             // BGM 探针（r291）：只读诊断，不改行为（§待查-9「局内经常没背景音乐」）
+            // 2026-12-01（候选-4）：房间推进守卫的前置审计（只记录，不拦截）
+            ["RoomProceedAuditPatch"] = PatchDomain.Ui,
             ["BgmProbeRunMusicPatch"] = PatchDomain.Ui,
             ["BgmProbeAudioManagerPatch"] = PatchDomain.Ui,
             ["CardPileHandVisualOwnerGuardPatch"] = PatchDomain.Ui,

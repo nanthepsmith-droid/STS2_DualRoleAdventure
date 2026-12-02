@@ -2,10 +2,11 @@
 # 只记「语义标识」（补丁类 / 目标类型 / 成员 / 种类），**不含文件与行号**：
 #   重构换文件、上下挪行号不会造成 diff；新增 / 删除 / 改名目标才会。
 # 列格式： P<TAB>补丁类<TAB>目标类型<TAB>目标方法<TAB>种类   /   S<TAB>种类<TAB>类型<TAB>成员<TAB>成员种类
-# 生成时间=2026-12-01 14:45  HEAD=7406249
-# 统计: patch_classes=217 patch_rows=258 string_targets=221 descriptors=422
+# 生成时间=2026-12-01 20:35  HEAD=4dbfc55
+# 统计: patch_classes=221 patch_rows=262 string_targets=223 descriptors=428
 P	ActChangeSynchronizerPatch	ActChangeSynchronizer	SetLocalPlayerReady	nameof
 P	ActionQueueSynchronizerRequestEnqueueFailSafePatch	ActionQueueSynchronizer	RequestEnqueue	string
+P	AttackIntentForegroundDamagePatch	AttackIntent	GetSingleDamage	nameof
 P	BgmProbeAudioManagerPatch	NAudioManager	-	no-target
 P	BgmProbeRunMusicPatch	NRunMusicController	-	no-target
 P	CardManualPlayContextPatch	CardModel	EnqueueManualPlay	string
@@ -204,6 +205,7 @@ P	PlayerLoseGoldMirrorPatch	PlayerCmd	LoseGold	nameof
 P	PlayerRemoveRelicInternalGuardPatch	Player	RemoveRelicInternal	nameof
 P	PotionManualUseTargetPatch	PotionModel	EnqueueManualUse	nameof
 P	PotionProcuredAutoDrinkPatch	PotionCmd	TryToProcure	nameof
+P	PotionUseTracePatch	PotionModel	OnUseWrapper	string
 P	ProgressSaveManagerUpdateWithRunDataPatch	ProgressSaveManager	UpdateWithRunData	nameof
 P	RelicCmdObtainPatch	RelicCmd	Obtain	nameof
 P	RelicCmdRemovePatch	RelicCmd	Remove	nameof
@@ -213,10 +215,12 @@ P	RestSiteSynchronizerBeginRestSitePatch	RestSiteSynchronizer	BeginRestSite	name
 P	RestSiteSynchronizerChooseLocalOptionPatch	RestSiteSynchronizer	ChooseLocalOption	nameof
 P	RewardCardMirrorPatch	RewardSynchronizer	SyncLocalObtainedCard	nameof
 P	RewardPotionMirrorPatch	RewardSynchronizer	SyncLocalObtainedPotion	nameof
+P	RewardSelectSwitchForegroundPatch	Reward	SelectUnsynchronized	nameof
 P	RewardsCmdOfferCustomPatch	RewardsCmd	OfferCustom	nameof
 P	RewardsCmdPatch	RewardsCmd	OfferForRoomEnd	nameof
 P	RewardsSetPatch	RewardsSet	Offer	nameof
 P	RewardsSetSynchronizerSelectLocalRewardPatch	RewardsSetSynchronizer	SelectLocalReward	nameof
+P	RoomProceedAuditPatch	-	-	no-target
 P	RunLobbyPatch	RunLobby	AbandonRun	nameof
 P	RunStackRegisterWakuuConfigSubmenuPatch	NRunSubmenuStack	GetSubmenuType	string
 P	SecondaryResourceCombatUiOwnerPatch	-	-	no-target
@@ -351,6 +355,7 @@ S	accesstools	PacketReader	ReadInt	method
 S	accesstools	PacketWriter	WriteInt	method
 S	accesstools	PeerInputSynchronizer	GetStateForPlayer	method
 S	accesstools	RewardsSet	_allowEmptyRewards	field
+S	accesstools	RunManager	Proceed	method
 S	accesstools	RunManager	_runHistoryWasUploaded	field
 S	accesstools	SecondaryResourceCombatUiOwnerPatch	Prefix	method
 S	accesstools	StartRunLobby	BeginRunForAllPlayersIfAllReady	method
@@ -422,6 +427,7 @@ S	harmony	NSettingsScreen	_Ready	method
 S	harmony	NTreasureRoomRelicCollection	get_DefaultFocusedControl	method
 S	harmony	NTreasureRoomRelicHolder	OnFocus	method
 S	harmony	PlayerChoiceSynchronizer	GetChoiceId	method
+S	harmony	PotionModel	OnUseWrapper	method
 S	harmony	RelicSelectCmd	ShouldSelectLocalRelic	method
 S	harmony	StartRunLobby	BeginRunForAllPlayers	method
 S	harmony	ThievingHopper	ThieveryMove	method

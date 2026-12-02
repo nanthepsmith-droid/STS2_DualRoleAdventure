@@ -966,7 +966,7 @@ public partial class Entry
     //   （与金币同一个坑，r418 只修了那一半）⇒ 每切一次前台就多挂两个处理器；数字不会错，但每次掉血
     //   重复跑 N 遍"重算 + 自适应字号"。单机路径 `_player` 为空，前缀什么都不做。
     //   ⚠ 同一轮的"常显血条不重播淡入"不适用本线：0.111 没有队友血条常显这套功能。
-    private const string BuildMarker = "Revival v1.47.31 (game v0.111.0, marker=2026-12-01-r427-stable)";
+    private const string BuildMarker = "Revival v1.47.31 (game v0.111.0, marker=2026-12-01-r431-stable)";
 
     private static Harmony? _harmony;
 
