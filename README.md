@@ -72,7 +72,7 @@ present, it cannot make the content itself cheaper.
 
 **Steam Workshop:** several separate "local multi-control" items exist, each on its own release cadence: the original author's item ([3747538947](https://steamcommunity.com/sharedfiles/filedetails/?id=3747538947)), [GuyGinat's community continuation](https://steamcommunity.com/sharedfiles/filedetails/?id=3772900244), and [the other authorized fork](https://steamcommunity.com/sharedfiles/filedetails/?id=3810171053) described in the section above. Note: **this repository's builds are distributed only via this repository's Releases** (they are not shipped through any Workshop item).
 
-**Manual (this fork's builds):** download `DualRoleAdventure-v1.50.1.zip` from [Releases](https://github.com/nanthepsmith-droid/STS2_DualRoleAdventure/releases) and **extract the whole archive** so that it lands as:
+**Manual (this fork's builds):** download `DualRoleAdventure-v1.50.2.zip` from [Releases](https://github.com/nanthepsmith-droid/STS2_DualRoleAdventure/releases) and **extract the whole archive** so that it lands as:
 
 ```
 <Slay the Spire 2 install>\mods\DualRoleAdventure\
@@ -85,6 +85,8 @@ present, it cannot make the content itself cheaper.
 Do **not** move the `.dll` out of the folder or drop the `lib\` directory — since v1.50 one package ships
 **two payloads**, and the loader picks the one matching your game version at startup. (v1.49 and earlier were a
 flat `dll` + `json` pair; those old packages still work for their own game version.)
+⚠ If you are still on game **0.113.x**, stay on **v1.50.0** (its beta payload is 0.113.0); upgrade the game to
+0.114 first, then switch to this build and delete the old `lib\0.113.0\` folder.
 
 ## See also: another **authorized** fork (Workshop)
 

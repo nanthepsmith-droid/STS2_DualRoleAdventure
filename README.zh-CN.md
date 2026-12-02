@@ -68,7 +68,7 @@
 
 **Steam 创意工坊：** 工坊上有多个「本地多角色」条目，各自独立、更新节奏不同：原作者的[原条目](https://steamcommunity.com/sharedfiles/filedetails/?id=3747538947)、[GuyGinat 的社区接续条目](https://steamcommunity.com/sharedfiles/filedetails/?id=3772900244)，以及[上一节介绍的另一个已授权分支](https://steamcommunity.com/sharedfiles/filedetails/?id=3810171053)。注意：**本仓库的修正版只通过本仓库的 Releases 分发**（不随任何工坊条目更新）。
 
-**手动安装（本仓库构建）：** 从 [Releases](https://github.com/nanthepsmith-droid/STS2_DualRoleAdventure/releases) 下载 `DualRoleAdventure-v1.50.1.zip`，**整个解压**后应是这样：
+**手动安装（本仓库构建）：** 从 [Releases](https://github.com/nanthepsmith-droid/STS2_DualRoleAdventure/releases) 下载 `DualRoleAdventure-v1.50.2.zip`，**整个解压**后应是这样：
 
 ```
 <杀戮尖塔2安装目录>\mods\DualRoleAdventure\
@@ -80,6 +80,8 @@
 
 **别**把 dll 单独挪出来、也别丢掉 `lib\` 目录——从 v1.50 起一个包内含**两份载荷**，
 由 loader 在启动时按你的游戏版本自动挑一份。（v1.49 及更早是 `dll` + `json` 的扁平包，仍适用于当时的游戏版本。）
+⚠ 还在游戏 **0.113.x** 的玩家请留在 **v1.50.0**（那个包的 beta 载荷是 0.113.0）；游戏升到 0.114 后再换本版，
+并把旧的 `lib\0.113.0\` 删掉。
 
 ## 另见：另一个**已获授权**的分支（创意工坊）
 

@@ -1064,7 +1064,7 @@ public partial class Entry
     //   对非本地玩家无条件 `AnimateIn(FromHidden)`，而它第一步就是把 alpha 归零再 0.15s 淡回 ⇒
     //   我们既然拦了淡出，划过后台席位立绘时就会"闪一下"；判据 `PartyStatusVisibilityPolicy.ShouldSkipReplayAnimateIn`
     //   （纯逻辑 +1 单测），只拦「已整条可见」的那一次，入场动画与补显路径照旧。
-    private const string BuildMarker = "Revival v1.50.1 (game v0.114.0, marker=2026-12-01-r431)";
+    private const string BuildMarker = "Revival v1.50.2 (game v0.114.0, marker=2026-12-02-r432)";
 
     private static Harmony? _harmony;
 

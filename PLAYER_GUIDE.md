@@ -8,7 +8,11 @@ Control 2–12 characters by yourself in Slay the Spire 2's multiplayer mode, on
 
 ## Install & enable
 
-1. Subscribe on the Steam Workshop (or place `DualRoleAdventure.dll` + `DualRoleAdventure.json` in `<game>\mods\DualRoleAdventure\`).
+1. Subscribe on the Steam Workshop; for a manual install, download the zip from
+   [Releases](https://github.com/nanthepsmith-droid/STS2_DualRoleAdventure/releases) and **extract the whole archive**
+   into `<game>\mods\DualRoleAdventure\` — it should contain `DualRoleAdventure.json`, the thin loader
+   `DualRoleAdventure.dll`, and both payloads under `lib\0.111.0\` and `lib\0.114.0\`
+   (the loader picks the matching one at startup; do not take the dll alone or drop the `lib\` directory).
 2. Launch the game → `Settings → Mods` → enable **多角色冒险 (DualRoleAdventure)**. Restart if prompted.
 
 ## Starting a run
@@ -127,6 +131,15 @@ via the configured Vakuu players and re-grants the relic. Turning this off resto
     for last as long as any other card can be played** (to maximize X); ties go to the leftmost card.
     For single-enemy cards it **prefers a killable target, otherwise the enemy with the lowest effective
     HP** (focus fire); ally buffs go to human players first.
+    Attacks are weighted by **actual damage** and Strikes/Defends are downgraded (same cost favors
+    effect attacks); against **unkillable** enemies (infinite HP / depleted shell this turn) pure-damage
+    attacks are skipped while **effect attacks** (draw / debuff / Block) still get played at a lower score.
+    **It preserves resources**: with Ice Cream, "zero-value" cards (0-damage attacks, pure Block skills
+    when enemies do not attack this turn) are held; with Pael's Tears, cards that would spend the last
+    energy are held by default (exceptions: a lethal hit this turn, or incoming damage ≥ half HP / lethal).
+    **Block doubling** (Pael's Legion awake / Vambrace / Unmovable / Shadow Merge) sorts by the doubled
+    Block; **when a non-minion enemy is killable**, Feed / The Hunt / Hand of Greed (and cards whose text
+    says "Fatal") rank higher.
   - **Auto**: not wired to an external solver yet (that direction is shelved); the mode is kept and
     behaves exactly like Heuristic.
   - ⚠ Scoring uses a **rough estimate** (card values + Strength/Dexterity, no Vulnerable/Weak modifiers)
@@ -165,12 +178,18 @@ via the configured Vakuu players and re-grants the relic. Turning this off resto
 > character (shops are settled per controlled character). To let a Vakuu seat buy, **switch to it first**
 > (`Tab` / `Shift+Tab`) — then it picks, pays and buys card removal on its own. While you stand on another
 > character it buys nothing. Switch to each Vakuu seat once; **each seat auto-buys only once per shop**.
+> **The fake merchant (Merchant ???) works the same way**: it is a custom shop inside a shared event, so you
+> still switch to that seat, and each seat buys once per shop; categories it does not stock are skipped.
 
 - **Auto-buy cards in shops** (experimental, off): buys cards with ≥20% community win rate while keeping
   ≥50 gold; "also buy without data" lets mod cards buy on the gold floor alone.
 - **Auto-buy relics** / **auto-buy potions** (off by default, requiring the "Auto-buy cards" master switch):
   relics/potions have no community ratings, so these only check "affordable + still ≥ 50 gold afterwards";
   potions additionally require a free potion slot.
+- **Serpent's Eye rule**: before buying / taking **Serpent's Eye** or **Serpent's Eye ???**, Vakuu checks the
+  deck's average cost (playable non-X cards only, including upgrade discounts): only considers it when the
+  average is **> 1.5** — Confusion randomizes non-X costs to 0–3 (expected 1.5), so low-cost decks lose out.
+  Applies to Ancient event relic options, shop relics and relic rewards; your own manual picks are never blocked.
 - **Auto card removal** (off by default, same master switch): when the gold floor allows it, Vakuu buys the
   shop's card-removal service once and removes one card by pick priority (with "smart pick priority" on:
   Curse > Status > Strike > basic Defend > Guilty > the rest > Quest cards last). Only **removable** curses
@@ -280,13 +299,24 @@ When the third-party **Co-op Bots** mod (online AI teammates) is installed, this
   "an event's last page card-pick cannot advance" and "your card clicks are ignored while Vakuu plays" —
   diagnostics only so far.
 
+## Display, hotkeys and other settings
+
+The "Other settings" section at the end of the settings page (applies even without Vakuu Form autopilot):
+
+- **Active character aura** (on): a soft golden ring under the character you currently control — with 12 seats you can tell at a glance whose turn it is.
+- **Always show party HP / Block** (on): a non-active character's HP bar stays visible while below full HP or holding Block; hidden when full HP with no Block.
+- **Switch arrows (top bar)** (on): the ◀ button on each top-bar seat switches to it; turn it off to restore the player number (switching still works via `Tab` / numpad / right-click / the party panel).
+- **Summon HP display** and **seat status badge (Tainted / Sandpit)** (both on): show each seat's summon HP bars and own status stacks next to its top bar; display only.
+- **Rebindable hotkeys**: "Hotkey: Switch Next / Previous" — click "Rebind…" and press a key (`Esc` or 30s idle cancels; after rebinding only the new key works, "Reset" restores defaults). Numpad `1`~`12` are seat jumps and are not rebindable.
+- **Skip other players' turn-start draw animations** (off): with many players, only the character you are viewing plays the draw animation; the rest resolve instantly (data unchanged).
+
 ## During a run
 
 - **Switch characters:** `Tab` (next) / `Shift+Tab` (previous). Legacy keys `]` `R` `/` (next) and `[` `T` (previous) still work.
   **Jump straight to a seat** with the **numpad**: `1`~`9` = seats 1–9, `/` = 10, `*` = 11, `-` = 12
   (main-keyboard digits are deliberately left to the game's "select the Nth hand card").
 - Each character owns their deck, hand, energy, gold, potions, relics, and choices. The UI (hand, energy, potion bar, status strip) follows whoever you control.
-- **Combat:** play each character's turn, switching freely; end turn per character.
+- **Combat:** play each character's turn, switching freely; end turn per character. Enemy intent **damage numbers are recomputed for the character you are currently controlling** (matching what they will actually take; 300 ms cache).
 - **"Force End" button (combat)**: a button appears above the end-turn button **only while some hosted seat
   (Vakuu form / War God) still has cards to play and is not ready yet**. One click makes those hosted seats stop
   for this turn and end their turns — useful when you cannot switch into them. Human-controlled seats are never
@@ -294,7 +324,7 @@ When the third-party **Co-op Bots** mod (online AI teammates) is installed, this
   shows a hint and does nothing (so it cannot cut a selection chain in half).
 - **Turn-start animations:** with many players, "Other settings" offers **"Skip other players' turn-start draw animations"** (off by default) —
   only the character you are viewing plays its draw animation, the rest resolve instantly (data is unaffected).
-- **Rewards:** loot is generated per character and shown as one combined list, each entry prefixed with its owner (e.g. `Player 2` / `Bot 3`). Claim with the matching character.
+- **Rewards:** loot is generated per character and shown as one combined list, each entry prefixed with its owner (e.g. `Player 2` / `Bot 3`). Claim with the matching character. **Clicking another seat's card/potion reward switches the foreground to that seat first**, so cards and potions cannot land in the wrong deck/slot (Vakuu's auto-claim does not switch).
 - **Events:** by default each character resolves the event independently — the mod walks you through them one by one. Shared-event votes are auto-completed where the game requires everyone to vote.
 - **Crystal Sphere:** each character pays for and divines on their own turn; revealed rewards (and the Payment Plan curse) belong only to the revealing character. Character switching is locked while a divination is in progress — finish your divinations first, the mod switches automatically.
 - **Rest sites:** each character chooses in sequence (rest, upgrade, etc.). **With 5+ players everyone's portrait and speech bubble show up**
@@ -316,6 +346,9 @@ Shows your backgrounded characters' hands behind and above your active hand, so 
 - Settings persist to `%APPDATA%\SlayTheSpire2\dual_role_adventure_settings.json`; edit `ghostHandsScale` (default `0.5`) there to resize the cards.
 
 ## Hotkey reference
+
+> These are the **default** binds; the two switch actions can be rebound under "Other settings → Hotkeys"
+> (after rebinding only the new key works; "Reset" restores the defaults).
 
 | Key | Context | Action |
 |---|---|---|

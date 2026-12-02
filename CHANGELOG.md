@@ -2,7 +2,7 @@
 
 Notable versions and key changes of `LocalMultiControl` / `DualRoleAdventure`. Entries up to v1.30 are translated from the original author's Chinese changelog; the fuller day-by-day history lives in `docs/archive/player-update-history.zh.md`.
 
-## [Unreleased]
+## [1.50.2] - 2026-12-02
 
 ### 新增 / 改进（r428~r431；2026-12-01）
 
