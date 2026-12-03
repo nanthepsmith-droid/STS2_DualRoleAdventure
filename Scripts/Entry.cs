@@ -966,7 +966,11 @@ public partial class Entry
     //   （与金币同一个坑，r418 只修了那一半）⇒ 每切一次前台就多挂两个处理器；数字不会错，但每次掉血
     //   重复跑 N 遍"重算 + 自适应字号"。单机路径 `_player` 为空，前缀什么都不做。
     //   ⚠ 同一轮的"常显血条不重播淡入"不适用本线：0.111 没有队友血条常显这套功能。
-    private const string BuildMarker = "Revival v1.47.31 (game v0.111.0, marker=2026-12-01-r431-stable)";
+    // r434（2026-12-03 回补，防御侧与打击侧对称）：**"基础打击/防御"必须稀有度 = Basic**。
+    //   原 `WakuuCardId.IsBasicStrikeOrDefendId(id)` 只做子串匹配 ⇒ 原版 `ULTIMATE_DEFEND`（Uncommon，
+    //   11 格挡的正常牌）被当成基础防御：赌徒特酿会把它当坏牌换掉、火堆锻造会跳过它、附魔（涡旋/余烬）
+    //   关键词会把它排到垫底档。现在两处调用点都改走带 rarity 的重载（与 r413 删除场景同一口径）。
+    private const string BuildMarker = "Revival v1.47.33 (game v0.111.0, marker=2026-12-03-r434-stable)";
 
     private static Harmony? _harmony;
 
