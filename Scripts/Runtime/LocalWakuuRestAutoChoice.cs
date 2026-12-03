@@ -448,10 +448,16 @@ internal static class LocalWakuuRestAutoChoice
         return true;
     }
 
-    /// <summary>基础打击/防御识别：卡 id 含 STRIKE/DEFEND（覆盖各角色变体与酒狐等 mod 命名）。</summary>
+    /// <summary>
+    /// 基础打击/防御识别：卡 id 含 STRIKE/DEFEND **且稀有度 = Basic**
+    /// （覆盖各角色变体与酒狐等 mod 命名；`ULTIMATE_DEFEND`(Uncommon) / `POMMEL_STRIKE`(Common) 不算）。
+    ///
+    /// ⚠ 2026-12-03 修：这里原来只做 id 子串匹配 ⇒ 「赌徒特酿换掉坏牌」会把 `ULTIMATE_DEFEND`
+    /// 这种正常牌当垃圾换掉、火堆锻造也会跳过它去升别的牌（与 r412「过渡牌被当基础打击删掉」同源）。
+    /// </summary>
     internal static bool IsBasicStrikeOrDefend(CardModel card)
     {
-        return WakuuCardId.IsBasicStrikeOrDefendId(card.Id.Entry);
+        return WakuuCardId.IsBasicStrikeOrDefendId(card.Id.Entry, (int)card.Rarity);
     }
 
     private static IDisposable PushSelectorFor(RestSiteOption option, Player player)

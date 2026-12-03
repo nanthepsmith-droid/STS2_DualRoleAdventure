@@ -53,6 +53,10 @@ public class PriorityPickingTests
     [TestCase("DEFEND_IRONCLAD", SKL, 1, 1)]   // Basic ⇒ BasicDefend
     [TestCase("POMMEL_STRIKE", ATK, 2, 0)]     // Common ⇒ Other
     [TestCase("SETUP_STRIKE", ATK, 2, 0)]      // Common ⇒ Other
+    // 2026-12-03 防御侧对称核对：原版 `ULTIMATE_DEFEND`（终极防御）是 Uncommon，
+    // 名字里带 DEFEND 但**不是**基础防御（11 格挡的正常牌）。
+    [TestCase("ULTIMATE_DEFEND", SKL, 4, 0)]   // Uncommon ⇒ Other
+    [TestCase("ULTIMATE_STRIKE", ATK, 4, 0)]   // Uncommon ⇒ Other
     [TestCase("POMMEL_STRIKE", ATK, -1, 2)]    // 未知稀有度 ⇒ 退回旧口径（只按 id）
     public void ClassifyCard_基础卡必须稀有度Basic(string id, int cardType, int rarity, int expectedKind)
     {

@@ -1075,7 +1075,12 @@ public partial class Entry
     //   `WakuuTargetPicking.PickImpaledTargetIndex`，评分档）—— BowSmack / KiHop / Nail / Recall / Uproot /
     //   Wrest / EpicRetrieval / WahHammer；冲刺顺序按用户建议「能斩杀 > 扎穿」；reason 尾标 `:impale-target`。
     //   全部只改瓦库的"打哪张 / 打谁"，不碰任何原版结算。
-    private const string BuildMarker = "Revival v1.50.2 (game v0.114.0, marker=2026-12-03-r433)";
+    // r434（2026-12-03，防御侧对称排查）：**"基础打击/防御"必须稀有度 = Basic**。
+    //   原 `WakuuCardId.IsBasicStrikeOrDefendId(id)` 只做子串匹配 ⇒ 原版 `ULTIMATE_DEFEND`（Uncommon，
+    //   11 格挡的正常牌）被当成基础防御：赌徒特酿会把它当坏牌换掉、火堆锻造会跳过它、附魔（涡旋/余烬）
+    //   关键词会把它排到垫底档。现在两处调用点都改走带 rarity 的重载（与 r413 删除场景同一口径）。
+    //   ⚠ 本条**与游戏版本无关**（不涉及愚者/箭）⇒ 需同步回补 stable/0.111。
+    private const string BuildMarker = "Revival v1.50.2 (game v0.114.0, marker=2026-12-03-r434)";
 
     private static Harmony? _harmony;
 

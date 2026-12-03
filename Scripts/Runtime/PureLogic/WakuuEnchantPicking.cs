@@ -43,13 +43,13 @@ internal enum WakuuEnchantKeyword
     /// <summary>不限。</summary>
     None = 0,
 
-    /// <summary>打击类（id 含 STRIKE）。</summary>
+    /// <summary>基础打击类（id 含 STRIKE **且稀有度 = Basic**；PommelStrike 这类正常牌不算）。</summary>
     Strike = 1,
 
-    /// <summary>防御类（id 含 DEFEND）。</summary>
+    /// <summary>基础防御类（id 含 DEFEND **且稀有度 = Basic**；UltimateDefend 这类正常牌不算）。</summary>
     Defend = 2,
 
-    /// <summary>打击或防御（两者之一）。</summary>
+    /// <summary>基础打击或防御（两者之一，同样要求稀有度 = Basic）。</summary>
     StrikeOrDefend = 3,
 }
 
@@ -170,7 +170,7 @@ internal readonly struct WakuuEnchantPredicate
 
     public bool Matches(in WakuuEnchantCardInfo card)
     {
-        if (!KeywordMatches(Keyword, card.Id))
+        if (!KeywordMatches(Keyword, in card))
         {
             return false;
         }
@@ -233,14 +233,20 @@ internal readonly struct WakuuEnchantPredicate
         return true;
     }
 
-    /// <summary>id 关键词匹配（复用 <see cref="WakuuCardId"/>，与主 mod 其它地方的"打击/防御"口径一致）。</summary>
-    private static bool KeywordMatches(WakuuEnchantKeyword keyword, string id)
+    /// <summary>
+    /// id 关键词匹配（复用 <see cref="WakuuCardId"/>，与主 mod 其它地方的"打击/防御"口径一致）。
+    ///
+    /// ⚠ 必须同时校验**稀有度 = Basic**（2026-12-03 排查）：只看 id 子串会把
+    /// `ULTIMATE_DEFEND`（Uncommon）/ `POMMEL_STRIKE`（Common）这类正常牌当成基础打击/防御，
+    /// 规则表就会把附魔往"垫底档"上挪（与 r412「过渡牌被当基础打击删掉」同一类误判）。
+    /// </summary>
+    private static bool KeywordMatches(WakuuEnchantKeyword keyword, in WakuuEnchantCardInfo card)
     {
         return keyword switch
         {
-            WakuuEnchantKeyword.Strike => WakuuCardId.IsStrikeId(id),
-            WakuuEnchantKeyword.Defend => WakuuCardId.IsDefendId(id),
-            WakuuEnchantKeyword.StrikeOrDefend => WakuuCardId.IsBasicStrikeOrDefendId(id),
+            WakuuEnchantKeyword.Strike => WakuuCardId.IsBasicStrikeId(card.Id, card.Rarity),
+            WakuuEnchantKeyword.Defend => WakuuCardId.IsBasicDefendId(card.Id, card.Rarity),
+            WakuuEnchantKeyword.StrikeOrDefend => WakuuCardId.IsBasicStrikeOrDefendId(card.Id, card.Rarity),
             _ => true,
         };
     }

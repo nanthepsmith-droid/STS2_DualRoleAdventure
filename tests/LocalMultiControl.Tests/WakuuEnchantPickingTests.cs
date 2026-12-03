@@ -407,8 +407,8 @@ public class WakuuEnchantPickingTests
     {
         List<WakuuEnchantCardInfo> cards = new()
         {
-            C("STRIKE_IRONCLAD", cardType: WakuuEnchantPicking.CardTypeAttack, cost: 1),
-            C("DEFEND_IRONCLAD", cardType: WakuuEnchantPicking.CardTypeSkill, cost: 1),
+            C("STRIKE_IRONCLAD", cardType: WakuuEnchantPicking.CardTypeAttack, cost: 1, rarity: 1),
+            C("DEFEND_IRONCLAD", cardType: WakuuEnchantPicking.CardTypeSkill, cost: 1, rarity: 1),
         };
         IReadOnlyList<WakuuEnchantRuleEntry> rule = WakuuEnchantRules.ForEnchantment("Spiral")!;
 
@@ -429,14 +429,52 @@ public class WakuuEnchantPickingTests
     {
         List<WakuuEnchantCardInfo> cards = new()
         {
-            C("STRIKE_IRONCLAD", cardType: WakuuEnchantPicking.CardTypeAttack, cost: 1),
-            C("DEFEND_IRONCLAD", cardType: WakuuEnchantPicking.CardTypeSkill, cost: 1),
+            C("STRIKE_IRONCLAD", cardType: WakuuEnchantPicking.CardTypeAttack, cost: 1, rarity: 1),
+            C("DEFEND_IRONCLAD", cardType: WakuuEnchantPicking.CardTypeSkill, cost: 1, rarity: 1),
         };
 
         List<int> ranked = Rank(cards, WakuuEnchantRules.ForEnchantment("Spiral"));
 
         // 没有 ≥2 费、也没有能力牌 ⇒ 落到"打击 ｜ 防御"档 = 两张都是候选
         Assert.That(ranked.Count, Is.EqualTo(2));
+    }
+
+    // 2026-12-03 排查（用户点名）：关键词必须带**稀有度 = Basic**，否则 `ULTIMATE_DEFEND`（Uncommon）
+    // / `POMMEL_STRIKE`（Common）这类正常牌会被当成基础卡排到"垫底档"（与 r412 删除场景同一类误判）。
+    [Test]
+    public void 涡旋_终极防御不算基础防御档()
+    {
+        List<WakuuEnchantCardInfo> cards = new()
+        {
+            C("ANGER", cardType: WakuuEnchantPicking.CardTypeAttack, cost: 1, rarity: 2),           // 普通攻击（其它档）
+            C("ULTIMATE_DEFEND", cardType: WakuuEnchantPicking.CardTypeSkill, cost: 1, block: 11, rarity: 4),
+        };
+
+        List<int> ranked = Rank(cards, WakuuEnchantRules.ForEnchantment("Spiral"));
+
+        // 误判成"基础防御"时它会排到 ANGER 前面（防御档先于"其它"）；正确口径下两者都落"其它"，保持原序。
+        Assert.That(cards[ranked[0]].Id, Is.EqualTo("ANGER"));
+    }
+
+    [Test]
+    public void 关键词打击防御_必须稀有度Basic()
+    {
+        List<WakuuEnchantCardInfo> cards = new()
+        {
+            C("ULTIMATE_DEFEND", cardType: WakuuEnchantPicking.CardTypeSkill, cost: 1, block: 11, rarity: 4),
+            C("POMMEL_STRIKE", cardType: WakuuEnchantPicking.CardTypeAttack, cost: 1, rarity: 2),
+            C("DEFEND_IRONCLAD", cardType: WakuuEnchantPicking.CardTypeSkill, cost: 1, rarity: 1),
+        };
+        List<WakuuEnchantRuleEntry> rule = new()
+        {
+            new WakuuEnchantRuleEntry { Predicate = new WakuuEnchantPredicate { Keyword = WakuuEnchantKeyword.StrikeOrDefend } },
+            new WakuuEnchantRuleEntry { Sort = WakuuEnchantSort.Index },
+        };
+
+        List<int> ranked = Rank(cards, rule);
+
+        // 只有真正的 DEFEND_IRONCLAD（Basic）进第一档
+        Assert.That(ranked[0], Is.EqualTo(2));
     }
 
     [Test]

@@ -52,4 +52,40 @@ public class WakuuCardIdTests
     {
         Assert.That(() => WakuuCardId.IsBasicStrikeOrDefendId(null!), Throws.TypeOf<ArgumentNullException>());
     }
+
+    // ------------------------------------------------------------------
+    // 2026-12-03：**带稀有度**的重载 = 判"基础卡"的正确入口。
+    // 原版 `ULTIMATE_DEFEND`(Uncommon) / `POMMEL_STRIKE`(Common) 名字里带 DEFEND/STRIKE，
+    // 但都不是基础卡 —— 只按 id 子串会把它们当垃圾（赌徒特酿换掉 / 附魔垫底 / 锻造跳过）。
+    // ------------------------------------------------------------------
+
+    [Test]
+    public void 带稀有度_基础打击防御才命中()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(WakuuCardId.IsBasicStrikeOrDefendId("STRIKE_IRONCLAD", WakuuCardId.RarityBasic), Is.True);
+            Assert.That(WakuuCardId.IsBasicStrikeOrDefendId("DEFEND_IRONCLAD", WakuuCardId.RarityBasic), Is.True);
+            // Uncommon(4) / Common(2) 都不是基础卡
+            Assert.That(WakuuCardId.IsBasicStrikeOrDefendId("ULTIMATE_DEFEND", 4), Is.False);
+            Assert.That(WakuuCardId.IsBasicStrikeOrDefendId("POMMEL_STRIKE", 2), Is.False);
+            // 基础卡即使稀有度写 None(0) 也不算（与 ClassifyCard 口径一致）
+            Assert.That(WakuuCardId.IsBasicStrikeOrDefendId("DEFEND_IRONCLAD", 0), Is.False);
+        });
+    }
+
+    [Test]
+    public void 带稀有度_打击与防御分开判()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(WakuuCardId.IsBasicStrikeId("POMMEL_STRIKE", 2), Is.False);
+            Assert.That(WakuuCardId.IsBasicStrikeId("STRIKE_SILENT", WakuuCardId.RarityBasic), Is.True);
+            Assert.That(WakuuCardId.IsBasicDefendId("ULTIMATE_DEFEND", 4), Is.False);
+            Assert.That(WakuuCardId.IsBasicDefendId("DEFEND_SILENT", WakuuCardId.RarityBasic), Is.True);
+            // 交叉：打击判定不能命中防御卡
+            Assert.That(WakuuCardId.IsBasicStrikeId("DEFEND_SILENT", WakuuCardId.RarityBasic), Is.False);
+            Assert.That(WakuuCardId.IsBasicDefendId("STRIKE_SILENT", WakuuCardId.RarityBasic), Is.False);
+        });
+    }
 }
