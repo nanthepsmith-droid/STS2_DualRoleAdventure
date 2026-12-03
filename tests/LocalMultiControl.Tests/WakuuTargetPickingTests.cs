@@ -82,4 +82,93 @@ public class WakuuTargetPickingTests
 
         Assert.That(WakuuTargetPicking.PickEnemyIndex(effective, 0), Is.EqualTo(0));
     }
+
+    // ------------------------------------------------------------------
+    // 2026-12-02 用户点名 C：【主宰】按目标**当前**易伤层数挑收益最大的那个
+    // （原版 `Dominate.OnPlay`：先给目标 1 层易伤，再按目标当前易伤层数给自己加力量）
+    // 同层沿用既有集火原则：有效血量最低 → 战斗顺序更靠前。
+    // ------------------------------------------------------------------
+
+    [Test]
+    public void 主宰_易伤层数最多的优先()
+    {
+        int index = WakuuTargetPicking.PickMaxStacksIndex(
+            stackAmounts: new List<int> { 0, 3, 1 },
+            enemyEffectiveHp: new List<int> { 5, 40, 10 });
+
+        Assert.That(index, Is.EqualTo(1));
+    }
+
+    [Test]
+    public void 主宰_同层时取有效血量最低的()
+    {
+        int index = WakuuTargetPicking.PickMaxStacksIndex(
+            stackAmounts: new List<int> { 2, 2, 1 },
+            enemyEffectiveHp: new List<int> { 30, 8, 1 });
+
+        Assert.That(index, Is.EqualTo(1));
+    }
+
+    [Test]
+    public void 主宰_同层同血时取战斗顺序靠前的()
+    {
+        int index = WakuuTargetPicking.PickMaxStacksIndex(
+            stackAmounts: new List<int> { 1, 1 },
+            enemyEffectiveHp: new List<int> { 12, 12 });
+
+        Assert.That(index, Is.EqualTo(0));
+    }
+
+    [Test]
+    public void 主宰_空表返回负一()
+    {
+        Assert.That(
+            WakuuTargetPicking.PickMaxStacksIndex(new List<int>(), new List<int>()),
+            Is.EqualTo(-1));
+    }
+
+    // ------------------------------------------------------------------
+    // 2026-12-02 用户点名 B：吃扎穿的牌优先指向"被自己的箭扎穿"的敌人
+    // （权重越大越好：普通牌 = 身上自己的箭数；【史诗取回】= 离拔箭越近越大；-1 = 没被扎穿）
+    // ------------------------------------------------------------------
+
+    [Test]
+    public void 扎穿目标_自己的箭最多的优先()
+    {
+        int index = WakuuTargetPicking.PickImpaledTargetIndex(
+            impaleWeights: new List<int> { -1, 2, 1 },
+            enemyEffectiveHp: new List<int> { 3, 40, 5 });
+
+        Assert.That(index, Is.EqualTo(1));
+    }
+
+    [Test]
+    public void 扎穿目标_没被自己扎穿的敌人不参与()
+    {
+        int index = WakuuTargetPicking.PickImpaledTargetIndex(
+            impaleWeights: new List<int> { -1, -1, 1 },
+            enemyEffectiveHp: new List<int> { 2, 3, 50 });
+
+        Assert.That(index, Is.EqualTo(2));
+    }
+
+    [Test]
+    public void 扎穿目标_同权重时取有效血量最低的()
+    {
+        int index = WakuuTargetPicking.PickImpaledTargetIndex(
+            impaleWeights: new List<int> { 1, 1 },
+            enemyEffectiveHp: new List<int> { 30, 8 });
+
+        Assert.That(index, Is.EqualTo(1));
+    }
+
+    [Test]
+    public void 扎穿目标_一个都没有时返回负一()
+    {
+        Assert.That(
+            WakuuTargetPicking.PickImpaledTargetIndex(
+                new List<int> { -1, -1 },
+                new List<int> { 5, 6 }),
+            Is.EqualTo(-1));
+    }
 }

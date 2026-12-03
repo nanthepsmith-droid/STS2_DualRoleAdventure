@@ -79,7 +79,8 @@ internal readonly struct WakuuScoreInput
         int estimatedBlock,
         WakuuScoreRarity rarity = WakuuScoreRarity.Unknown,
         bool hasNonDamageEffect = false,
-        bool hasKillBonus = false)
+        bool hasKillBonus = false,
+        bool hasImpaleBonus = false)
     {
         Kind = kind;
         Cost = cost;
@@ -92,6 +93,7 @@ internal readonly struct WakuuScoreInput
         Rarity = rarity;
         HasNonDamageEffect = hasNonDamageEffect;
         HasKillBonus = hasKillBonus;
+        HasImpaleBonus = hasImpaleBonus;
     }
 
     public WakuuScoreCardKind Kind { get; }
@@ -132,6 +134,12 @@ internal readonly struct WakuuScoreInput
     /// 以及卡面文本带"斩杀"的第三方牌）。只在"能斩杀非爪牙敌人"时加一次高分（2026-12-01 用户口径）。
     /// </summary>
     public bool HasKillBonus { get; }
+
+    /// <summary>
+    /// 这张牌打**被扎穿的敌人**时有额外收益（BowSmack / KiHop / Nail / Recall / Uproot / Wrest /
+    /// EpicRetrieval / WahHammer）。只在"场上有本席位自己的箭扎着的敌人"时加分（2026-12-02 用户口径 B）。
+    /// </summary>
+    public bool HasImpaleBonus { get; }
 }
 
 /// <summary>战场态势（评分用的标量快照，全部由 <c>ScoredWakuuBrain</c> 现算）。</summary>
@@ -148,7 +156,8 @@ internal readonly struct WakuuScoreSituation
         bool allEnemiesIntangible = false,
         bool allEnemiesDamageImmune = false,
         bool blockAmplified = false,
-        int killBonusTargetEffectiveHp = -1)
+        int killBonusTargetEffectiveHp = -1,
+        int impaledByOwnerEnemyCount = 0)
     {
         PlayerHp = playerHp;
         PlayerMaxHp = playerMaxHp;
@@ -161,6 +170,7 @@ internal readonly struct WakuuScoreSituation
         AllEnemiesDamageImmune = allEnemiesDamageImmune;
         BlockAmplified = blockAmplified;
         KillBonusTargetEffectiveHp = killBonusTargetEffectiveHp;
+        ImpaledByOwnerEnemyCount = impaledByOwnerEnemyCount;
     }
 
     public int PlayerHp { get; }
@@ -208,6 +218,13 @@ internal readonly struct WakuuScoreSituation
     /// 只有"斩杀它"时才给带斩杀收益的牌加分 —— 爪牙（小兵）本来就会跟着主敌人死，不值得为它留牌。
     /// </summary>
     public int KillBonusTargetEffectiveHp { get; }
+
+    /// <summary>
+    /// 场上"被**本席位自己的**箭扎穿"的敌人数量（2026-12-02 用户口径 B）。
+    /// 大于 0 时，吃扎穿的牌（BowSmack / Recall / EpicRetrieval …）才加分 ——
+    /// 别的席位扎的箭拔不回来、也不触发本席位的追加效果，所以不算。
+    /// </summary>
+    public int ImpaledByOwnerEnemyCount { get; }
 }
 
 /// <summary>
@@ -267,6 +284,13 @@ internal static class WakuuCardScoring
     /// 60 分足够压过 AOE / 补刀加成，但仍在"致死线只选格挡牌"的硬门槛之下（那一步在 PickBestIndex）。
     /// </summary>
     private const int KillBonusModifier = 60;
+
+    /// <summary>
+    /// 场上存在"被本席位箭扎穿"的敌人时，吃扎穿的牌的加分（2026-12-02 用户口径 B）。
+    /// 25 分只用来"同一档里往前挪"：既压不过致死线的硬门槛，也压不过"能斩杀"（+40 与 +60），
+    /// 与用户口径「能斩杀 &gt; 扎穿」一致（确认口径在 TODO §候选加法 B）。
+    /// </summary>
+    private const int ImpaleBonusModifier = 25;
 
     /// <summary>单张牌的总分（0-100+，见类注释的取舍说明）。</summary>
     public static int Score(WakuuScoreInput card, WakuuScoreSituation situation)
@@ -402,6 +426,14 @@ internal static class WakuuCardScoring
             && card.EstimatedDamage >= situation.KillBonusTargetEffectiveHp)
         {
             mod += KillBonusModifier;
+        }
+
+        // 吃扎穿的牌（2026-12-02 用户口径 B）：场上有本席位的箭扎着的敌人时优先打，
+        // 把"拔箭回收 / 追加效果 / 加倍伤害"这一份白给的价值拿回来。
+        // ⚠ 与"能斩杀"的先后按用户建议：能斩杀 > 扎穿（斩杀那档 +40/+60，这里只有 25）。
+        if (card.HasImpaleBonus && situation.ImpaledByOwnerEnemyCount > 0)
+        {
+            mod += ImpaleBonusModifier;
         }
 
         // 第一回合：能力牌额外加分（早铺永久增益）。

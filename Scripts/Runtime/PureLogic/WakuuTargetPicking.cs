@@ -47,4 +47,84 @@ internal static class WakuuTargetPicking
 
         return best;
     }
+
+    /// <summary>
+    /// 卡牌专属规则（2026-12-02 用户点名 C）：**按目标身上已有层数挑最大的那个**（例：【主宰】——
+    /// 先给目标 1 层易伤，再按目标**当前**易伤层数给自己加力量 ⇒ 叠得越多收益越大）。
+    /// 同层按有效血量最低（集火），再并列取战斗顺序更靠前（稳定可回归）。
+    /// </summary>
+    /// <param name="stackAmounts">每个候选敌人的层数（与 <paramref name="enemyEffectiveHp"/> 同序同长）。</param>
+    /// <param name="enemyEffectiveHp">每个候选敌人的有效血量（= 当前血 - 格挡）。</param>
+    public static int PickMaxStacksIndex(IReadOnlyList<int> stackAmounts, IReadOnlyList<int> enemyEffectiveHp)
+    {
+        if (stackAmounts == null || stackAmounts.Count == 0)
+        {
+            return -1;
+        }
+
+        int best = 0;
+        for (int i = 1; i < stackAmounts.Count; i++)
+        {
+            if (stackAmounts[i] > stackAmounts[best])
+            {
+                best = i;
+                continue;
+            }
+
+            if (stackAmounts[i] == stackAmounts[best]
+                && i < enemyEffectiveHp.Count
+                && best < enemyEffectiveHp.Count
+                && enemyEffectiveHp[i] < enemyEffectiveHp[best])
+            {
+                best = i;
+            }
+        }
+
+        return best;
+    }
+
+    /// <summary>
+    /// 卡牌专属规则（2026-12-02 用户点名 B）：手牌是"吃扎穿"的牌时，**优先指向被自己的箭扎穿的敌人**。
+    /// <paramref name="impaleWeights"/> 越大越值得打（普通牌 = 身上自己的箭数；【史诗取回】= 离拔箭越近越大），
+    /// -1 表示没被扎穿。并列取有效血量最低（集火），再并列取战斗顺序更靠前。
+    /// 一个被扎穿的都没有时返回 -1（调用方回落到通用选目标；"能斩杀"优先也由调用方先判）。
+    /// </summary>
+    public static int PickImpaledTargetIndex(IReadOnlyList<int> impaleWeights, IReadOnlyList<int> enemyEffectiveHp)
+    {
+        if (impaleWeights == null || impaleWeights.Count == 0)
+        {
+            return -1;
+        }
+
+        int best = -1;
+        for (int i = 0; i < impaleWeights.Count; i++)
+        {
+            if (impaleWeights[i] < 0)
+            {
+                continue;
+            }
+
+            if (best < 0)
+            {
+                best = i;
+                continue;
+            }
+
+            if (impaleWeights[i] > impaleWeights[best])
+            {
+                best = i;
+                continue;
+            }
+
+            if (impaleWeights[i] == impaleWeights[best]
+                && i < enemyEffectiveHp.Count
+                && best < enemyEffectiveHp.Count
+                && enemyEffectiveHp[i] < enemyEffectiveHp[best])
+            {
+                best = i;
+            }
+        }
+
+        return best;
+    }
 }

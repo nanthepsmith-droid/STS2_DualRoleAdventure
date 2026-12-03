@@ -1064,7 +1064,18 @@ public partial class Entry
     //   对非本地玩家无条件 `AnimateIn(FromHidden)`，而它第一步就是把 alpha 归零再 0.15s 淡回 ⇒
     //   我们既然拦了淡出，划过后台席位立绘时就会"闪一下"；判据 `PartyStatusVisibilityPolicy.ShouldSkipReplayAnimateIn`
     //   （纯逻辑 +1 单测），只拦「已整条可见」的那一次，入场动画与补显路径照旧。
-    private const string BuildMarker = "Revival v1.50.2 (game v0.114.0, marker=2026-12-02-r432)";
+    // r433（2026-12-03，瓦库出牌两小项，承接 TODO §候选加法 2026-12-02 的 A / C）：
+    //   ① **愚者"没有箭"不打射击牌**（`WakuuShootArrowPolicy` + `WakuuCardValue.IsShootWithoutArrow`）——
+    //   原版射击牌取不到箭就 return，牌与能量照扣、攻击和附带效果全不结算；判据同时喂
+    //   `ResolveAutoplayHand`（两个大脑都覆盖）与 `HasHostedPlayableCards`（收口 / 结束回合门），
+    //   每次取候选集现读（箭会在敌人被打中 3 次 / 死亡时回来），锚点 `托管口径跳过无箭射击牌`。
+    //   ② **【主宰】优先选易伤层数最多的敌人**（`WakuuTargetPicking.PickMaxStacksIndex`，评分档）——
+    //   原版先上 1 层易伤、再按目标当前易伤层数加力量；reason 尾标 `:dominate-vuln=N` 供实机验收。
+    //   ③ **有被自己箭扎穿的敌人时，吃扎穿的牌优先并指向它**（`WakuuCardValue.KnownImpaleBenefitCards` +
+    //   `WakuuTargetPicking.PickImpaledTargetIndex`，评分档）—— BowSmack / KiHop / Nail / Recall / Uproot /
+    //   Wrest / EpicRetrieval / WahHammer；冲刺顺序按用户建议「能斩杀 > 扎穿」；reason 尾标 `:impale-target`。
+    //   全部只改瓦库的"打哪张 / 打谁"，不碰任何原版结算。
+    private const string BuildMarker = "Revival v1.50.2 (game v0.114.0, marker=2026-12-03-r433)";
 
     private static Harmony? _harmony;
 

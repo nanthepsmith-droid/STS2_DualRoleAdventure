@@ -500,6 +500,11 @@ internal static class LocalWakuuRelicRuntime
         {
             _hostedZeroPlayLogged.Remove(key);
         }
+
+        foreach (string key in _noArrowSkipLogged.Where((key) => !key.StartsWith(prefix, StringComparison.Ordinal)).ToList())
+        {
+            _noArrowSkipLogged.Remove(key);
+        }
     }
 
     /// <summary>
@@ -1037,6 +1042,9 @@ internal static class LocalWakuuRelicRuntime
     /// <summary>「场上没有敌人」提示的去重（键 = `回合:席位`，随回合推进清理）。</summary>
     private static readonly HashSet<string> _missingEnemiesLogged = new();
 
+    /// <summary>「没有箭的射击牌被跳过」提示的去重（键 = `回合:席位`，随回合推进清理）。</summary>
+    private static readonly HashSet<string> _noArrowSkipLogged = new();
+
     /// <summary>「敌方全部无实体」提示的去重（键 = `回合:席位`，随回合推进清理）。</summary>
     private static readonly HashSet<string> _intangibleRoundLogged = new();
 
@@ -1250,19 +1258,80 @@ internal static class LocalWakuuRelicRuntime
         // 2026-12-01：冰淇淋 / 佩尔之泪 —— 大脑会主动"留着不打"的牌，这里也必须不算"有活干"，
         // 否则收口与结束回合门会认为这一席还有牌 ⇒ 回合永不收口、看门狗空转（r422 同类死循环）。
         WakuuHoldSituation hold = WakuuCardValue.DescribeHoldSituation(player, player.Creature?.CombatState);
+        bool anyPlayable = false;
         foreach (CardModel card in handPile.Cards)
         {
             if (card.CanPlay()
                 && !IsExcludedFromHostedPlay(player.NetId, round, card)
                 && !IsBlockedByMissingEnemies(player, round, card)
                 && !WakuuEnemyTargeting.ShouldSkipHostedAttack(player, card, allEnemiesDamageImmune)
-                && !ShouldHoldForEnergy(player, hold, card))
+                && !ShouldHoldForEnergy(player, hold, card)
+                // 2026-12-02 A：愚者"没有箭"时射击牌打出去什么都不结算（箭可能这回合内回来）。
+                && !WakuuCardValue.IsShootWithoutArrow(card, player))
             {
-                return true;
+                anyPlayable = true;
+                break;
             }
         }
 
-        return false;
+        if (!anyPlayable)
+        {
+            // r389 口径「闸门必须带被挡原因」：这里只会在这张手牌**确实**有无箭射击牌时打一条
+            // （按回合去重），用来区分"规则生效"与"漏打了"。
+            RemoveNoArrowShootCards(player, round, handPile.Cards);
+        }
+
+        return anyPlayable;
+    }
+
+    /// <summary>
+    /// 把"**此刻**没有可用箭的射击牌"从候选集里剔除（2026-12-02 用户点名 A）。
+    ///
+    /// 原版所有 `CardTag.Shoot` 牌都是先 <c>ArrowCmd.TryShootArrow</c>，取不到箭直接 return ——
+    /// 牌照样消耗、能量照样花，攻击与附带效果一项都不结算。箭会在敌人被打中 3 次 / 死亡时拔回来，
+    /// 所以**每次取候选集都要重算**，不能记进"本回合名单"。
+    ///
+    /// 没有这类牌时**零拷贝返回原列表**（行为与旧版逐字相同），并顺带打一条按 `回合:席位` 去重的锚点
+    /// —— 供 <see cref="HasHostedPlayableCards"/> 在"无牌可出"那一侧复用（那边只借它的日志）。
+    /// </summary>
+    private static IReadOnlyList<CardModel> RemoveNoArrowShootCards(Player wakuu, int round, IReadOnlyList<CardModel> cards)
+    {
+        List<CardModel>? kept = null;
+        List<string>? skipped = null;
+        for (int i = 0; i < cards.Count; i++)
+        {
+            CardModel card = cards[i];
+            if (!WakuuCardValue.IsShootWithoutArrow(card, wakuu))
+            {
+                kept?.Add(card);
+                continue;
+            }
+
+            (skipped ??= new List<string>()).Add($"{card.Id.Entry}(无箭)");
+            if (kept == null)
+            {
+                kept = new List<CardModel>(cards.Count);
+                for (int j = 0; j < i; j++)
+                {
+                    kept.Add(cards[j]);
+                }
+            }
+        }
+
+        if (skipped == null)
+        {
+            return cards;
+        }
+
+        string key = $"{round}:{wakuu.NetId}";
+        if (_noArrowSkipLogged.Add(key))
+        {
+            LocalMultiControlLogger.Info(
+                $"托管口径跳过无箭射击牌（打出去不结算任何效果，等箭回来再打）: player={wakuu.NetId}, round={round}, "
+                + $"跳过={skipped.Count}张[{string.Join(", ", skipped)}], 手牌={cards.Count}");
+        }
+
+        return kept!;
     }
 
     /// <summary>
@@ -1319,6 +1388,10 @@ internal static class LocalWakuuRelicRuntime
                 .Where((candidate) => !IsBlockedByMissingEnemies(wakuu, round, candidate))
                 .ToList();
         }
+
+        // 2026-12-02 A：愚者"没有箭"时射击牌打出去什么都不结算 ⇒ 不喂给大脑（与 HasHostedPlayableCards 同源）。
+        // 箭会在敌人被打中 3 次 / 死亡时回来，所以每次取候选集都重算；两个大脑（启发式 / 评分）都被这一处覆盖。
+        cards = RemoveNoArrowShootCards(wakuu, round, cards);
 
         foreach (CardModel card in cards)
         {

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Entities.Creatures;
 using MegaCrit.Sts2.Core.Entities.Players;
@@ -132,13 +133,24 @@ internal sealed class ScoredWakuuBrain : IWakuuCombatBrain
                 string noTargetTag = target == null && card.Type == CardType.Attack && card.TargetType == TargetType.AnyEnemy
                     ? ":no-damageable-target"
                     : string.Empty;
+                // 2026-12-02 C：把"主宰挑中的目标身上原有几层易伤"写进 reason —— 实机验收时
+                // 直接看这一条就知道专属目标规则有没有生效（不用再反推目标是谁）。
+                string dominateTag = WakuuCardValue.IsDominate(card) && target != null
+                    ? $":dominate-vuln={target.GetPowerAmount<VulnerablePower>()}"
+                    : string.Empty;
+                // 2026-12-02 B：吃扎穿的牌到底有没有指到"被自己扎穿"的目标 —— 实机验收只看这一条。
+                string impaleTag = WakuuCardValue.HasImpaleBenefit(card)
+                    && target != null
+                    && WakuuCardValue.DescribeImpaleWeight(card, target, ctx.Wakuu) >= 0
+                        ? ":impale-target"
+                        : string.Empty;
                 action = new WakuuPlannedAction(
                     WakuuActionKind.PlayCard,
                     card,
                     target,
                     null,
                     0,
-                    $"scored:score={score}:{card.Id}{intangibleTag}{noTargetTag}",
+                    $"scored:score={score}:{card.Id}{intangibleTag}{noTargetTag}{dominateTag}{impaleTag}",
                     confident: true);
                 return true;
             }
@@ -281,6 +293,24 @@ internal sealed class ScoredWakuuBrain : IWakuuCombatBrain
             }
         }
 
+        // 2026-12-02 B：场上"被**本席位自己的**箭扎穿"的敌人数量 —— 吃扎穿的牌（BowSmack / Recall /
+        // EpicRetrieval …）只有这时才有额外收益；别的席位的箭拔不回来，所以按"谁的箭"判。
+        int impaledByOwner = 0;
+        foreach (Creature enemy in enemies)
+        {
+            try
+            {
+                if (ArrowCmd.CreatureIsImpaledByPlayersArrow(enemy, ctx.Wakuu))
+                {
+                    impaledByOwner++;
+                }
+            }
+            catch
+            {
+                // 第三方 Power 读取异常 ⇒ 不把这只算成被扎穿（宁可少加分，不要让出牌链崩）。
+            }
+        }
+
         return new WakuuScoreSituation(
             playerHp: hp,
             playerMaxHp: self.MaxHp,
@@ -295,7 +325,8 @@ internal sealed class ScoredWakuuBrain : IWakuuCombatBrain
             allEnemiesDamageImmune: allDamageImmune,
             // 格挡翻倍时按格挡量排序（用户口径：别把翻倍浪费在小格挡上）。
             blockAmplified: WakuuCardValue.IsBlockAmplified(ctx.Wakuu),
-            killBonusTargetEffectiveHp: killBonusTargetHp);
+            killBonusTargetEffectiveHp: killBonusTargetHp,
+            impaledByOwnerEnemyCount: impaledByOwner);
     }
 
     private static WakuuScoreInput Describe(CardModel card, in WakuuDecisionContext ctx, bool enemiesIntangible, bool blockAmplified)
@@ -347,7 +378,9 @@ internal sealed class ScoredWakuuBrain : IWakuuCombatBrain
             // 决定免伤敌人面前的降分档位：纯伤害几乎清零，带特效只降一部分。
             hasNonDamageEffect: card.Type == CardType.Attack && !WakuuEnemyTargeting.IsPureDamageAttack(card),
             // 2026-12-01：狂宴 / 狩猎 / 贪婪之手这类"斩杀有额外收益"的牌，能斩杀主敌人时优先。
-            hasKillBonus: WakuuCardValue.HasKillBonus(card));
+            hasKillBonus: WakuuCardValue.HasKillBonus(card),
+            // 2026-12-02 B：吃扎穿的牌（BowSmack / Recall / EpicRetrieval …）在场上有自己的箭时优先。
+            hasImpaleBonus: WakuuCardValue.HasImpaleBenefit(card));
     }
 
     private static WakuuScoreCardKind MapKind(CardType type)
@@ -478,7 +511,58 @@ internal sealed class ScoredWakuuBrain : IWakuuCombatBrain
         }
 
         // 无实体时"能击杀"的判断也要按 1 点/段算，否则会把打不死的目标当补刀目标
-        int index = WakuuTargetPicking.PickEnemyIndex(effective, WakuuCardValue.EstimateDamage(card, ctx.Wakuu, allIntangible));
+        int estimatedDamage = WakuuCardValue.EstimateDamage(card, ctx.Wakuu, allIntangible);
+
+        // 2026-12-02 B：吃扎穿的牌优先指向"被自己箭扎穿"的敌人（Recall / Uproot / Wrest 拔箭回收，
+        // BowSmack / KiHop / Nail 追加效果，EpicRetrieval 拔箭回能，WahHammer 伤害翻倍）。
+        // 用户建议的先后：**能斩杀 &gt; 扎穿** ⇒ 只要这批候选里有能一击打死的目标，就走通用选目标（击杀优先）。
+        if (WakuuCardValue.HasImpaleBenefit(card))
+        {
+            bool anyKillable = false;
+            foreach (int hp in effective)
+            {
+                if (hp <= estimatedDamage)
+                {
+                    anyKillable = true;
+                    break;
+                }
+            }
+
+            if (!anyKillable)
+            {
+                List<int> impaleWeights = new(enemies.Count);
+                foreach (Creature enemy in enemies)
+                {
+                    impaleWeights.Add(WakuuCardValue.DescribeImpaleWeight(card, enemy, ctx.Wakuu));
+                }
+
+                int impaledIndex = WakuuTargetPicking.PickImpaledTargetIndex(impaleWeights, effective);
+                if (impaledIndex >= 0 && impaledIndex < enemies.Count)
+                {
+                    return enemies[impaledIndex];
+                }
+            }
+        }
+
+        // 2026-12-02 C：【主宰】按目标**当前**易伤层数挑收益最大的那个
+        // （`Dominate.OnPlay` 先上 1 层易伤、再读目标易伤层数加力量 ⇒ 叠得越多，换到的力量越多）。
+        // 放在"你攻集火"之后：真人点名的集火目标优先，不做越权改判。
+        if (WakuuCardValue.IsDominate(card))
+        {
+            List<int> vulnerableStacks = new(enemies.Count);
+            foreach (Creature enemy in enemies)
+            {
+                vulnerableStacks.Add(enemy.GetPowerAmount<VulnerablePower>());
+            }
+
+            int dominateIndex = WakuuTargetPicking.PickMaxStacksIndex(vulnerableStacks, effective);
+            if (dominateIndex >= 0 && dominateIndex < enemies.Count)
+            {
+                return enemies[dominateIndex];
+            }
+        }
+
+        int index = WakuuTargetPicking.PickEnemyIndex(effective, estimatedDamage);
         return index >= 0 && index < enemies.Count ? enemies[index] : enemies[0];
     }
 

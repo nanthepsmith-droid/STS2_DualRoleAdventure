@@ -493,4 +493,54 @@ public class WakuuCardScoringTests
 
         Assert.That(WakuuCardScoring.Score(small, immune), Is.EqualTo(WakuuCardScoring.Score(big, immune)));
     }
+
+    // ------------------------------------------------------------------
+    // 2026-12-02 用户点名 B：有被自己箭扎穿的敌人时，吃扎穿的牌优先；
+    // 但用户建议的先后是「能斩杀 > 扎穿」。
+    // ------------------------------------------------------------------
+
+    [Test]
+    public void 有自己扎穿的敌人时_吃扎穿的牌加分()
+    {
+        WakuuScoreSituation calm = Calm(weakestEffectiveHp: 30);
+        WakuuScoreSituation impaled = new(80, 80, 3, 2, 1, 30, false, impaledByOwnerEnemyCount: 1);
+        WakuuScoreInput card = new(
+            WakuuScoreCardKind.Attack, 1, false, false, WakuuScoreKeywords.None,
+            WakuuScoreTargetKind.AnyEnemy, 8, 0, hasImpaleBonus: true);
+
+        Assert.That(
+            WakuuCardScoring.Score(card, impaled),
+            Is.EqualTo(WakuuCardScoring.Score(card, calm) + 25));
+    }
+
+    [Test]
+    public void 场上没有自己扎穿的敌人时_吃扎穿的牌不加分()
+    {
+        WakuuScoreSituation calm = Calm(weakestEffectiveHp: 30);
+        WakuuScoreInput card = new(
+            WakuuScoreCardKind.Attack, 1, false, false, WakuuScoreKeywords.None,
+            WakuuScoreTargetKind.AnyEnemy, 8, 0, hasImpaleBonus: true);
+
+        Assert.That(
+            WakuuCardScoring.Score(card, calm),
+            Is.EqualTo(WakuuCardScoring.Score(card, Calm(weakestEffectiveHp: 30))));
+    }
+
+    [Test]
+    public void 能斩杀优先于扎穿()
+    {
+        // 目标有效血 6：普通攻击打 10 ⇒ 能斩杀（+20 攻击窗口 + 40 补刀 + 10 集火）；
+        // 吃扎穿的牌只打 4 ⇒ 拿不到击杀那两档，+25 也翻不过去。
+        WakuuScoreSituation impaled = new(80, 80, 3, 2, 1, 6, false, impaledByOwnerEnemyCount: 2);
+        WakuuScoreInput impaleCard = new(
+            WakuuScoreCardKind.Attack, 1, false, false, WakuuScoreKeywords.None,
+            WakuuScoreTargetKind.AnyEnemy, 4, 0, hasImpaleBonus: true);
+        WakuuScoreInput killer = new(
+            WakuuScoreCardKind.Attack, 1, false, false, WakuuScoreKeywords.None,
+            WakuuScoreTargetKind.AnyEnemy, 10, 0);
+
+        Assert.That(
+            WakuuCardScoring.PickBestIndex(new[] { impaleCard, killer }, impaled),
+            Is.EqualTo(1));
+    }
 }
