@@ -2,6 +2,26 @@
 
 Notable versions and key changes of `LocalMultiControl` / `DualRoleAdventure`. Entries up to v1.30 are translated from the original author's Chinese changelog; the fuller day-by-day history lives in `docs/archive/player-update-history.zh.md`.
 
+## [Unreleased]
+
+### 新增 / 改进（r433；2026-12-03）
+
+- **愚者"没有箭"时不再空打射击牌**：带射击标签的牌在箭全在外面时打出去**不会结算任何效果**
+  （原版取不到箭就直接返回），以前会白扣一张牌和能量。现在会自动略过，等箭回来（敌人被打中 3 次 / 死亡）
+  再打；日志 `托管口径跳过无箭射击牌 … 跳过=N张[…(无箭)]`。
+- **【主宰】优先选易伤层数最多的敌人**：这张牌先给目标上 1 层易伤、再按目标当前易伤层数加力量，
+  所以挑叠得最多的那个最划算（日志尾标 `:dominate-vuln=N`）。
+- **有被自己箭扎穿的敌人时，"吃扎穿"的牌优先并指向它**：BowSmack / KiHop / Nail（追加效果）、
+  Recall / Uproot / Wrest（拔箭回收）、EpicRetrieval（拔箭回能）、WahHammer（伤害翻倍）；
+  能斩杀时仍以斩杀优先（日志尾标 `:impale-target`）。
+
+### 修复（r434；2026-12-03）
+
+- **不再把名字里带"防御/打击"的正常牌当成基础卡**：原版【终极防御】（`ULTIMATE_DEFEND`，Uncommon）、
+  【剑柄打击】这类牌以前会被当成基础打击/防御 ⇒ 赌徒特酿会把它当坏牌换掉、火堆锻造跳过它、
+  附魔（涡旋 / 余烬）把它排到垫底档。现在"基础打击/防御"必须**稀有度 = Basic**。
+  该修复与游戏版本无关，0.111 线已随 v1.47.33 回补。
+
 ## [1.50.2] - 2026-12-02
 
 ### 新增 / 改进（r428~r431；2026-12-01）
