@@ -226,6 +226,8 @@ internal static class LocalMultiControlRuntime
         WakuuDaddyContentProbe.VerifyContent();
         // 战灵召唤（原 ④「地狱战神」）：同样的"每次进局重试本地化"（LocManager 在 mod 初始器时还没就绪）。
         LocalWakuuHellwarLocalization.Initialize();
+        // 四权之神（2026-12-04）：同上（遗物 / 三色 buff / 休息处选项都靠运行期注入）。
+        LocalWakuuFourElementsLocalization.Initialize();
         // 第三方交互守卫（LexNinja2）：它的程序集常晚于本 mod 的 PatchAll ⇒ 每次进局重试挂载。
         LexNinja2KelaTurnEndGuardPatch.TryApplyLate();
         try
@@ -302,6 +304,8 @@ internal static class LocalMultiControlRuntime
         TaskHelper.RunSafely(GrantWakuuDaddyRelicAsync(runState));
         // Phase 1：战灵召唤（原 ④「地狱战神」）—— 同样的"只发真人席位"口径。
         TaskHelper.RunSafely(GrantHellwarEarringAsync(runState));
+        // 四权之神（2026-12-04）—— 同样的"只发真人席位"口径。
+        TaskHelper.RunSafely(GrantFourElementsRelicAsync(runState));
     }
 
     public static void OnRunCleanup()
@@ -317,6 +321,8 @@ internal static class LocalMultiControlRuntime
         HellwarPocRuntime.ResetForRun("RunManager.CleanUp");
         // 战灵召唤 Phase 2：退局兜底 —— 在册战神 / 临时席位登记 / "本回合已弹过选择"标记 / 战斗内计数预算一并复位。
         HellwarSummonCombatRuntime.ResetForRun("RunManager.CleanUp");
+        // 四权之神：退局兜底 —— 在册分身登记 / 在途生成标记一并复位。
+        FourElementsCloneFactory.ResetRun("[四权之神]", "RunManager.CleanUp");
         _wakuuAutoEndIssued.Clear();
         _allPlayersAutoEndedRounds.Clear();
         WakuuRoundSwitchLedger.Reset();
@@ -2081,6 +2087,45 @@ internal static class LocalMultiControlRuntime
             {
                 earring.TryGrantActCharges(runState, "run-launched");
             }
+        }
+    }
+
+    /// <summary>
+    /// 「四权之神」（2026-12-04）：给**真人席位**发放遗物【四权之神】（已持有则跳过，可重复调用）。
+    ///
+    /// 门禁 = 配置开关 <see cref="LocalWakuuAutopilotConfig.FourElements"/>（**默认关**）+ 本地多控会话；
+    /// 只发真人席位（瓦库席位不发 —— 它们由托管接管，死亡触发会给"自己"多算一份）。
+    /// 计数（死亡触发次数）载体就是遗物本身（`[SavedProperty]`）；休息处【四权裂生】可 +1。
+    /// </summary>
+    public static async Task GrantFourElementsRelicAsync(RunState runState)
+    {
+        if (!LocalSelfCoopContext.IsEnabled || !LocalWakuuAutopilotConfig.FourElements)
+        {
+            return;
+        }
+
+        foreach (ulong playerId in LocalSelfCoopContext.LocalPlayerIds)
+        {
+            if (!LocalSelfCoopContext.IsLocalSessionSeat(playerId)
+                || LocalSelfCoopContext.IsWakuuEnabled(playerId))
+            {
+                continue;
+            }
+
+            Player? player = runState.GetPlayer(playerId);
+            if (player == null || player.Relics.Any(relic => relic is LocalWakuuFourElementsRelic))
+            {
+                continue;
+            }
+
+            RelicModel granted = ModelDb.Relic<LocalWakuuFourElementsRelic>().ToMutable();
+            granted.FloorAddedToDeck = Math.Max(1, runState.TotalFloor);
+            player.AddRelicInternal(granted);
+            SaveManager.Instance.MarkRelicAsSeen(granted);
+            await granted.AfterObtained();
+            LocalMultiControlLogger.Info(
+                $"[四权之神] 已为真人角色发放【四权之神】遗物（死亡触发次数 {FourElementsPolicy.InitialCharges}，"
+                + $"上限 {FourElementsPolicy.MaxCharges}）: player={playerId}, relic={granted.Id.Entry}");
         }
     }
 

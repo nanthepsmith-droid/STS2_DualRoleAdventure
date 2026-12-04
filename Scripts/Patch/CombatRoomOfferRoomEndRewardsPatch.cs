@@ -44,6 +44,10 @@ internal static class CombatRoomOfferRoomEndRewardsPatch
         // 战灵召唤 Phase 2：同样的时机 —— 摘掉正式召唤出来的战神 + 把"本场已花"的计数自动补满（R3）。
         HellwarSummonCombatRuntime.CleanupBeforeRewards(__instance.CombatState);
 
+        // 四权之神（2026-12-04）：分身同样是临时席位，**发奖前必须摘干净**（否则原版遍历 Players 会发它一份）。
+        // 放在战灵清理之后：战灵清理按"所有临时席位"过滤，若已顺带摘掉分身，这里只清登记（幂等）。
+        FourElementsCloneFactory.CleanupCombat(__instance.CombatState, "[四权之神]");
+
         // 战灵召唤 R12（Phase 5）异常锚点：清理之后**不该**还有临时席位留在战斗里。
         // 这里只观测 + 报警（真正的排除闸门在纯策略 CombatRewardMergePolicy.ShouldExcludeFromRewards，
         // 三个入口都过它）—— 正常情况这条永远不响；响了说明上游清理失败，需要查 CleanupBeforeRewards。

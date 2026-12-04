@@ -1080,7 +1080,7 @@ public partial class Entry
     //   11 格挡的正常牌）被当成基础防御：赌徒特酿会把它当坏牌换掉、火堆锻造会跳过它、附魔（涡旋/余烬）
     //   关键词会把它排到垫底档。现在两处调用点都改走带 rarity 的重载（与 r413 删除场景同一口径）。
     //   ⚠ 本条**与游戏版本无关**（不涉及愚者/箭）⇒ 需同步回补 stable/0.111。
-    private const string BuildMarker = "Revival v1.50.2 (game v0.114.0, marker=2026-12-03-r434)";
+    private const string BuildMarker = "Revival v1.50.2 (game v0.114.0, marker=2026-12-04-r436)";
 
     private static Harmony? _harmony;
 
@@ -1266,9 +1266,11 @@ public partial class Entry
             RegisterWakuuRelicsToPool();
             RegisterWakuuDaddyContentToPool();
             RegisterWakuuHellwarContentToPool();
+            RegisterFourElementsContentToPool();
             SafeAction(fatalFailures, FatalCode.Model, "瓦库遗物本地化", () => LocalWakuuRelicLocalization.Initialize());
             SafeAction(fatalFailures, FatalCode.Model, "瓦库的爹内容本地化", () => LocalWakuuDaddyLocalization.Initialize());
             SafeAction(fatalFailures, FatalCode.Model, "战灵召唤内容本地化", () => LocalWakuuHellwarLocalization.Initialize());
+            SafeAction(fatalFailures, FatalCode.Model, "四权之神内容本地化", () => LocalWakuuFourElementsLocalization.Initialize());
             SafeAction(fatalFailures, FatalCode.Model, "瓦库休息区选项本地化", () => LocalWakuuRestSiteLocalization.Initialize());
             SafeAction(fatalFailures, FatalCode.Model, "瓦库联合选牌提示本地化", () => LocalWakuuUniteLocalization.Initialize());
             SafeAction(fatalFailures, FatalCode.Model, "瓦库炼化本地化", () => LocalWakuuRefineLocalization.Initialize());
@@ -1798,6 +1800,24 @@ public partial class Entry
         catch (Exception exception)
         {
             LocalMultiControlLogger.Warn($"登记战灵召唤遗物到遗物池失败（遗物描述页可能异常）: {exception.Message}");
+        }
+    }
+
+    /// <summary>
+    /// 「四权之神」（2026-12-04）：遗物【四权之神】注册进**事件遗物池**（与瓦库托管遗物 / 地狱耳环 / 瓦库的爹同池）。
+    /// 纪律与 <see cref="RegisterWakuuHellwarContentToPool"/> 完全相同：必须在游戏初始化前登记。
+    /// 是否真的进了池由 <see cref="Patch.FourElementsContentPatch"/> 在 <c>ModelDb.Preload</c> 后打锚点。
+    /// </summary>
+    private static void RegisterFourElementsContentToPool()
+    {
+        try
+        {
+            ModHelper.AddModelToPool<EventRelicPool, Models.Relics.LocalWakuuFourElementsRelic>();
+            LocalMultiControlLogger.Info("已登记【四权之神】遗物到事件遗物池（就绪锚点在 ModelDb.Preload 之后）。");
+        }
+        catch (Exception exception)
+        {
+            LocalMultiControlLogger.Warn($"登记【四权之神】遗物到遗物池失败（遗物描述页可能异常）: {exception.Message}");
         }
     }
 

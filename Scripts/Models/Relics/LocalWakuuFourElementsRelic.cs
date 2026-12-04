@@ -1,0 +1,123 @@
+#nullable enable
+
+using System;
+using System.Threading.Tasks;
+using Godot;
+using LocalMultiControl.Scripts.Runtime;
+using MegaCrit.Sts2.Core.Combat;
+using MegaCrit.Sts2.Core.Commands;
+using MegaCrit.Sts2.Core.Entities.Creatures;
+using MegaCrit.Sts2.Core.Entities.Players;
+using MegaCrit.Sts2.Core.Entities.Relics;
+using MegaCrit.Sts2.Core.Models;
+using MegaCrit.Sts2.Core.Saves.Runs;
+
+namespace LocalMultiControl.Scripts.Models.Relics;
+
+/// <summary>
+/// 「四权之神」核心遗物（2026-12-04 用户拍板：**只实装 1.2 死亡触发**）。
+///
+/// 效果：持有者**被打死**时消耗 1 个计数（`ShouldDieLate` 拦下死亡 ⇒ `AfterPreventingDeath` 回血）
+/// 并爆出 <see cref="FourElementsPolicy.CloneCount"/> 个分身（临时席位、瓦库托管、各带一种四色 buff）。
+/// 计数：初始 1，火堆自定义选项 +1，上限 3（`[SavedProperty]` 随存档往返，遗物格子上显示）。
+///
+/// 拦截方式**照抄原版【蜥蜴尾巴】**（`sts2src/src/Core/Models/Relics/LizardTail.cs`）：
+/// <list type="number">
+/// <item><c>ShouldDieLate(creature)</c> 返回 false = 阻止这次死亡（只对自己的主人生效）；</item>
+/// <item><c>AfterPreventingDeath(creature)</c> 里消耗计数 + `CreatureCmd.Heal` 回半血；</item>
+/// <item>**分身生成必须延后一帧**（`CallDeferred`）—— 这里还在这条击杀动作的栈里，
+///   当场 `AddPlayer` / `AddCreature` 等于在别人的动作中途改玩家表，风险远高于收益。</item>
+/// </list>
+///
+/// ⚠ 与【战灵召唤】的临时席位共用同一套地基（不进 `runState.Players`、必须进临时席位名单、
+/// 战后 `CleanupBeforeRewards` 摘除）—— 见 `FourElementsCloneFactory`。
+/// </summary>
+internal sealed class LocalWakuuFourElementsRelic : RelicModel
+{
+    private int _charges = FourElementsPolicy.InitialCharges;
+
+    public override RelicRarity Rarity => RelicRarity.Event;
+
+    /// <summary>借原版【低语耳环】图标（本项目没有 PCK，正式美术待定；与其它自制遗物同一张图）。</summary>
+    protected override string IconBaseName => "whispering_earring";
+
+    /// <summary>遗物格子上显示剩余次数。</summary>
+    public override bool ShowCounter => true;
+
+    public override int DisplayAmount => Charges;
+
+    /// <summary>
+    /// 死亡触发次数（`[SavedProperty]` ⇒ 存档往返；setter 里必须刷显示数字，否则格子上的数字不更新）。
+    /// </summary>
+    [SavedProperty]
+    public int Charges
+    {
+        get => _charges;
+        set
+        {
+            AssertMutable();
+            _charges = Math.Max(0, value);
+            InvokeDisplayAmountChanged();
+        }
+    }
+
+    /// <summary>
+    /// 只拦**自己主人**的死亡，且必须"功能开着 + 在战斗里 + 还有计数"。
+    /// 返回 true = 交给原版继续死亡流程（不拦）。
+    /// </summary>
+    public override bool ShouldDieLate(Creature creature)
+    {
+        if (creature == null || creature != Owner?.Creature)
+        {
+            return true;
+        }
+
+        bool inCombat = creature.CombatState != null && (CombatManager.Instance?.IsInProgress ?? false);
+        bool prevent = FourElementsPolicy.CanPreventDeath(
+            LocalWakuuAutopilotConfig.FourElements, inCombat, isOwner: true, Charges);
+        if (prevent)
+        {
+            LocalMultiControlLogger.Info(
+                $"[四权之神] 死亡触发：拦下本体的致命伤（消耗计数）: player={Owner.NetId}, "
+                + $"charges={Charges}, hp={creature.CurrentHp}/{creature.MaxHp}");
+        }
+
+        return !prevent;
+    }
+
+    /// <summary>
+    /// 死亡已被拦下：扣 1 次计数 → 回半血 → **延后一帧**请工厂爆 4 个分身。
+    /// 回血必须**当场**做（原版随后会判 `creature.IsDead`，血还是 0 的话会继续走死亡）。
+    /// </summary>
+    public override async Task AfterPreventingDeath(Creature creature)
+    {
+        if (creature == null || creature != Owner?.Creature || Charges <= 0)
+        {
+            return;
+        }
+
+        Charges -= 1;
+        int heal = FourElementsPolicy.ResolveRescueHeal(creature.MaxHp);
+        await CreatureCmd.Heal(creature, heal);
+        LocalMultiControlLogger.Info(
+            $"[四权之神] 本体保命成功（蜥蜴尾巴式回血）: player={Owner.NetId}, 回血={heal}, "
+            + $"hp={creature.CurrentHp}/{creature.MaxHp}, 剩余计数={Charges}；分身生成已排队");
+
+        Player? owner = creature.Player;
+        if (owner == null)
+        {
+            return;
+        }
+
+        // 延后一帧：此刻还在击杀动作的执行栈里（见类注释）。
+        try
+        {
+            Callable.From(() => FourElementsCloneFactory.SpawnFromDeferred(owner, "death-burst")).CallDeferred();
+        }
+        catch (Exception exception)
+        {
+            LocalMultiControlLogger.Warn(
+                $"[四权之神] 分身生成排队失败（已忽略）: player={owner.NetId}, error={exception.Message}");
+        }
+    }
+}

@@ -44,6 +44,10 @@ internal static class CombatManagerSetupPlayerTurnForegroundPatch
             }
         }
 
+        // 四权之神（2026-12-04）：换战斗的兜底清理（上一场没走奖励路径就结束时，丢掉残留登记）。
+        // 幂等、只清登记；不新增 Harmony 目标。
+        FourElementsCloneFactory.OnPlayerTurnStart(player, "turn-start-setup");
+
         // 战灵召唤 Phase 2（正式召唤）：真人席位回合开始 ⇒ 延后一帧弹"召唤选择"（消耗计数）；
         // 开关没开时立即返回（零影响）。**不新增 Harmony 目标**（挂在既有 hook 上）。
         if (HellwarSummonCombatRuntime.OnPlayerTurnStart(player, "turn-start-setup"))

@@ -283,6 +283,56 @@ internal static class LocalModText
         "消耗 {Hp} 点生命（当前血量的 {Ratio}），为【地狱耳环】增加 1 个计数。",
         "Spend {Hp} HP ({Ratio} of your current HP) to add 1 charge to the Hell Earring.");
 
+    // ───────────────────────── 「四权之神」（2026-12-04） ─────────────────────────
+
+    /// <summary>遗物【四权之神】名称（注入 <c>relics</c> 表）。</summary>
+    public static string FourElementsRelicTitle => Select("四权之神", "Four Elements");
+
+    /// <summary>遗物【四权之神】描述。</summary>
+    public static string FourElementsRelicDescription => Select(
+        "你被打死时消耗 1 次计数：回到 50% 生命，并分裂出 4 个分身（各带 1/4 血、"
+        + "继承你的第一个遗物，各带一种四权之力 —— 喜：每回合塞一张【喜悦】；怒：造成与承受的伤害都翻倍；"
+        + "哀：回合结束时把手牌里的一张变成【悲伤】；乐：出现时获得【再生 4】）。"
+        + "分身由瓦库托管，不占队伍席位、也不拿战斗奖励。计数上限 3，休息处可以 +1。",
+        "When you are killed, spend 1 charge: return to 50% HP and split into 4 clones "
+        + "(each with 1/4 HP, inheriting your first relic, and carrying one of the four powers — "
+        + "Joy: add a【Joy】to hand each turn; Wrath: deal and take double damage; "
+        + "Sorrow: transform one card in hand into【Sadness】at end of turn; Music: gain【Regen 4】on arrival). "
+        + "Clones are Vakuu-controlled; they don't take a party slot or combat rewards. "
+        + "Max 3 charges; rest sites can add one.");
+
+    /// <summary>遗物【四权之神】风味文本。</summary>
+    public static string FourElementsRelicFlavor => Select(
+        "四份同源的力量各自行动，合起来才是完整的「我」。",
+        "Four powers born of one source each act on their own; together they are the whole \"me\".");
+
+    public static string FourElementsJoyPowerTitle => Select("四权·喜", "Four Elements: Joy");
+
+    public static string FourElementsJoyPowerDescription => Select(
+        "每个回合开始时，往这个分身的手牌里塞一张【喜悦】。",
+        "At the start of each turn, add a【Joy】to this clone's hand.");
+
+    public static string FourElementsWrathPowerTitle => Select("四权·怒", "Four Elements: Wrath");
+
+    public static string FourElementsWrathPowerDescription => Select(
+        "这个分身造成与承受的伤害都翻倍。",
+        "This clone deals and takes double damage.");
+
+    public static string FourElementsSorrowPowerTitle => Select("四权·哀", "Four Elements: Sorrow");
+
+    public static string FourElementsSorrowPowerDescription => Select(
+        "每个回合结束时，把手牌里的一张变成【悲伤】。",
+        "At the end of each turn, transform one card in hand into【Sadness】.");
+
+    /// <summary>休息处选项【四权裂生】名称。</summary>
+    public static string FourElementsRestOptionName => Select("四权裂生", "Split Four Ways");
+
+    /// <summary>休息处选项【四权裂生】描述（<c>{Charges}</c> / <c>{Max}</c> 由选项用 <c>Add</c> 填充）。</summary>
+    public static string FourElementsRestOptionDescription => Select(
+        "为【四权之神】+1 次死亡触发（当前 {Charges} / 上限 {Max}）。用掉这次休息。",
+        "Add 1 death-trigger charge to【Four Elements】(now {Charges} / max {Max}). Uses up this rest.");
+
+
     /// <summary>【分裂精神】扣血档位按钮文案（不扣血 / 10% / 15% / 20%）。</summary>
     public static string HellwarSplitHpRatioLabel(string ratioKey)
     {

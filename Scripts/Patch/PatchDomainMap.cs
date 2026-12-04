@@ -264,6 +264,9 @@ internal static class PatchDomainMap
             // 战灵召唤（原 ④「地狱战神」）Phase 1：同款内容层早期挂点（LocManager 就绪后注入遗物/休息处选项本地化、
             // ModelDb.Preload 后打"【地狱耳环】已就绪"锚点）。
             ["HellwarContentPatch"] = PatchDomain.Wakuu,
+            // 四权之神（2026-12-04）：同款内容层早期挂点（LocManager 就绪后注入遗物 / 三色 buff / 休息处选项本地化、
+            // ModelDb.Preload 后打"遗物已就绪"锚点）。
+            ["FourElementsContentPatch"] = PatchDomain.Wakuu,
             // 瓦库形态 / 永久低语耳环（r322）：同款早期挂点 —— 这两件遗物的本地化原来只在 mod 初始化（空转）
             // 与"进局"两处注入 ⇒ **没进局**的主菜单「载入历史」读它们时缺键（BaseLib 打 WARN 并返回垃圾串）。
             ["WakuuRelicContentPatch"] = PatchDomain.Wakuu,

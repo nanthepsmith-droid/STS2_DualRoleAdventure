@@ -101,6 +101,10 @@ internal static class HellwarWarGodFactory
     internal static IReadOnlyList<Player> SpawnedWarGods
         => _warGods.Select((registration) => registration.Player).ToList();
 
+    /// <summary>站位快照（绑主 + 战神）—— 供"其它临时席位"把自己的单位并进同一次收尾排布。</summary>
+    internal static IReadOnlyList<(Player WarGod, ulong SummonerNetId)> FormationSnapshot()
+        => _warGods.Select((registration) => (registration.Player, registration.SummonerNetId)).ToList();
+
     /// <summary>
     /// 按 NetId 取**在册战神**。
     ///
@@ -928,7 +932,7 @@ internal static class HellwarWarGodFactory
     /// 中途加进来的战神**补登「本回合已结束回合」**（它这一轮本来就不该有回合，见 <see cref="TrySpawn"/> 的 ③b 注释）。
     /// 只在"当前是玩家侧回合、战斗进行中、它还没 ready"时做一次（<c>SetReadyToEndTurn</c> 自身幂等）。
     /// </summary>
-    private static void MarkReadyToEndTurnIfMidPlayerTurn(CombatState state, Player warGod, string tag)
+    internal static void MarkReadyToEndTurnIfMidPlayerTurn(CombatState state, Player warGod, string tag)
     {
         try
         {
@@ -982,7 +986,7 @@ internal static class HellwarWarGodFactory
     /// ⚠ 不做 `AddPlayerDebug` 的 `PopulateRelicGrabBagIfNecessary` / `ApplyAscensionEffects`
     /// （那两项是"正式 run 成员"语义；战神不进 `runState.Players`，也不该被算进遗物袋 / 飞升效果）。
     /// </summary>
-    private static void AttachToRun(Player player, CombatState state, string tag)
+    internal static void AttachToRun(Player player, CombatState state, string tag)
     {
         IRunState runState = state.RunState;
         player.RunState = runState;
@@ -1379,7 +1383,7 @@ internal static class HellwarWarGodFactory
     /// ⚠ 视觉节点 + `StateTracker` 订阅都要自己收（`NCombatRoom` 不订阅 `CreaturesChanged`，
     /// 只有"怪物死亡"那条路会自动摘节点）—— 照 `CreatureCmd.Escape` 的做法。
     /// </summary>
-    private static void RemoveWarGodFromCombat(CombatState state, Creature creature, string tag)
+    internal static void RemoveWarGodFromCombat(CombatState state, Creature creature, string tag)
     {
         // ⚠ **顺序铁律（r261 修）**：先把**数据层**摘干净，再收**视觉节点**（节点引用要**提前抓**）。
         //

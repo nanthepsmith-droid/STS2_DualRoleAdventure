@@ -129,6 +129,13 @@ internal static class LocalWakuuAutopilotConfig
     /// </summary>
     public static bool HellwarGod { get; private set; }
 
+    /// <summary>
+    /// 「四权之神」（默认关）：开局给**真人席位**发遗物【四权之神】；被打死时消耗 1 次计数、
+    /// 回半血并爆出 4 个分身（1/4 血 + 第一个遗物 + 四色 buff，瓦库托管）。
+    /// 见 <see cref="FourElementsCloneFactory"/> / <c>LocalWakuuFourElementsRelic</c>。
+    /// </summary>
+    public static bool FourElements { get; private set; }
+
     /// <summary>战灵召唤 · 【分裂精神】扣血档位（10 / 15 / 20，默认 15%，基数 = 当前血量）。</summary>
     public static string HellwarSplitHpRatio { get; private set; } = HellwarSummonPolicy.DefaultSplitHpRatio;
 
@@ -426,6 +433,7 @@ internal static class LocalWakuuAutopilotConfig
                     case nameof(WakuuConfigData.refineTakeVakuuPotions): data.refineTakeVakuuPotions = value; break;
                     case nameof(WakuuConfigData.vakuuDaddy): data.vakuuDaddy = value; break;
                     case nameof(WakuuConfigData.hellwarGod): data.hellwarGod = value; break;
+                    case nameof(WakuuConfigData.fourElements): data.fourElements = value; break;
                     case nameof(WakuuConfigData.hellwarSplitFree): data.hellwarSplitFree = value; break;
                     case nameof(WakuuConfigData.hellwarActGain): data.hellwarActGain = value; break;
                     case nameof(WakuuConfigData.hellwarEndlessAncient): data.hellwarEndlessAncient = value; break;
@@ -894,6 +902,7 @@ internal static class LocalWakuuAutopilotConfig
                 + $"refineTakeVakuuAssets={data.refineTakeVakuuAssets}, "
                 + $"refineTakeVakuuPotions={data.refineTakeVakuuPotions}, "
                 + $"hellwarGod={data.hellwarGod}, "
+                + $"fourElements={data.fourElements}, "
                 + $"hellwarSplitHpRatio={HellwarSummonPolicy.NormalizeSplitHpRatio(data.hellwarSplitHpRatio)}, "
                 + $"hellwarSplitFree={data.hellwarSplitFree}, "
                 + $"hellwarActGain={data.hellwarActGain}, "
@@ -931,6 +940,7 @@ internal static class LocalWakuuAutopilotConfig
         RefineTakeVakuuPotions = data.refineTakeVakuuPotions;
         VakuuDaddy = data.vakuuDaddy;
         HellwarGod = data.hellwarGod;
+        FourElements = data.fourElements;
         HellwarSplitHpRatio = HellwarSummonPolicy.NormalizeSplitHpRatio(data.hellwarSplitHpRatio);
         HellwarSplitFree = data.hellwarSplitFree;
         HellwarActGain = data.hellwarActGain;

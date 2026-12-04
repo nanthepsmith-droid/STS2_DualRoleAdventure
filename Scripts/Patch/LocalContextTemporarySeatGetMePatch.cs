@@ -73,7 +73,8 @@ internal static class LocalContextTemporarySeatGetMePatch
             return true;
         }
 
-        Player? warGod = HellwarWarGodFactory.FindSpawnedWarGod(netId.Value);
+        Player? warGod = HellwarWarGodFactory.FindSpawnedWarGod(netId.Value)
+            ?? FourElementsCloneFactory.FindSpawnedClone(netId.Value);
         if (warGod == null)
         {
             return true;
@@ -95,7 +96,7 @@ internal static class LocalContextTemporarySeatGetMePatch
         }
 
         LocalMultiControlLogger.Info(
-            $"LocalContext.GetMe 已按临时席位（战神）解析: seat={netId}（战神不进 runState.Players，"
+            $"LocalContext.GetMe 已按临时席位（战神 / 四权分身）解析: seat={netId}（临时席位不进 runState.Players，"
             + "出牌路径的 GetMe(runState) 靠这条口子拿到它）");
     }
 

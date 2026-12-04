@@ -318,6 +318,13 @@ internal sealed partial class LocalWakuuConfigSubmenu : NSubmenu
                 "Off by default. When on, your human seats begin the run with the relic Hell Earring and rest sites gain a Split Spirit option (HP cost per the option below) that adds 1 charge to it. At the start of every combat turn you may spend charges to summon a \"war god\" (a temporary player): four single tiers (Common 1 / Rare 2 / Epic 3 / Ancient 4 charges, each with its own preset deck and relics) plus two ultimates — 【Endless War Gods】 (12 charges, fills every free seat, rolls a tier per seat) and 【Ultimate Nine-Chain】 (needs a cap of 12, summons 9 Ancients, and permanently lowers your charge cap). War gods play their own cards (autopilot), have their own portrait and HP bar, stay on the field when they die, and their owner can revive them for the same tier's cost at the start of their turn; they don't take a party slot and get no combat rewards. Spent charges refill after combat. Vakuu seats don't get this relic. Takes effect at the start of the next run."),
             () => LocalWakuuAutopilotConfig.HellwarGod,
             value => LocalWakuuAutopilotConfig.TrySetAndSave("hellwarGod", value));
+        AddToggleRow(column,
+            LocalModText.Select("四权之神（死亡爆 4 个分身）", "Four Elements (split into 4 clones on death)"),
+            LocalModText.Select(
+                "默认关。开启后开局给你的真人席位发一件遗物【四权之神】：你被打死时消耗 1 次计数 —— 回到 50% 生命，并分裂出 4 个分身。每个分身有你的 1/4 生命上限、继承你的第一个遗物（角色初始遗物本来就会带）、各带一种四权之力：喜（每回合塞一张【喜悦】）、怒（造成与承受的伤害都翻倍）、哀（回合结束时把手牌里的一张变成【悲伤】）、乐（出现时获得【再生 4】）。分身由瓦库托管、不占队伍席位、不拿战斗奖励，战斗结束就消失。计数初始 1、上限 3，休息处多出一条【四权裂生】选项可以 +1（用掉这次休息）。瓦库席位不发这件遗物。开关在下一局开局时生效。",
+                "Off by default. When on, your human seats begin the run with the relic Four Elements: when you are killed, spend 1 charge — return to 50% HP and split into 4 clones. Each clone has 1/4 of your max HP, inherits your first relic (the character's starting relic is already included), and carries one of the four powers: Joy (add a【Joy】to hand each turn), Wrath (deal and take double damage), Sorrow (transform one card in hand into【Sadness】at end of turn), Music (gain【Regen 4】on arrival). Clones are Vakuu-controlled, don't take a party slot, get no combat rewards, and vanish after combat. Charges start at 1, max 3; rest sites gain a Split Four Ways option that adds 1 (uses up that rest). Vakuu seats don't get this relic. Takes effect at the start of the next run."),
+            () => LocalWakuuAutopilotConfig.FourElements,
+            value => LocalWakuuAutopilotConfig.TrySetAndSave("fourElements", value));
         column.AddChild(CreateCycleRow(
             LocalModText.Select("战灵召唤 · 【分裂精神】扣血档位", "War God Summon · Split Spirit HP Cost"),
             LocalModText.Select(

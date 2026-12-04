@@ -56,6 +56,7 @@ public class WakuuConfigJsonTests
             Assert.That(data.refineTakeVakuuPotions, Is.True); // 炼化默认收编瓦库的药水
             Assert.That(data.vakuuDaddy, Is.False); // 瓦库四功能 · ④「瓦库的爹」：可开关且默认关
             Assert.That(data.hellwarGod, Is.False); // 战灵召唤（原 ④「地狱战神」）：可开关且默认关
+            Assert.That(data.fourElements, Is.False); // 四权之神（死亡爆 4 个分身）：可开关且默认关
             Assert.That(data.hellwarSplitHpRatio, Is.EqualTo(HellwarSummonPolicy.DefaultSplitHpRatio)); // 【分裂精神】扣血档位默认 15%
             Assert.That(data.hellwarSplitFree, Is.True); // 【分裂精神】默认"免费额外选项"（用完还能休息/锻造）
             Assert.That(data.hellwarActGain, Is.False); // 每幕自动获得计数：可开关且默认关
@@ -419,6 +420,7 @@ public class WakuuConfigJsonTests
             Assert.That(json, Does.Contain("\"uniteVakuu\""));
             Assert.That(json, Does.Contain("\"vakuuDaddy\""));
             Assert.That(json, Does.Contain("\"hellwarGod\""));
+            Assert.That(json, Does.Contain("\"fourElements\""));
             Assert.That(json, Does.Contain("\"hellwarSplitHpRatio\""));
             Assert.That(json, Does.Contain("\"hellwarSplitFree\""));
             Assert.That(json, Does.Contain("\"hellwarActGain\""));

@@ -158,6 +158,16 @@ internal sealed class WakuuConfigData
     public bool hellwarGod { get; set; }
 
     /// <summary>
+    /// 「四权之神」（默认关，2026-12-04 用户拍板"只实装死亡触发"）：开局给真人席位发一件遗物【四权之神】；
+    /// 被打死时消耗 1 次计数、回半血并爆出 4 个分身（1/4 血 + 第一个遗物 + 四色 buff，瓦库托管）。
+    /// 计数上限 3，休息处自定义选项可 +1。
+    ///
+    /// ⚠ 键名用官方拼写 <c>vakuu</c> 的同类规则只约束含"瓦库"字样的键；本功能的键不含瓦库名，
+    /// 由单测 `序列化必须包含新开关键` 钉住（不得出现 <c>Wakuu</c> 拼写）。
+    /// </summary>
+    public bool fourElements { get; set; }
+
+    /// <summary>
     /// 战灵召唤 · 休息处【分裂精神】的扣血档位（默认 <see cref="HellwarSummonPolicy.SplitHpRatio15"/> = 15%）。
     /// 取值 10 / 15 / 20（基数是**当前血量**、向下取整、结果 clamp ≥1 —— D13 拍板）；
     /// 非法值按默认档兜底（见 <see cref="HellwarSummonPolicy.NormalizeSplitHpRatio"/>）。
