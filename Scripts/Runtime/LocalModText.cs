@@ -290,16 +290,30 @@ internal static class LocalModText
 
     /// <summary>遗物【四权之神】描述。</summary>
     public static string FourElementsRelicDescription => Select(
-        "你被打死时消耗 1 次计数：回到 50% 生命，并分裂出 4 个分身（各带 1/4 血、"
-        + "继承你的第一个遗物，各带一种四权之力 —— 喜：每回合塞一张【喜悦】；怒：造成与承受的伤害都翻倍；"
-        + "哀：回合结束时把手牌里的一张变成【悲伤】；乐：出现时获得【再生 4】）。"
+        "你被打死时消耗 1 次计数：回到 20% 生命，并在本场第一次复活时分裂出分身（最多补到 12 个，"
+        + "栏位不够就不召唤；之后的复活会把已经死掉的分身满血复活）。每个分身有你的 1/4 生命上限、继承你的第一个遗物，各带一种四权之力 —— "
+        + "第 1~4 个分别是：喜（每回合塞一张【喜悦】）、怒（造成与承受的伤害都翻倍）、"
+        + "哀（回合结束时把手牌里的一张变成【悲伤】）、乐（出现时获得【再生 4】）；分身会替本体承受一半攻击伤害。"
+        + "每次复活都要在 心灵腐化 / 懒惰 / 衰朽 里选一个代价（同一场战斗不能重复选）。"
         + "分身由瓦库托管，不占队伍席位、也不拿战斗奖励。计数上限 3，休息处可以 +1。",
-        "When you are killed, spend 1 charge: return to 50% HP and split into 4 clones "
-        + "(each with 1/4 HP, inheriting your first relic, and carrying one of the four powers — "
-        + "Joy: add a【Joy】to hand each turn; Wrath: deal and take double damage; "
-        + "Sorrow: transform one card in hand into【Sadness】at end of turn; Music: gain【Regen 4】on arrival). "
+        "When you are killed, spend 1 charge: return to 20% HP and, on this combat's first revival, split into clones "
+        + "(up to 12 in total — the player limit; not summoned if there is no free slot; later revivals bring dead clones "
+        + "back to full HP). Each clone has 1/4 of your max HP, inherits your "
+        + "first relic, and carries one of the four powers — clones 1~4 get Joy (add a【Joy】to hand each turn), "
+        + "Wrath (deal and take double damage), Sorrow (transform one card in hand into【Sadness】at end of turn), "
+        + "Music (gain【Regen 4】on arrival) respectively; clones absorb half of the attack damage you take. "
+        + "Every revival also costs one of Mind Rot / Sloth / Waste Away (cannot repeat one within the same combat). "
         + "Clones are Vakuu-controlled; they don't take a party slot or combat rewards. "
         + "Max 3 charges; rest sites can add one.");
+
+    /// <summary>状态【分身守卫】（挂在本体身上、**不可见**）的名称（注入 powers 表，补键用）。</summary>
+    public static string FourElementsCloneGuardPowerTitle => Select("分身守卫", "Clone Guard");
+
+    /// <summary>状态【分身守卫】的描述（不可见状态，仅补键）。</summary>
+    public static string FourElementsCloneGuardPowerDescription => Select(
+        "你的分身替你承受攻击伤害的一半（另一半直接无效）；没有活着的分身或战神守卫已生效时不生效。",
+        "Your clones absorb half of the incoming attack damage (the other half is negated); "
+        + "it does nothing when no clone is alive or when the War God Guard is already active.");
 
     /// <summary>遗物【四权之神】风味文本。</summary>
     public static string FourElementsRelicFlavor => Select(

@@ -25,13 +25,78 @@ public class FourElementsPolicyTests
     }
 
     [Test]
-    public void 保命回血是半血且最少一点()
+    public void 保命回血是两成且最少一点()
     {
         Assert.Multiple(() =>
         {
-            Assert.That(FourElementsPolicy.ResolveRescueHeal(80), Is.EqualTo(40));
+            Assert.That(FourElementsPolicy.RescueHealPercent, Is.EqualTo(20), "2026-12-04 改口径：50% 太强");
+            Assert.That(FourElementsPolicy.ResolveRescueHeal(80), Is.EqualTo(16));
+            Assert.That(FourElementsPolicy.ResolveRescueHeal(81), Is.EqualTo(16), "向下取整");
+            Assert.That(FourElementsPolicy.ResolveRescueHeal(3), Is.EqualTo(1), "最少 1 点");
             Assert.That(FourElementsPolicy.ResolveRescueHeal(1), Is.EqualTo(1));
             Assert.That(FourElementsPolicy.ResolveRescueHeal(0), Is.EqualTo(1));
+        });
+    }
+
+    [Test]
+    public void 分身只补剩余空位且总数不超过玩家人数上限()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(FourElementsPolicy.MaxCombatClones, Is.EqualTo(12), "= 本 mod 的本地多控人数上限（原版 4 已扩到 12）");
+            Assert.That(FourElementsPolicy.ResolveSpawnCount(0), Is.EqualTo(4), "一次最多爆 4 个（四色 buff 各一个）");
+            Assert.That(FourElementsPolicy.ResolveSpawnCount(1), Is.EqualTo(4), "空位 ≥4 时仍按满编 4 个");
+            Assert.That(FourElementsPolicy.ResolveSpawnCount(8), Is.EqualTo(4), "12-8=4");
+            Assert.That(FourElementsPolicy.ResolveSpawnCount(9), Is.EqualTo(3), "只补剩余空位");
+            Assert.That(FourElementsPolicy.ResolveSpawnCount(10), Is.EqualTo(2));
+            Assert.That(FourElementsPolicy.ResolveSpawnCount(11), Is.EqualTo(1));
+            Assert.That(FourElementsPolicy.ResolveSpawnCount(12), Is.EqualTo(0), "满了不召唤");
+            Assert.That(FourElementsPolicy.ResolveSpawnCount(13), Is.EqualTo(0), "异常输入也不越上限");
+            Assert.That(FourElementsPolicy.ResolveSpawnCount(-3), Is.EqualTo(4), "异常输入收在满编");
+        });
+    }
+
+    [Test]
+    public void 四个buff对应四个分身各带一种()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(FourElementsPolicy.ResolveBuffForClone(1), Is.EqualTo(FourElementsBuffKind.Joy));
+            Assert.That(FourElementsPolicy.ResolveBuffForClone(2), Is.EqualTo(FourElementsBuffKind.Wrath));
+            Assert.That(FourElementsPolicy.ResolveBuffForClone(3), Is.EqualTo(FourElementsBuffKind.Sorrow));
+            Assert.That(FourElementsPolicy.ResolveBuffForClone(4), Is.EqualTo(FourElementsBuffKind.Music));
+            Assert.That(FourElementsPolicy.ResolveBuffForClone(0), Is.EqualTo(FourElementsBuffKind.Joy), "异常序号收在第 1 种");
+            Assert.That(FourElementsPolicy.ResolveBuffForClone(9), Is.EqualTo(FourElementsBuffKind.Music), "超出按第 4 种");
+        });
+    }
+
+    [Test]
+    public void 代价三选一只剔除本场已选过的()
+    {
+        Assert.Multiple(() =>
+        {
+            var all = FourElementsPolicy.RemainingCosts(null);
+            Assert.That(all, Is.EqualTo(new[]
+            {
+                FourElementsCostKind.MindRot,
+                FourElementsCostKind.Sloth,
+                FourElementsCostKind.WasteAway,
+            }), "顺序 = 心灵腐化 / 懒惰 / 衰朽");
+
+            var afterSloth = FourElementsPolicy.RemainingCosts(new[] { FourElementsCostKind.Sloth });
+            Assert.That(afterSloth, Is.EqualTo(new[]
+            {
+                FourElementsCostKind.MindRot,
+                FourElementsCostKind.WasteAway,
+            }), "同场再复活不能重复选懒惰");
+
+            var none = FourElementsPolicy.RemainingCosts(new[]
+            {
+                FourElementsCostKind.MindRot,
+                FourElementsCostKind.Sloth,
+                FourElementsCostKind.WasteAway,
+            });
+            Assert.That(none, Is.Empty, "三种都选过 ⇒ 本次复活不再付代价");
         });
     }
 

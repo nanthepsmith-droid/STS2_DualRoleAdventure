@@ -1,17 +1,56 @@
 #nullable enable
 
 using System;
+using System.Collections.Generic;
+using System.Linq;
 
 namespace LocalMultiControl.Scripts.Runtime;
+
+/// <summary>四色 buff 的四种类型（2026-12-04 用户改口径：**每个分身只带一种**，四个 buff 对应四个分身）。</summary>
+internal enum FourElementsBuffKind
+{
+    /// <summary>喜：每回合往自己手牌里塞一张【喜悦】。</summary>
+    Joy = 0,
+
+    /// <summary>怒：造成与承受的伤害都翻倍。</summary>
+    Wrath = 1,
+
+    /// <summary>哀：回合末把手牌里的一张变成【悲伤】。</summary>
+    Sorrow = 2,
+
+    /// <summary>乐：出现时获得【再生 4】。</summary>
+    Music = 3,
+}
+
+/// <summary>
+/// 复活代价（照原版**知识恶魔**的「求知之咒」三选一）：心灵腐化 / 懒惰 / 衰朽。
+/// 三者都是原版现成的 Status 卡 + Power，直接复用（见 `FourElementsCostChoice`）。
+/// </summary>
+internal enum FourElementsCostKind
+{
+    /// <summary>心灵腐化（`MindRotPower`）：每回合少抽 1 张。</summary>
+    MindRot = 0,
+
+    /// <summary>懒惰（`SlothPower`）：每回合最多打出 3 张牌。</summary>
+    Sloth = 1,
+
+    /// <summary>衰朽（`WasteAwayPower`）：每回合能量 -1。</summary>
+    WasteAway = 2,
+}
 
 /// <summary>
 /// 「四权之神」**纯逻辑口径**（可单测，不依赖游戏类型）。
 ///
-/// 需求来源：`TODO.md` §待可行性分析「四权之神」（2026-12-03 登记）+ 2026-12-04 用户拍板：
+/// 需求来源：`TODO.md` §待可行性分析「四权之神」（2026-12-03 登记）+ 2026-12-04 两次拍板：
 /// <list type="bullet">
-/// <item><b>模式</b> = 只实装 <b>1.2 死亡触发</b>：本体被打死时**消耗一次计数**、原地回到半血并爆出 4 个分身；</item>
+/// <item><b>模式</b> = 只实装 <b>1.2 死亡触发</b>：本体被打死时**消耗一次计数**、原地回到 20% 生命
+///   （2026-12-04 第二次改口径：50% ≈ 一次免费的蜥蜴尾巴，太强）并**在这场的第一次复活时**爆出分身；</item>
+/// <item><b>复活代价</b> = 照原版知识恶魔，从**心灵腐化 / 懒惰 / 衰朽**里三选一（弹窗由真人选）；
+///   **同一场战斗里再次复活不能再选已经选过的代价**（3 个代价 ⇒ 一场最多 3 次复活）；</item>
+/// <item><b>分身</b> = 每场战斗**只召唤一次**；**之后的复活把已死的分身一并满血复活**；
+///   分身总数**不超过玩家人数上限 12**（已满 / 只剩 N 个空位 ⇒ 不召唤 / 只补 N 个）；</item>
 /// <item><b>1/4 属性</b> = **血量 + 第一个遗物**（不再继承力量/敏捷/能量/卡组 —— 卡组用角色初始卡组）；</item>
-/// <item><b>四色 buff 固定一一对应</b>：喜（每回合塞【喜悦】）/ 怒（伤害双倍）/ 哀（回合末变【悲伤】）/ 乐（召唤时【再生 4】）。</item>
+/// <item><b>四色 buff 固定一一对应</b>：第 1~4 个分身分别带 喜 / 怒 / 哀 / 乐（不再每个分身都带四种）。</item>
 /// </list>
 ///
 /// ⚠ 手牌上限写死 <see cref="HandLimit"/>（= 原版 <c>CardPile.MaxCardsInHand</c>，纯逻辑里不引用游戏类型；
@@ -21,6 +60,13 @@ internal static class FourElementsPolicy
 {
     /// <summary>一次爆出的分身数量（用户口径固定 4 个）。</summary>
     internal const int CloneCount = 4;
+
+    /// <summary>
+    /// **分身总数上限** = 本 mod 的本地多控人数上限 **12**（原版联机写死 4，已被
+    /// `LocalPlayerLimitNetworkPatch` 扩到 12；数值唯一来源 = <see cref="SelfCoopSessionState.MaxLocalPlayerCount"/>）。
+    /// 2026-12-04 用户口径：之前没考虑栏位不足 —— 到达人数上限就不召唤（有空位就只补空位）。
+    /// </summary>
+    internal const int MaxCombatClones = SelfCoopSessionState.MaxLocalPlayerCount;
 
     /// <summary>遗物【四权之神】的初始计数（= 一次死亡触发）。</summary>
     internal const int InitialCharges = 1;
@@ -52,17 +98,69 @@ internal static class FourElementsPolicy
     /// <summary>原版手牌上限（`CardPile.MaxCardsInHand`）；满了就不再塞【喜悦】。</summary>
     internal const int HandLimit = 10;
 
+    /// <summary>
+    /// 死亡被拦下后本体回复的血量比例（%）—— 2026-12-04 用户改口径：50% 相当于"一个火堆换一次蜥蜴尾巴"，
+    /// 太强，改成 **20%**（配合三代价 + 分身挡伤再平衡）。
+    /// </summary>
+    internal const int RescueHealPercent = 20;
+
+    /// <summary>
+    /// 三代价的固定顺序（弹窗从左到右 = 心灵腐化 / 懒惰 / 衰朽，与原版知识恶魔的三组一致）。
+    /// </summary>
+    internal static readonly IReadOnlyList<FourElementsCostKind> CostOrder = new[]
+    {
+        FourElementsCostKind.MindRot,
+        FourElementsCostKind.Sloth,
+        FourElementsCostKind.WasteAway,
+    };
+
     /// <summary>分身的血量 = 本体血上限 ÷ 4（向下取整，最少 1）。</summary>
     internal static int ResolveQuarterHp(int ownerMaxHp) => Math.Max(1, ownerMaxHp / CloneCount);
 
     /// <summary>
-    /// 死亡被拦下后本体回复的血量（= 血上限的 50%，最少 1）。
-    ///
-    /// 为什么照蜥蜴尾巴取 50%：用户口径是"死了触发遗物这点可以参考蜥蜴尾巴之类的"，
-    /// 原版 `LizardTail.AfterPreventingDeath` 就是 `Math.Max(1, MaxHp * 50%)` —— 保命后还能继续打，
-    /// 否则 1 血本体被下一击带走，分身根本没机会接管。
+    /// 死亡被拦下后本体回复的血量（= 血上限的 20%，最少 1）。
+    /// 用整数除法（向下取整）：80 血上限 ⇒ 16。
     /// </summary>
-    internal static int ResolveRescueHeal(int ownerMaxHp) => Math.Max(1, ownerMaxHp / 2);
+    internal static int ResolveRescueHeal(int ownerMaxHp)
+        => Math.Max(1, ownerMaxHp * RescueHealPercent / 100);
+
+    /// <summary>
+    /// 这一场战斗还能召唤几个分身：总上限 <see cref="MaxCombatClones"/>，**只补剩余空位**。
+    /// 已有 4 个 ⇒ 0（不召唤）；已有 2 个 ⇒ 2（不足 4 也照召）；已有 0 个 ⇒ 4。
+    /// </summary>
+    internal static int ResolveSpawnCount(int existingClones)
+        => Math.Clamp(MaxCombatClones - Math.Max(0, existingClones), 0, CloneCount);
+
+    /// <summary>
+    /// 第 <paramref name="ordinal"/> 个分身（从 1 起）固定带哪种 buff。
+    /// 用户 2026-12-04 口径：四个 buff 对应四个分身，各带一种（喜 / 怒 / 哀 / 乐）。
+    /// 只补 N 个空位时取前 N 种（不会出现"同一个分身既喜又怒"）。
+    /// </summary>
+    internal static FourElementsBuffKind ResolveBuffForClone(int ordinal)
+    {
+        return ordinal switch
+        {
+            <= 1 => FourElementsBuffKind.Joy,
+            2 => FourElementsBuffKind.Wrath,
+            3 => FourElementsBuffKind.Sorrow,
+            _ => FourElementsBuffKind.Music,
+        };
+    }
+
+    /// <summary>本场战斗还没选过的代价（保留 <see cref="CostOrder"/> 的顺序；全部选过 ⇒ 空表）。</summary>
+    internal static List<FourElementsCostKind> RemainingCosts(IReadOnlyCollection<FourElementsCostKind>? chosen)
+    {
+        List<FourElementsCostKind> remaining = new();
+        foreach (FourElementsCostKind kind in CostOrder)
+        {
+            if (chosen == null || !chosen.Contains(kind))
+            {
+                remaining.Add(kind);
+            }
+        }
+
+        return remaining;
+    }
 
     /// <summary>火堆加计数（越过上限按上限收）。</summary>
     internal static int ResolveChargeAfterRest(int currentCharges)

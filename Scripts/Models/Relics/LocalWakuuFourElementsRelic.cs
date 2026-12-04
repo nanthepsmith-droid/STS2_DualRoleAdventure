@@ -17,14 +17,20 @@ namespace LocalMultiControl.Scripts.Models.Relics;
 /// <summary>
 /// 「四权之神」核心遗物（2026-12-04 用户拍板：**只实装 1.2 死亡触发**）。
 ///
-/// 效果：持有者**被打死**时消耗 1 个计数（`ShouldDieLate` 拦下死亡 ⇒ `AfterPreventingDeath` 回血）
-/// 并爆出 <see cref="FourElementsPolicy.CloneCount"/> 个分身（临时席位、瓦库托管、各带一种四色 buff）。
+/// 效果：持有者**被打死**时消耗 1 个计数（`ShouldDieLate` 拦下死亡 ⇒ `AfterPreventingDeath` 回血）：
+/// <list type="number">
+/// <item>回到 **20% 生命**（2026-12-04 第二次改口径：50% ≈ 一次免费的蜥蜴尾巴，太强）；</item>
+/// <item>**照原版知识恶魔三选一付代价**：心灵腐化 / 懒惰 / 衰朽（同一场战斗再次复活不能重复选）；</item>
+/// <item>**本场第一次复活**才爆出分身（临时席位、瓦库托管、各带**一种**四色 buff）；
+///   分身总数不超过玩家人数上限 12（只补剩余空位，满了不召唤）；
+///   **同一场战斗里再次复活时，把已经死掉的分身一并满血复活**（2026-12-04 第二轮口径）。</item>
+/// </list>
 /// 计数：初始 1，火堆自定义选项 +1，上限 3（`[SavedProperty]` 随存档往返，遗物格子上显示）。
 ///
 /// 拦截方式**照抄原版【蜥蜴尾巴】**（`sts2src/src/Core/Models/Relics/LizardTail.cs`）：
 /// <list type="number">
 /// <item><c>ShouldDieLate(creature)</c> 返回 false = 阻止这次死亡（只对自己的主人生效）；</item>
-/// <item><c>AfterPreventingDeath(creature)</c> 里消耗计数 + `CreatureCmd.Heal` 回半血；</item>
+/// <item><c>AfterPreventingDeath(creature)</c> 里消耗计数 + `CreatureCmd.Heal` 回 20% 血 + 代价三选一；</item>
 /// <item>**分身生成必须延后一帧**（`CallDeferred`）—— 这里还在这条击杀动作的栈里，
 ///   当场 `AddPlayer` / `AddCreature` 等于在别人的动作中途改玩家表，风险远高于收益。</item>
 /// </list>
@@ -86,7 +92,8 @@ internal sealed class LocalWakuuFourElementsRelic : RelicModel
     }
 
     /// <summary>
-    /// 死亡已被拦下：扣 1 次计数 → 回半血 → **延后一帧**请工厂爆 4 个分身。
+    /// 死亡已被拦下：扣 1 次计数 → 回 20% 血 → **当场三选一付代价**（心灵腐化 / 懒惰 / 衰朽，同场不能重复）
+    /// → **延后一帧**请工厂处理分身（第一次是召唤；之后的复活是把已死的分身满血复活；栏位不够就不召唤）。
     /// 回血必须**当场**做（原版随后会判 `creature.IsDead`，血还是 0 的话会继续走死亡）。
     /// </summary>
     public override async Task AfterPreventingDeath(Creature creature)
@@ -100,8 +107,8 @@ internal sealed class LocalWakuuFourElementsRelic : RelicModel
         int heal = FourElementsPolicy.ResolveRescueHeal(creature.MaxHp);
         await CreatureCmd.Heal(creature, heal);
         LocalMultiControlLogger.Info(
-            $"[四权之神] 本体保命成功（蜥蜴尾巴式回血）: player={Owner.NetId}, 回血={heal}, "
-            + $"hp={creature.CurrentHp}/{creature.MaxHp}, 剩余计数={Charges}；分身生成已排队");
+            $"[四权之神] 本体保命成功（回 {FourElementsPolicy.RescueHealPercent}% 生命）: player={Owner.NetId}, "
+            + $"回血={heal}, hp={creature.CurrentHp}/{creature.MaxHp}, 剩余计数={Charges}");
 
         Player? owner = creature.Player;
         if (owner == null)
@@ -109,7 +116,11 @@ internal sealed class LocalWakuuFourElementsRelic : RelicModel
             return;
         }
 
-        // 延后一帧：此刻还在击杀动作的执行栈里（见类注释）。
+        // 代价三选一：照原版知识恶魔（心灵腐化 / 懒惰 / 衰朽），同一场不能选已经选过的。
+        // 这是**敌人回合的玩家选择**，原版允许用 BlockingPlayerChoiceContext 卡住敌人回合直到选完。
+        await FourElementsCostChoice.ChooseAndApplyAsync(owner, "[四权之神]");
+
+        // 延后一帧：此刻还在击杀动作的执行栈里（见类注释）。工厂自己判断"本场是否已召唤 / 栏位够不够"。
         try
         {
             Callable.From(() => FourElementsCloneFactory.SpawnFromDeferred(owner, "death-burst")).CallDeferred();

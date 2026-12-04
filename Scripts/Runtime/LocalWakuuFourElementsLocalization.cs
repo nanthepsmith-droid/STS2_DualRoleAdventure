@@ -81,6 +81,8 @@ internal static class LocalWakuuFourElementsLocalization
                 [$"{ModelDb.GetId<FourElementsWrathPower>().Entry}.description"] = LocalModText.FourElementsWrathPowerDescription,
                 [$"{ModelDb.GetId<FourElementsSorrowPower>().Entry}.title"] = LocalModText.FourElementsSorrowPowerTitle,
                 [$"{ModelDb.GetId<FourElementsSorrowPower>().Entry}.description"] = LocalModText.FourElementsSorrowPowerDescription,
+                [$"{ModelDb.GetId<FourElementsCloneGuardPower>().Entry}.title"] = LocalModText.FourElementsCloneGuardPowerTitle,
+                [$"{ModelDb.GetId<FourElementsCloneGuardPower>().Entry}.description"] = LocalModText.FourElementsCloneGuardPowerDescription,
             });
 
             string optionKeyPrefix = "OPTION_" + FourElementsRestOption.RestOptionId;

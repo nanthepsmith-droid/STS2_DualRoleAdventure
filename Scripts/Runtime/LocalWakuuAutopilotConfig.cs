@@ -131,7 +131,8 @@ internal static class LocalWakuuAutopilotConfig
 
     /// <summary>
     /// 「四权之神」（默认关）：开局给**真人席位**发遗物【四权之神】；被打死时消耗 1 次计数、
-    /// 回半血并爆出 4 个分身（1/4 血 + 第一个遗物 + 四色 buff，瓦库托管）。
+    /// 回 20% 生命 + 从心灵腐化/懒惰/衰朽 三选一付代价，本场第一次复活爆出分身（最多 4 个、
+    /// 第 1~4 个各带喜/怒/哀/乐一种 buff，瓦库托管）；分身替本体承伤一半。
     /// 见 <see cref="FourElementsCloneFactory"/> / <c>LocalWakuuFourElementsRelic</c>。
     /// </summary>
     public static bool FourElements { get; private set; }

@@ -24,8 +24,10 @@ namespace LocalMultiControl.Scripts.Runtime;
 
 /// <summary>
 /// 「四权之神」的**分身工厂**：由遗物 <see cref="LocalWakuuFourElementsRelic"/> 的死亡触发调用，
-/// 一次爆出 <see cref="FourElementsPolicy.CloneCount"/> 个临时玩家（瓦库托管），
-/// 各带 1/4 血 + 本体第一个遗物 + 一种四色 buff（喜 / 怒 / 哀 / 乐）。
+/// **本场第一次复活**时爆出分身（临时玩家，瓦库托管；总数不超过玩家人数上限 12、只补剩余空位），
+/// **之后的复活**不再召唤新的，而是把已经死掉的分身**满血复活**（2026-12-04 第二轮口径）。
+/// 各带 1/4 血 + 本体第一个遗物 + **一种**四色 buff（第 1~4 个 = 喜 / 怒 / 哀 / 乐）。
+/// 召唤后会给本体挂【分身守卫】（替本体吃一半攻击伤害，与战神同款）。
 ///
 /// 生成顺序**逐项照抄** <see cref="HellwarWarGodFactory.TrySpawn"/>（那套顺序是四轮实机踩出来的）：
 /// <code>
@@ -37,7 +39,8 @@ namespace LocalMultiControl.Scripts.Runtime;
 ///   → 临时席位登记 + 动作队列
 ///   → CombatManager.AddCreature + NCombatRoom.AddCreature（立绘/血条）
 ///   → MarkReadyToEndTurnIfMidPlayerTurn（★ 漏了 ⇒ 真人不能结束回合）
-///   → 异步收尾：AfterCreatureAdded / 遗物开战钩子 / 四色 buff
+///   → 异步收尾：AfterCreatureAdded / 遗物开战钩子 / 那一种四色 buff
+///   → 全部生成完：统一站位 + 给本体挂【分身守卫】
 /// </code>
 ///
 /// ⚠ 三件**刻意不做**的事：
@@ -45,24 +48,35 @@ namespace LocalMultiControl.Scripts.Runtime;
 /// <item>**不进 `runState.Players`**（H1 硬约束；进了就撞"结构外成员"整套补丁）；</item>
 /// <item>**不拿战斗奖励**（临时席位，`CleanupBeforeRewards` 会在发奖前摘掉）；</item>
 /// <item>**不给【无实体】保命**（战神的召唤保护是战神的档位强度设计；分身是"死了才出现"的补偿手段，
-///   先按原样跑，实机觉得太脆再加）。</item>
+///   现在改成替本体挡一半伤害，脆一点的代价由守卫机制补偿）。</item>
 /// </list>
 /// </summary>
 internal static class FourElementsCloneFactory
 {
     private sealed class Registration
     {
-        internal Registration(Player player, ulong ownerNetId)
+        internal Registration(Player player, ulong ownerNetId, FourElementsBuffKind buff, int ordinal)
         {
             Player = player;
             OwnerNetId = ownerNetId;
+            Buff = buff;
+            Ordinal = ordinal;
         }
 
         internal Player Player { get; }
 
         internal ulong OwnerNetId { get; }
 
+        /// <summary>这个分身固定带的那一种 buff（重复复活时要按它补回 Power）。</summary>
+        internal FourElementsBuffKind Buff { get; }
+
+        /// <summary>第几个分身（1~4，日志用）。</summary>
+        internal int Ordinal { get; }
+
         internal int SpawnRound { get; init; }
+
+        /// <summary>被重复复活过几次（日志用）。</summary>
+        internal int ReviveCount { get; set; }
     }
 
     private static readonly List<Registration> _clones = new();
@@ -72,6 +86,19 @@ internal static class FourElementsCloneFactory
 
     /// <summary>上一次见过玩家回合的战斗（换战斗时清掉上一场的残留登记）。</summary>
     private static CombatState? _lastCombatState;
+
+    /// <summary>
+    /// 本场战斗已选过的复活代价（key = 本体 NetId）。2026-12-04 用户口径：
+    /// **同一场战斗里再次复活不能选之前选过的代价**（3 个代价 ⇒ 一场最多 3 次复活）。
+    /// 换战斗即清空（<see cref="EnsureCombatLedger"/> 按 `CombatState` 引用判定）。
+    /// </summary>
+    private static readonly Dictionary<ulong, HashSet<FourElementsCostKind>> _chosenCosts = new();
+
+    /// <summary>本场战斗已经"尝试过召唤分身"的本体（每场只召唤一次；之后的复活走「复活已死分身」）。</summary>
+    private static readonly HashSet<ulong> _spawnAttemptedOwners = new();
+
+    /// <summary>`_chosenCosts` / `_spawnAttemptedOwners` 所属的战斗（引用变了就整组清空）。</summary>
+    private static CombatState? _ledgerCombatState;
 
     internal static bool HasTrackedClones => _clones.Count > 0;
 
@@ -98,6 +125,80 @@ internal static class FourElementsCloneFactory
     }
 
     /// <summary>
+    /// **替本体承伤的分身**（「和战神一样」）：取该本体名下**第一个还活着的分身**。
+    /// 查不到（没分身 / 全死了 / 已被清理）⇒ 返回 <c>null</c> ⇒
+    /// `FourElementsCloneGuardPower` 的两个钩子都原样放行（等价于没有守卫）。
+    /// </summary>
+    internal static Creature? FindGuardCreature(ulong ownerNetId)
+    {
+        if (ownerNetId == 0UL)
+        {
+            return null;
+        }
+
+        foreach (Registration registration in _clones)
+        {
+            if (registration.OwnerNetId != ownerNetId)
+            {
+                continue;
+            }
+
+            Creature? creature = registration.Player.Creature;
+            if (creature != null && creature.IsAlive)
+            {
+                return creature;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// 本场战斗已选过的代价（弹窗要用它过滤掉"不许再选"的项）。
+    /// 会先按当前战斗做一次换场清账。
+    /// </summary>
+    internal static IReadOnlyCollection<FourElementsCostKind> ChosenCostsOf(CombatState? state, ulong ownerNetId)
+    {
+        EnsureCombatLedger(state);
+        return _chosenCosts.TryGetValue(ownerNetId, out HashSet<FourElementsCostKind>? chosen)
+            ? chosen
+            : Array.Empty<FourElementsCostKind>();
+    }
+
+    /// <summary>记下本场战斗刚选的代价（同一场里再次复活就不会再弹出它）。</summary>
+    internal static void MarkCostChosen(CombatState? state, ulong ownerNetId, FourElementsCostKind kind)
+    {
+        EnsureCombatLedger(state);
+        if (!_chosenCosts.TryGetValue(ownerNetId, out HashSet<FourElementsCostKind>? chosen))
+        {
+            chosen = new HashSet<FourElementsCostKind>();
+            _chosenCosts[ownerNetId] = chosen;
+        }
+
+        chosen.Add(kind);
+    }
+
+    /// <summary>本场战斗是否已经尝试过召唤分身（用户口径：每场只能召唤一次）。</summary>
+    internal static bool HasSpawnAttemptedThisCombat(CombatState? state, ulong ownerNetId)
+    {
+        EnsureCombatLedger(state);
+        return _spawnAttemptedOwners.Contains(ownerNetId);
+    }
+
+    /// <summary>按 `CombatState` 引用换场清账（竞技场对象变了 ⇒ 代价 / 召唤标记都归零）。</summary>
+    private static void EnsureCombatLedger(CombatState? state)
+    {
+        if (state == null || ReferenceEquals(state, _ledgerCombatState))
+        {
+            return;
+        }
+
+        _ledgerCombatState = state;
+        _chosenCosts.Clear();
+        _spawnAttemptedOwners.Clear();
+    }
+
+    /// <summary>
     /// 玩家回合开始时的兜底（由既有回合钩子调用，**不新增 Harmony 目标**）：
     /// 换战斗就丢掉上一场没清掉的登记（"没走奖励路径就结束战斗"的兜底）。
     /// 不碰战斗内的分身 —— 它们此刻还在 `state.Players` 里。
@@ -113,6 +214,8 @@ internal static class FourElementsCloneFactory
             }
 
             _lastCombatState = state;
+            // 换战斗 ⇒ 代价 / "本场已召唤" 标记一并清零（与分身登记的清理同源）。
+            EnsureCombatLedger(state);
             int stale = _clones.RemoveAll((registration) =>
                 registration.Player == null
                 || !state.Players.Any((existing) => ReferenceEquals(existing, registration.Player)));
@@ -142,7 +245,7 @@ internal static class FourElementsCloneFactory
         TaskHelper.RunSafely(SpawnClonesAsync(owner, tag));
     }
 
-    /// <summary>爆出 4 个分身；返回实际生成的数量（失败只 WARN，不抛）。</summary>
+    /// <summary>爆出分身（一次最多 4 个，受剩余空位限制）；返回实际生成的数量（失败只 WARN，不抛）。</summary>
     internal static async Task<int> SpawnClonesAsync(Player owner, string tag)
     {
         if (!LocalWakuuAutopilotConfig.FourElements || owner?.Creature == null)
@@ -168,19 +271,40 @@ internal static class FourElementsCloneFactory
         int hp = FourElementsPolicy.ResolveQuarterHp(owner.Creature.MaxHp);
         try
         {
+            EnsureCombatLedger(state);
+
+            // 用户 2026-12-04 口径：**每场战斗只召唤一次分身**；但**再次复活时要把已死的分身一并复活**
+            // （见 ReviveDeadClonesAsync）。分身总数不超过本 mod 的本地多控人数上限 12（只补剩余空位）。
+            if (_spawnAttemptedOwners.Contains(owner.NetId))
+            {
+                return await ReviveDeadClonesAsync(state, owner, tag);
+            }
+
+            int spawnCount = FourElementsPolicy.ResolveSpawnCount(_clones.Count);
+            _spawnAttemptedOwners.Add(owner.NetId);
+            if (spawnCount <= 0)
+            {
+                LocalMultiControlLogger.Info(
+                    $"{tag} 分身栏位已满，不召唤（玩家人数上限={FourElementsPolicy.MaxCombatClones}）: "
+                    + $"owner={owner.NetId}, 在册分身={_clones.Count}");
+                return 0;
+            }
+
             LocalMultiControlLogger.Info(
-                $"{tag} 开始爆分身: owner={owner.NetId}, 份数={FourElementsPolicy.CloneCount}, "
+                $"{tag} 开始爆分身: owner={owner.NetId}, 份数={spawnCount}/{FourElementsPolicy.CloneCount}, "
                 + $"1/4 血={hp}（本体上限={owner.Creature.MaxHp}）, "
+                + $"已有分身={_clones.Count}/{FourElementsPolicy.MaxCombatClones}, "
                 + $"本体第一个遗物={DescribeFirstRelic(owner)}");
 
-            for (int i = 0; i < FourElementsPolicy.CloneCount; i++)
+            for (int i = 0; i < spawnCount; i++)
             {
                 if (!(CombatManager.Instance?.IsInProgress ?? false))
                 {
                     break;
                 }
 
-                if (TrySpawnOne(state, owner, hp, i + 1, tag))
+                // 第 i+1 个分身只带一种 buff（1 喜 / 2 怒 / 3 哀 / 4 乐）。
+                if (TrySpawnOne(state, owner, hp, i + 1, FourElementsPolicy.ResolveBuffForClone(i + 1), tag))
                 {
                     spawned++;
                 }
@@ -196,10 +320,13 @@ internal static class FourElementsCloneFactory
                 List<(Player, ulong)> snapshot = HellwarWarGodFactory.FormationSnapshot().ToList();
                 snapshot.AddRange(_clones.Select((registration) => (registration.Player, registration.OwnerNetId)));
                 WarGodFormationUi.Settle(state, snapshot, tag, spreadPlayers: true);
+
+                // 「和战神一样」：本体受到的攻击伤害减半、另一半转给分身（见 FourElementsCloneGuardPower）。
+                await EnsureGuardPowerAsync(owner, state, tag);
             }
 
             LocalMultiControlLogger.Info(
-                $"{tag} 分身生成完成: owner={owner.NetId}, 成功={spawned}/{FourElementsPolicy.CloneCount}, "
+                $"{tag} 分身生成完成: owner={owner.NetId}, 成功={spawned}/{spawnCount}, "
                 + $"在册分身={_clones.Count}, 战斗内 Players={state.Players.Count}");
         }
         catch (Exception exception)
@@ -214,8 +341,96 @@ internal static class FourElementsCloneFactory
         return spawned;
     }
 
+    /// <summary>
+    /// **重复复活：把已经死掉的分身一并复活**（2026-12-04 用户口径第二轮：战斗中再复活时，
+    /// 不能让分身一直是尸体）。
+    ///
+    /// 口径：
+    /// <list type="bullet">
+    /// <item>只复活**已死**的分身；活着的分身**不补血、不重置**（保留当前血量与手牌）；</item>
+    /// <item>复活 = 照抄 <see cref="HellwarWarGodFactory.ReviveWarGodAsync"/>（R9）那一套：
+    ///   `CreatureCmd.Heal(MaxHp)`（死→活由原版自己触发 `Revived` + 激活动作链）→
+    ///   `ResetCombatState` + `PopulateCombatState`（死亡时牌堆被清空，必须重填）→
+    ///   球槽视觉对齐 → `MarkReadyToEndTurnIfMidPlayerTurn`；</item>
+    /// <item>**补回它那一种 buff**：死亡会把 Power 清掉，不补就变成"复活了个白板"；</item>
+    /// <item>不给【无实体】之类的额外保护（与首次召唤口径一致）。</item>
+    /// </list>
+    /// </summary>
+    /// <returns>实际复活的分身数量。</returns>
+    private static async Task<int> ReviveDeadClonesAsync(CombatState state, Player owner, string tag)
+    {
+        List<Registration> mine = _clones
+            .Where((registration) => registration.OwnerNetId == owner.NetId)
+            .ToList();
+        if (mine.Count == 0)
+        {
+            LocalMultiControlLogger.Info(
+                $"{tag} 重复复活：本场没有在册分身可复活（可能已被清理）: owner={owner.NetId}");
+            return 0;
+        }
+
+        int revived = 0;
+        LocalMultiControlLogger.Info(
+            $"{tag} 重复复活：开始复活已死分身: owner={owner.NetId}, "
+            + $"在册={mine.Count}, 死亡={mine.Count((registration) => registration.Player.Creature?.IsAlive != true)}");
+
+        foreach (Registration registration in mine)
+        {
+            Creature? creature = registration.Player.Creature;
+            if (creature == null || creature.IsAlive)
+            {
+                continue;
+            }
+
+            try
+            {
+                await CreatureCmd.Heal(creature, creature.MaxHp);
+                registration.Player.ResetCombatState();
+                registration.Player.PopulateCombatState(registration.Player.RunState.Rng.Shuffle, state);
+                WarGodOrbSlotBridge.SyncVisualSlots(registration.Player, tag);
+                HellwarWarGodFactory.MarkReadyToEndTurnIfMidPlayerTurn(state, registration.Player, tag);
+                await ApplyBuffPowerAsync(registration.Player, registration.Buff, tag);
+
+                registration.ReviveCount++;
+                revived++;
+                LocalMultiControlLogger.Info(
+                    $"{tag} 分身已复活（重复复活）: seat={registration.Player.NetId}, "
+                    + $"第 {registration.Ordinal} 个（buff={DescribeBuff(registration.Buff)}）, "
+                    + $"hp={creature.CurrentHp}/{creature.MaxHp}, 第 {registration.ReviveCount} 次复活, "
+                    + $"抽牌堆={registration.Player.PlayerCombatState?.DrawPile.Cards.Count ?? 0} 张");
+            }
+            catch (Exception exception)
+            {
+                LocalMultiControlLogger.Warn(
+                    $"{tag} 复活分身失败（跳过它、继续复活剩下的）: seat={registration.Player.NetId}, "
+                    + $"error={exception.Message}");
+            }
+        }
+
+        if (revived > 0)
+        {
+            // 复活同样是"重新出场" ⇒ 重排一次站位 + 确保守卫还在（幂等）。
+            List<(Player, ulong)> snapshot = HellwarWarGodFactory.FormationSnapshot().ToList();
+            snapshot.AddRange(_clones.Select((registration) => (registration.Player, registration.OwnerNetId)));
+            WarGodFormationUi.Settle(state, snapshot, tag, spreadPlayers: true);
+            await EnsureGuardPowerAsync(owner, state, tag);
+        }
+
+        LocalMultiControlLogger.Info(
+            $"{tag} 重复复活完成: owner={owner.NetId}, 复活={revived}/{mine.Count}, "
+            + $"在册分身={_clones.Count}, 战斗内 Players={state.Players.Count}");
+
+        return revived;
+    }
+
     /// <summary>生成单个分身（同步完成到"立绘已出现"；收尾是异步的，见 <see cref="FinishCloneAsync"/>）。</summary>
-    private static bool TrySpawnOne(CombatState state, Player owner, int hp, int ordinal, string tag)
+    private static bool TrySpawnOne(
+        CombatState state,
+        Player owner,
+        int hp,
+        int ordinal,
+        FourElementsBuffKind buff,
+        string tag)
     {
         Player? clone = null;
         try
@@ -243,14 +458,15 @@ internal static class FourElementsCloneFactory
             WarGodOrbSlotBridge.SyncVisualSlots(clone, tag);
             HellwarWarGodFactory.MarkReadyToEndTurnIfMidPlayerTurn(state, clone, tag);
 
-            _clones.Add(new Registration(clone, owner.NetId) { SpawnRound = state.RoundNumber });
+            _clones.Add(new Registration(clone, owner.NetId, buff, ordinal) { SpawnRound = state.RoundNumber });
 
             LocalMultiControlLogger.Info(
                 $"{tag} 分身 {ordinal}/{FourElementsPolicy.CloneCount} 已生成: seat={seatId}, "
-                + $"hp={clone.Creature.CurrentHp}/{clone.Creature.MaxHp}, 遗物={clone.Relics.Count} 件, "
-                + $"卡组={clone.Deck.Cards.Count} 张, 临时席位=[{string.Join(",", LocalSelfCoopContext.TemporarySeatIds)}]");
+                + $"hp={clone.Creature.CurrentHp}/{clone.Creature.MaxHp}, buff={DescribeBuff(buff)}, "
+                + $"遗物={clone.Relics.Count} 件, 卡组={clone.Deck.Cards.Count} 张, "
+                + $"临时席位=[{string.Join(",", LocalSelfCoopContext.TemporarySeatIds)}]");
 
-            TaskHelper.RunSafely(FinishCloneAsync(state, clone, copiedRelics, tag));
+            TaskHelper.RunSafely(FinishCloneAsync(state, clone, copiedRelics, buff, tag));
             return true;
         }
         catch (Exception exception)
@@ -262,11 +478,12 @@ internal static class FourElementsCloneFactory
         }
     }
 
-    /// <summary>异步收尾：广播"生物已加入"、补跑遗物钩子（获得时 / 开战）、挂四色 buff。</summary>
+    /// <summary>异步收尾：广播"生物已加入"、补跑遗物钩子（获得时 / 开战）、挂**这一份**四色 buff。</summary>
     private static async Task FinishCloneAsync(
         CombatState state,
         Player clone,
         IReadOnlyList<RelicModel> copiedRelics,
+        FourElementsBuffKind buff,
         string tag)
     {
         Creature? creature = clone.Creature;
@@ -284,11 +501,10 @@ internal static class FourElementsCloneFactory
             // "开战钩子"补票（分身是战斗中途才出现的；【破损核心】这类起始遗物全靠它）。
             await HellwarWarGodRelics.RunCombatStartHooksAsync(clone, state, tag);
 
-            await ApplyBuffPowersAsync(clone, tag);
+            await ApplyBuffPowerAsync(clone, buff, tag);
 
             LocalMultiControlLogger.Info(
-                $"{tag} 分身收尾完成: seat={clone.NetId}, "
-                + $"buff=喜/怒/哀/再生{FourElementsPolicy.RegenAmount}");
+                $"{tag} 分身收尾完成: seat={clone.NetId}, buff={DescribeBuff(buff)}");
         }
         catch (Exception exception)
         {
@@ -297,22 +513,90 @@ internal static class FourElementsCloneFactory
         }
     }
 
-    /// <summary>挂四色 buff：喜 / 怒 / 哀 三个自有 Power + 原版【再生 4】（乐）。</summary>
-    private static async Task ApplyBuffPowersAsync(Player clone, string tag)
+    /// <summary>
+    /// 挂**这一份**分身唯一的一种 buff（2026-12-04 用户改口径：四个 buff 对应四个分身，不再每个分身都带四种）。
+    /// 喜 / 怒 / 哀 三个自有 Power + 原版【再生 4】（乐）。
+    /// </summary>
+    private static async Task ApplyBuffPowerAsync(Player clone, FourElementsBuffKind buff, string tag)
     {
         Creature creature = clone.Creature;
         HookPlayerChoiceContext choiceContext = new(clone, clone.NetId, GameActionType.CombatPlayPhaseOnly);
 
-        await PowerCmd.Apply<FourElementsJoyPower>(choiceContext, creature, 1m, creature, null, silent: true);
-        await PowerCmd.Apply<FourElementsWrathPower>(choiceContext, creature, 1m, creature, null, silent: true);
-        await PowerCmd.Apply<FourElementsSorrowPower>(choiceContext, creature, 1m, creature, null, silent: true);
-
-        // 乐 = 召唤时【再生 4】（用户 2026-12-04 口径：比"每回合回 1 血"弱一点、也不吃治疗加成）。
-        await PowerCmd.Apply<RegenPower>(
-            choiceContext, creature, FourElementsPolicy.RegenAmount, creature, null, silent: true);
+        switch (buff)
+        {
+            case FourElementsBuffKind.Joy:
+                await PowerCmd.Apply<FourElementsJoyPower>(choiceContext, creature, 1m, creature, null, silent: true);
+                break;
+            case FourElementsBuffKind.Wrath:
+                await PowerCmd.Apply<FourElementsWrathPower>(choiceContext, creature, 1m, creature, null, silent: true);
+                break;
+            case FourElementsBuffKind.Sorrow:
+                await PowerCmd.Apply<FourElementsSorrowPower>(choiceContext, creature, 1m, creature, null, silent: true);
+                break;
+            default:
+                // 乐 = 召唤时【再生 4】（用户 2026-12-04 口径：比"每回合回 1 血"弱一点、也不吃治疗加成）。
+                await PowerCmd.Apply<RegenPower>(
+                    choiceContext, creature, FourElementsPolicy.RegenAmount, creature, null, silent: true);
+                break;
+        }
 
         LocalMultiControlLogger.Info(
-            $"{tag} 四色 buff 已就位: seat={clone.NetId}, 喜=1, 怒=1, 哀=1, 乐=再生{FourElementsPolicy.RegenAmount}");
+            $"{tag} 分身 buff 已就位: seat={clone.NetId}, buff={DescribeBuff(buff)}");
+    }
+
+    /// <summary>日志用的 buff 名（与遗物描述、测试同一套称呼）。</summary>
+    internal static string DescribeBuff(FourElementsBuffKind buff)
+    {
+        return buff switch
+        {
+            FourElementsBuffKind.Joy => "喜（每回合塞【喜悦】）",
+            FourElementsBuffKind.Wrath => "怒（伤害双倍）",
+            FourElementsBuffKind.Sorrow => "哀（回合末变【悲伤】）",
+            _ => $"乐（再生 {FourElementsPolicy.RegenAmount}）",
+        };
+    }
+
+    /// <summary>
+    /// 「和战神一样」：给本体挂上 <see cref="FourElementsCloneGuardPower"/>（受到的**攻击**伤害减半、
+    /// 另一半转给分身）。幂等（Power 是 Single 栈）；失败只 WARN，不影响已生成的分身。
+    /// </summary>
+    private static async Task EnsureGuardPowerAsync(Player owner, CombatState state, string tag)
+    {
+        try
+        {
+            Creature? creature = owner.Creature;
+            if (creature == null || !creature.IsAlive)
+            {
+                return;
+            }
+
+            HookPlayerChoiceContext choiceContext = new(owner, owner.NetId, GameActionType.CombatPlayPhaseOnly);
+            await PowerCmd.Apply<FourElementsCloneGuardPower>(choiceContext, creature, 1m, creature, null);
+
+            LocalMultiControlLogger.Info(
+                $"{tag} 已给本体挂上【分身守卫】（分身替它吃一半攻击伤害）: 本体={owner.NetId}, "
+                + $"round={state.RoundNumber}, 可承伤分身={DescribeGuardCandidates(owner.NetId)}");
+        }
+        catch (Exception exception)
+        {
+            LocalMultiControlLogger.Warn(
+                $"{tag} 给本体挂【分身守卫】失败（已忽略，不影响分身）: 本体={owner.NetId}, error={exception.Message}");
+        }
+    }
+
+    /// <summary>日志用：该本体名下还活着的分身席位号。</summary>
+    private static string DescribeGuardCandidates(ulong ownerNetId)
+    {
+        List<string> parts = new();
+        foreach (Registration registration in _clones)
+        {
+            if (registration.OwnerNetId == ownerNetId && registration.Player.Creature?.IsAlive == true)
+            {
+                parts.Add($"seat{registration.Player.NetId}");
+            }
+        }
+
+        return parts.Count == 0 ? "无" : string.Join(", ", parts);
     }
 
     /// <summary>
@@ -429,6 +713,9 @@ internal static class FourElementsCloneFactory
         _clones.Clear();
         _spawningOwners.Clear();
         _lastCombatState = null;
+        _ledgerCombatState = null;
+        _chosenCosts.Clear();
+        _spawnAttemptedOwners.Clear();
         if (count > 0)
         {
             LocalMultiControlLogger.Info($"{tag} 退局复位：清空分身登记 {count} 个（reason={reason}）");
