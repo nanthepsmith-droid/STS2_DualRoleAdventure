@@ -239,14 +239,18 @@ internal static class LocalModText
     /// <summary>遗物【地狱耳环】的名称。</summary>
     public static string HellwarEarringTitle => Select("地狱耳环", "Hell Earring");
 
-    /// <summary>遗物【地狱耳环】的描述（2026-10-16：四档单点 + 两个大招 + 托管出牌全部已实装）。</summary>
+    /// <summary>
+    /// 遗物【地狱耳环】的描述。
+    /// ⚠ 遗物描述**不支持 Markdown**（`**` 会原样显示，2026-12-05 用户要求去掉）；
+    /// 2026-12-05 用户要求**缩短**：具体规则（四档 / 两个大招 / 补计数口径）在设置页【瓦库托管 → 战灵召唤】里看。
+    /// </summary>
     public static string HellwarEarringDescription => Select(
-        "休息处的【分裂精神】可以为它增加计数；战斗中**每个回合开始**可花计数召唤一个战神"
-        + "（普通 1 / 罕见 2 / 稀有 3 / 先古 4 计数；攒够 12 还能开【无尽战神】/【终极九连环】）。"
-        + "消耗的计数在战斗结束后自动补满（【终极九连环】扣的是**计数上限**，不会补回）。",
-        "The 【Split Spirit】 option at rest sites charges it; at the start of every combat turn you may spend charges to summon a war god "
-        + "(Common 1 / Rare 2 / Epic 3 / Ancient 4; with 12 you can also open 【Endless War Gods】 / 【Ultimate Nine-Chain】). "
-        + "Spent charges refill after combat (【Ultimate Nine-Chain】 lowers the **cap** itself and is never refunded).");
+        "休息处【分裂精神】为它增加计数；战斗中的每个回合开始可以花计数召唤战神（1 / 2 / 3 / 4 计数，"
+        + "12 计数还能开两个大招）。战斗结束后计数补满，【终极九连环】扣掉的计数上限不补。"
+        + "详细规则见 设置 → 瓦库托管。",
+        "Rest-site【Split Spirit】adds charges; at the start of each combat turn you may spend charges to summon a war god "
+        + "(1 / 2 / 3 / 4; with 12 you can also open the two ultimates). Charges refill after combat; "
+        + "the cap cut by【Ultimate Nine-Chain】is not refunded. See Settings → Vakuu for details.");
 
     /// <summary>
     /// 遗物【地狱耳环】的风味文本（2026-10-09 用户指定，逐字取自《海虎》的旁白段）。
@@ -285,26 +289,27 @@ internal static class LocalModText
 
     // ───────────────────────── 「四权之神」（2026-12-04） ─────────────────────────
 
-    /// <summary>遗物【四权之神】名称（注入 <c>relics</c> 表）。</summary>
-    public static string FourElementsRelicTitle => Select("四权之神", "Four Elements");
+    /// <summary>
+    /// 遗物【至今犹存的四权之神】名称（注入 <c>relics</c> 表）。
+    /// 2026-12-05 用户改名：中文全名「至今犹存的四权之神」，英文 `Four Elements The Great Enemy`
+    /// （出自 FGO 某个角色的宝具名，用户指定逐字照用）。
+    /// 代码 / 日志里的简写仍是 `[四权之神]`（锚点稳定，别跟着改）。
+    /// </summary>
+    public static string FourElementsRelicTitle => Select("至今犹存的四权之神", "Four Elements The Great Enemy");
 
-    /// <summary>遗物【四权之神】描述。</summary>
+    /// <summary>
+    /// 遗物【四权之神】描述（2026-12-05 用户要求**缩短**：四色 buff 明细 / 代价 / 计数上限等
+    /// 完整规则在设置页【瓦库托管 → 四权之神】里看；遗物描述不支持 Markdown，别用 `**`）。
+    /// </summary>
     public static string FourElementsRelicDescription => Select(
-        "你被打死时消耗 1 次计数：回到 20% 生命，并在本场第一次复活时分裂出分身（最多补到 12 个，"
-        + "栏位不够就不召唤；之后的复活会把已经死掉的分身满血复活）。每个分身有你的 1/4 生命上限、继承你的第一个遗物，各带一种四权之力 —— "
-        + "第 1~4 个分别是：喜（每回合塞一张【喜悦】）、怒（造成与承受的伤害都翻倍）、"
-        + "哀（回合结束时把手牌里的一张变成【悲伤】）、乐（出现时获得【再生 4】）；分身会替本体承受一半攻击伤害。"
-        + "每次复活都要在 心灵腐化 / 懒惰 / 衰朽 里选一个代价（同一场战斗不能重复选）。"
-        + "分身由瓦库托管，不占队伍席位、也不拿战斗奖励。计数上限 3，休息处可以 +1。",
-        "When you are killed, spend 1 charge: return to 20% HP and, on this combat's first revival, split into clones "
-        + "(up to 12 in total — the player limit; not summoned if there is no free slot; later revivals bring dead clones "
-        + "back to full HP). Each clone has 1/4 of your max HP, inherits your "
-        + "first relic, and carries one of the four powers — clones 1~4 get Joy (add a【Joy】to hand each turn), "
-        + "Wrath (deal and take double damage), Sorrow (transform one card in hand into【Sadness】at end of turn), "
-        + "Music (gain【Regen 4】on arrival) respectively; clones absorb half of the attack damage you take. "
-        + "Every revival also costs one of Mind Rot / Sloth / Waste Away (cannot repeat one within the same combat). "
-        + "Clones are Vakuu-controlled; they don't take a party slot or combat rewards. "
-        + "Max 3 charges; rest sites can add one.");
+        "你被打死时消耗 1 次计数：回到 20% 生命、获得 1 层【无实体】，并分裂出分身"
+        + "（每场一次；之后的复活把已死的分身满血复活）。分身有你的 1/4 生命、继承你的第一个遗物、"
+        + "各带一种四权之力，并替你承受一半攻击伤害；每次复活还要在三种代价里选一个。"
+        + "详细规则见 设置 → 瓦库托管。",
+        "When you are killed, spend 1 charge: heal to 20% HP, gain 1【Intangible】, and split into clones "
+        + "(once per combat; later revivals bring dead clones back to full HP). Clones have 1/4 of your max HP, "
+        + "inherit your first relic, carry one of the four powers, and absorb half of the attack damage you take. "
+        + "Each revival also costs one of three prices. See Settings → Vakuu for details.");
 
     /// <summary>状态【分身守卫】（挂在本体身上、**不可见**）的名称（注入 powers 表，补键用）。</summary>
     public static string FourElementsCloneGuardPowerTitle => Select("分身守卫", "Clone Guard");
@@ -315,10 +320,13 @@ internal static class LocalModText
         "Your clones absorb half of the incoming attack damage (the other half is negated); "
         + "it does nothing when no clone is alive or when the War God Guard is already active.");
 
-    /// <summary>遗物【四权之神】风味文本。</summary>
+    /// <summary>
+    /// 遗物【至今犹存的四权之神】风味文本（2026-12-05 用户指定，逐字照用；
+    /// 与英文宝具名 `Four Elements The Great Enemy` 同一出处）。
+    /// </summary>
     public static string FourElementsRelicFlavor => Select(
-        "四份同源的力量各自行动，合起来才是完整的「我」。",
-        "Four powers born of one source each act on their own; together they are the whole \"me\".");
+        "无论是工作还是游玩，都不要过于逼迫总统比较好哦。",
+        "Whether at work or at play, it's best not to push the President too hard, okay?");
 
     public static string FourElementsJoyPowerTitle => Select("四权·喜", "Four Elements: Joy");
 
@@ -338,13 +346,13 @@ internal static class LocalModText
         "每个回合结束时，把手牌里的一张变成【悲伤】。",
         "At the end of each turn, transform one card in hand into【Sadness】.");
 
-    /// <summary>休息处选项【四权裂生】名称。</summary>
-    public static string FourElementsRestOptionName => Select("四权裂生", "Split Four Ways");
+    /// <summary>休息处选项【逆光】名称（2026-12-05 用户改名，原名【四权裂生】）。</summary>
+    public static string FourElementsRestOptionName => Select("逆光", "Backlight");
 
-    /// <summary>休息处选项【四权裂生】描述（<c>{Charges}</c> / <c>{Max}</c> 由选项用 <c>Add</c> 填充）。</summary>
+    /// <summary>休息处选项【逆光】描述（<c>{Charges}</c> / <c>{Max}</c> 由选项用 <c>Add</c> 填充）。</summary>
     public static string FourElementsRestOptionDescription => Select(
-        "为【四权之神】+1 次死亡触发（当前 {Charges} / 上限 {Max}）。用掉这次休息。",
-        "Add 1 death-trigger charge to【Four Elements】(now {Charges} / max {Max}). Uses up this rest.");
+        "为【至今犹存的四权之神】+1 次死亡触发（当前 {Charges} / 上限 {Max}）。用掉这次休息。",
+        "Add 1 death-trigger charge to【Four Elements The Great Enemy】(now {Charges} / max {Max}). Uses up this rest.");
 
 
     /// <summary>【分裂精神】扣血档位按钮文案（不扣血 / 10% / 15% / 20%）。</summary>
@@ -423,12 +431,13 @@ internal static class LocalModText
 
     /// <summary>
     /// 【终极九连环】选项文案（**永久扣计数上限**是这条的关键信息，必须写明）。
+    /// ⚠ 自绘选项 UI **不支持 Markdown** ⇒ 文案里不要写 `**`（2026-12-05 用户要求去掉）。
     /// </summary>
     public static string HellwarNineChainOptionLabel(int count, int cost)
     {
         return Select(
-            $"【终极九连环】召唤 {count} 个先古战神（**永久**消耗 {cost} 点计数上限·本场战斗限 1 次）",
-            $"【Ultimate Nine-Chain】 summons {count} ancient war gods (**permanently** spends {cost} charges from your cap · once per combat)");
+            $"【终极九连环】召唤 {count} 个先古战神（永久消耗 {cost} 点计数上限·本场战斗限 1 次）",
+            $"【Ultimate Nine-Chain】 summons {count} ancient war gods (permanently spends {cost} charges from your cap · once per combat)");
     }
 
     // ---- 战灵召唤 · 预设战神 v2（Phase B）：第二层「选角色预设」----

@@ -2095,7 +2095,7 @@ internal static class LocalMultiControlRuntime
     ///
     /// 门禁 = 配置开关 <see cref="LocalWakuuAutopilotConfig.FourElements"/>（**默认关**）+ 本地多控会话；
     /// 只发真人席位（瓦库席位不发 —— 它们由托管接管，死亡触发会给"自己"多算一份）。
-    /// 计数（死亡触发次数）载体就是遗物本身（`[SavedProperty]`）；休息处【四权裂生】可 +1。
+    /// 计数（死亡触发次数）载体就是遗物本身（`[SavedProperty]`）；休息处【逆光】（原【四权裂生】）可 +1。
     /// </summary>
     public static async Task GrantFourElementsRelicAsync(RunState runState)
     {

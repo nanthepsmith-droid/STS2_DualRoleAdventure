@@ -39,6 +39,15 @@ public class FourElementsPolicyTests
     }
 
     [Test]
+    public void 触发时本体和分身各一层无实体()
+    {
+        Assert.That(
+            FourElementsPolicy.RescueIntangibleLayers,
+            Is.EqualTo(1),
+            "2026-12-05 用户口径：触发时就 1 层；敌方回合中途拿到、本回合结束被扣光是原版设计，不补偿");
+    }
+
+    [Test]
     public void 分身只补剩余空位且总数不超过玩家人数上限()
     {
         Assert.Multiple(() =>

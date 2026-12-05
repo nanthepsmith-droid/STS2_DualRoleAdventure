@@ -28,6 +28,8 @@ namespace LocalMultiControl.Scripts.Runtime;
 /// **之后的复活**不再召唤新的，而是把已经死掉的分身**满血复活**（2026-12-04 第二轮口径）。
 /// 各带 1/4 血 + 本体第一个遗物 + **一种**四色 buff（第 1~4 个 = 喜 / 怒 / 哀 / 乐）。
 /// 召唤后会给本体挂【分身守卫】（替本体吃一半攻击伤害，与战神同款）。
+/// **每次触发（召唤 / 重复复活）都给这些分身各补 1 层【无实体】**（2026-12-05 用户口径：
+/// 1/4 血的分身被多段攻击两下就没，本体也会被连击补刀 ⇒ 触发时本体与分身一起上无实体）。
 ///
 /// 生成顺序**逐项照抄** <see cref="HellwarWarGodFactory.TrySpawn"/>（那套顺序是四轮实机踩出来的）：
 /// <code>
@@ -47,8 +49,8 @@ namespace LocalMultiControl.Scripts.Runtime;
 /// <list type="bullet">
 /// <item>**不进 `runState.Players`**（H1 硬约束；进了就撞"结构外成员"整套补丁）；</item>
 /// <item>**不拿战斗奖励**（临时席位，`CleanupBeforeRewards` 会在发奖前摘掉）；</item>
-/// <item>**不给【无实体】保命**（战神的召唤保护是战神的档位强度设计；分身是"死了才出现"的补偿手段，
-///   现在改成替本体挡一半伤害，脆一点的代价由守卫机制补偿）。</item>
+/// <item>**只给"触发时那 1 层【无实体】"，不做更多保命**（战神的召唤保护同样是 1 层；
+///   分身的长期收益靠"死了能反复满血复活" + 替本体挡一半伤害，而不是永久免伤）。</item>
 /// </list>
 /// </summary>
 internal static class FourElementsCloneFactory
@@ -353,7 +355,8 @@ internal static class FourElementsCloneFactory
     ///   `ResetCombatState` + `PopulateCombatState`（死亡时牌堆被清空，必须重填）→
     ///   球槽视觉对齐 → `MarkReadyToEndTurnIfMidPlayerTurn`；</item>
     /// <item>**补回它那一种 buff**：死亡会把 Power 清掉，不补就变成"复活了个白板"；</item>
-    /// <item>不给【无实体】之类的额外保护（与首次召唤口径一致）。</item>
+    /// <item>**每次都补 1 层【无实体】**（2026-12-05 用户口径）：复活出来的和本来就活着的分身都各补 1 层，
+    ///   与本体在死亡触发里拿到的 1 层同步 —— 否则 "刚复活 1/4 血" 会被下一次多段攻击打回尸体。</item>
     /// </list>
     /// </summary>
     /// <returns>实际复活的分身数量。</returns>
@@ -415,6 +418,10 @@ internal static class FourElementsCloneFactory
             WarGodFormationUi.Settle(state, snapshot, tag, spreadPlayers: true);
             await EnsureGuardPowerAsync(owner, state, tag);
         }
+
+        // 2026-12-05 用户口径：**每次触发都给分身补 1 层【无实体】**（复活的 + 本来还活着的都算），
+        // 与本体在死亡触发里拿到的 1 层同步；没复活成功也照做（它们这回合同样怕多段攻击）。
+        await ApplyTriggerIntangibleAsync(mine, tag);
 
         LocalMultiControlLogger.Info(
             $"{tag} 重复复活完成: owner={owner.NetId}, 复活={revived}/{mine.Count}, "
@@ -503,6 +510,9 @@ internal static class FourElementsCloneFactory
 
             await ApplyBuffPowerAsync(clone, buff, tag);
 
+            // 2026-12-05 用户口径：触发时本体与分身都上一层【无实体】（本体那层在遗物里、当场就给）。
+            await ApplyTriggerIntangibleAsync(clone, tag);
+
             LocalMultiControlLogger.Info(
                 $"{tag} 分身收尾完成: seat={clone.NetId}, buff={DescribeBuff(buff)}");
         }
@@ -542,6 +552,51 @@ internal static class FourElementsCloneFactory
 
         LocalMultiControlLogger.Info(
             $"{tag} 分身 buff 已就位: seat={clone.NetId}, buff={DescribeBuff(buff)}");
+    }
+
+    /// <summary>
+    /// 给**这一批**分身各补 1 层【无实体】（2026-12-05 用户口径：本体触发时本体和分身都上一层，
+    /// 否则 1/4 血的分身会被多段攻击两下打死、刚回血的本体也会被连击补刀）。
+    ///
+    /// 语义与战神的召唤保护一致（`IntangiblePower`）：受击的 HP 损失被压到 **1**（立即生效），
+    /// 层数在**敌方回合结束时**递减 —— 所以**在敌方回合中途拿到时只覆盖本回合剩下的攻击**，
+    /// 这是原版刻意设计，用户 2026-12-05 明确**不要**补偿成 2 层。
+    /// 只给活着的；失败只 WARN（保命是附加收益，不能影响已经复活/召唤出来的分身）。
+    /// </summary>
+    private static async Task ApplyTriggerIntangibleAsync(IReadOnlyList<Registration> registrations, string tag)
+    {
+        foreach (Registration registration in registrations)
+        {
+            await ApplyTriggerIntangibleAsync(registration.Player, tag);
+        }
+    }
+
+    /// <summary>单体版本（召唤收尾 / 重复复活共用）。</summary>
+    private static async Task ApplyTriggerIntangibleAsync(Player seat, string tag)
+    {
+        Creature? creature = seat.Creature;
+        if (creature == null || !creature.IsAlive)
+        {
+            return;
+        }
+
+        try
+        {
+            HookPlayerChoiceContext choiceContext = new(seat, seat.NetId, GameActionType.CombatPlayPhaseOnly);
+            await PowerCmd.Apply<IntangiblePower>(
+                choiceContext, creature, FourElementsPolicy.RescueIntangibleLayers, creature, null);
+
+            LocalMultiControlLogger.Info(
+                $"{tag} 分身获得【无实体】{FourElementsPolicy.RescueIntangibleLayers} 层"
+                + $"（触发时与本体同步）: seat={seat.NetId}, 层数={creature.GetPowerAmount<IntangiblePower>()}, "
+                + $"hp={creature.CurrentHp}/{creature.MaxHp}");
+        }
+        catch (Exception exception)
+        {
+            LocalMultiControlLogger.Warn(
+                $"{tag} 给分身加【无实体】失败（已忽略，不影响分身本身）: seat={seat.NetId}, "
+                + $"error={exception.Message}");
+        }
     }
 
     /// <summary>日志用的 buff 名（与遗物描述、测试同一套称呼）。</summary>

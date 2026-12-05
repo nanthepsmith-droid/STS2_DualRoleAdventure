@@ -65,14 +65,14 @@ internal static class RestSiteOptionPatch
             LocalMultiControlLogger.Warn($"[地狱战神] 注入【分裂精神】选项失败: {exception.Message}");
         }
 
-        // 2026-12-04 起：「四权之神」的【四权裂生】走同一注入点（开关 fourElements，默认关）。
+        // 2026-12-04 起：「四权之神」的【逆光】（原【四权裂生】）走同一注入点（开关 fourElements，默认关）。
         try
         {
             FourElementsRestOptionRuntime.TryInjectOption(player, __result);
         }
         catch (Exception exception)
         {
-            LocalMultiControlLogger.Warn($"[四权之神] 注入【四权裂生】选项失败: {exception.Message}");
+            LocalMultiControlLogger.Warn($"[四权之神] 注入【逆光】选项失败: {exception.Message}");
         }
     }
 }
