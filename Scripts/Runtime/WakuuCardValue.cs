@@ -335,24 +335,177 @@ internal static class WakuuCardValue
 
             // 兜底：看卡面文本里有没有"斩杀"（用户口径：认不出机制就退化成认这三张原版牌；
             // 这里再宽一档，第三方卡只要本地化文本用同一个词也能命中）。
+            // ⚠ 必须读**原始**文本（GetRawText）：GetFormattedText 会走 SmartFormat，
+            // 卡面里的 {Damage:diff()} / {Energy:energyIcons()} 在此时机拿不到扩展 ⇒ 游戏打
+            // ERROR 级 `Localization formatting error!` 再返回原文（待查-18，r435~r436 每局 7~35 条）。
             bool detected = false;
             try
             {
-                string text = card.Description?.GetFormattedText() ?? string.Empty;
-                detected = text.Contains("斩杀", StringComparison.Ordinal);
+                string text = card.Description?.GetRawText() ?? string.Empty;
+                detected = WakuuCardTextPolicy.ContainsKillBonus(text);
             }
             catch
             {
-                // 本地化缺键 / 第三方自定义 LocString：按"没有斩杀收益"处理。
+                // 本地化缺键（GetRawText 抛 LocException）/ 第三方自定义 LocString：按"没有斩杀收益"处理。
             }
 
             _killBonusCache[entry] = detected;
+            if (detected)
+            {
+                // 验收锚点（r445）：确认这一档走的是"读原始文本"兜底，而不是上面的白名单。
+                // 每个 entry 只打一次（缓存已落），日志里 N 条 = 认出了 N 张不同的牌。
+                LocalMultiControlLogger.Info($"[瓦库托管] 斩杀收益按卡面文本命中：{entry}");
+            }
+
             return detected;
         }
         catch
         {
             return false;
         }
+    }
+
+    // ------------------------------------------------------------------
+    // 斩杀收益牌留牌（2026-12-05 用户口径 D）
+    // ------------------------------------------------------------------
+
+    /// <summary>
+    /// 这张牌现在该不该**留着不打**（斩杀收益牌）。口径（用户 2026-12-05 拍板）：
+    /// ① 斩不掉任何非爪牙敌人 ⇒ 留；② 致死线（这回合会死）⇒ 照打；③ 手牌只剩它也留（空过回合）；
+    /// ④ **只有带【消耗】的牌才留** —— 不消耗的牌打掉还能再抽回来，照旧能打就打。
+    ///
+    /// <para>⚠ ④ 读的是**卡面当前关键字**（`card.Keywords`：本体关键字 + 附魔/Power 增删后的结果），
+    /// **不是按卡名判断**。附魔【灵魂之力】`SoulsPower.OnEnchant` 会 `CardCmd.RemoveKeyword(Exhaust)`
+    /// （`CardModel.RemoveKeyword` 直接从 `LocalKeywords` 里删，战斗内克隆也照抄这份状态）⇒
+    /// 被它去掉消耗的狂宴 / 狩猎此时就是"不消耗"，必须照打。</para>
+    ///
+    /// <para>⚠ 与评分大脑共用 <see cref="DescribeKillBonusTargetEffectiveHp"/> /
+    /// <see cref="IsLethalDanger"/>，并与 <c>HasHostedPlayableCards</c> 同源 ——
+    /// 口径分叉就会出现 r422 那种"收口说还有牌、看门狗空转"的死锁。</para>
+    /// </summary>
+    internal static bool ShouldHoldKillBonusCard(Player owner, CardModel card, ICombatState? combatState)
+    {
+        try
+        {
+            if (combatState == null || card.Type != CardType.Attack || !HasKillBonus(card))
+            {
+                return false;
+            }
+
+            // 口径 ④：只有【消耗】牌才值得留 —— 这一下不交就永久少了；不消耗的牌可以再抽回来。
+            // 关键：按**当前关键字**判，附魔【灵魂之力】已经把 Exhaust 去掉的牌会走到这里返回 false。
+            if (!card.Keywords.Contains(CardKeyword.Exhaust))
+            {
+                return false;
+            }
+
+            // 伤害读数拿不到（第三方卡没有 Damage 变量 / 类型不符）时按"照打"处理：
+            // 留牌规则只在**能算出伤害**时才敢下判断，否则会把一张永远"斩不掉"的牌扣死在手里。
+            int estimatedDamage = EstimateDamage(card, owner, AreAllHittableEnemiesAttackWasted(combatState));
+            if (estimatedDamage <= 0)
+            {
+                return false;
+            }
+
+            return WakuuKillBonusHoldPolicy.ShouldHold(
+                hasKillBonus: true,
+                isAttack: true,
+                consumes: true,
+                estimatedDamage: estimatedDamage,
+                targetEffectiveHp: DescribeKillBonusTargetEffectiveHp(combatState),
+                lethalDanger: IsLethalDanger(owner, combatState));
+        }
+        catch
+        {
+            // 第三方卡数据读不出来时按"照打"处理（回到旧行为）—— 留牌判据绝不阻塞出牌链。
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// 这张牌是"斩杀收益攻击牌"但**当前没有【消耗】**（口径 ④ 不适用，照旧能打就打）。
+    /// 只用于日志留痕 —— 实机验证附魔【灵魂之力】有没有把消耗去掉时，直接 grep 这条锚点。
+    /// </summary>
+    internal static bool IsNonConsumedKillBonusCard(CardModel card)
+    {
+        try
+        {
+            return card.Type == CardType.Attack
+                && HasKillBonus(card)
+                && !card.Keywords.Contains(CardKeyword.Exhaust);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    /// <summary>所有可打击敌人是否都"打上去白打"（无实体 / 免伤）—— 与评分大脑喂给伤害粗估的旗标同一口径。</summary>
+    private static bool AreAllHittableEnemiesAttackWasted(ICombatState combatState)
+    {
+        bool any = false;
+        foreach (Creature enemy in combatState.HittableEnemies)
+        {
+            if (enemy == null || !enemy.IsAlive)
+            {
+                continue;
+            }
+
+            any = true;
+            if (!WakuuEnemyTargeting.IsAttackWasted(enemy))
+            {
+                return false;
+            }
+        }
+
+        return any;
+    }
+
+    /// <summary>
+    /// 最薄血的**非爪牙**且打得动的敌人的有效血量（当前血 - 格挡）；没有这样的敌人时 -1。
+    /// 与评分大脑的 `KillBonusTargetEffectiveHp` 同一口径（r428 用户口径：爪牙会跟着主敌人死，不值得为它留牌）。
+    /// </summary>
+    internal static int DescribeKillBonusTargetEffectiveHp(ICombatState? combatState)
+    {
+        if (combatState == null)
+        {
+            return -1;
+        }
+
+        int best = -1;
+        foreach (Creature enemy in combatState.HittableEnemies)
+        {
+            if (enemy == null
+                || !enemy.IsAlive
+                || !enemy.IsPrimaryEnemy
+                || WakuuEnemyTargeting.IsDamageImmune(enemy))
+            {
+                continue;
+            }
+
+            int effective = Math.Max(0, enemy.CurrentHp - enemy.Block);
+            if (best < 0 || effective < best)
+            {
+                best = effective;
+            }
+        }
+
+        return best;
+    }
+
+    /// <summary>
+    /// 致死线（与评分大脑同一口径）：本回合粗估来袭总伤害 ≥ 「当前血 + 格挡」。
+    /// 估不到伤害时恒 false（保守：不因为估算异常去改变出牌决策）。
+    /// </summary>
+    internal static bool IsLethalDanger(Player owner, ICombatState? combatState)
+    {
+        if (combatState == null || owner.Creature == null)
+        {
+            return false;
+        }
+
+        int incoming = LocalWakuuThreatEstimate.EstimateIncomingDamage(combatState);
+        return incoming > 0 && incoming >= owner.Creature.CurrentHp + owner.Creature.Block;
     }
 
     // ------------------------------------------------------------------

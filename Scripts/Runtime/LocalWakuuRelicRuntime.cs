@@ -505,6 +505,11 @@ internal static class LocalWakuuRelicRuntime
         {
             _noArrowSkipLogged.Remove(key);
         }
+
+        foreach (string key in _killBonusHoldLogged.Where((key) => !key.StartsWith(prefix, StringComparison.Ordinal)).ToList())
+        {
+            _killBonusHoldLogged.Remove(key);
+        }
     }
 
     /// <summary>
@@ -1045,6 +1050,9 @@ internal static class LocalWakuuRelicRuntime
     /// <summary>「没有箭的射击牌被跳过」提示的去重（键 = `回合:席位`，随回合推进清理）。</summary>
     private static readonly HashSet<string> _noArrowSkipLogged = new();
 
+    /// <summary>「斩杀收益牌留在手里等斩杀」提示的去重（键 = `回合:席位`，随回合推进清理）。</summary>
+    private static readonly HashSet<string> _killBonusHoldLogged = new();
+
     /// <summary>「敌方全部无实体」提示的去重（键 = `回合:席位`，随回合推进清理）。</summary>
     private static readonly HashSet<string> _intangibleRoundLogged = new();
 
@@ -1258,6 +1266,7 @@ internal static class LocalWakuuRelicRuntime
         // 2026-12-01：冰淇淋 / 佩尔之泪 —— 大脑会主动"留着不打"的牌，这里也必须不算"有活干"，
         // 否则收口与结束回合门会认为这一席还有牌 ⇒ 回合永不收口、看门狗空转（r422 同类死循环）。
         WakuuHoldSituation hold = WakuuCardValue.DescribeHoldSituation(player, player.Creature?.CombatState);
+        ICombatState? seatCombat = player.Creature?.CombatState;
         bool anyPlayable = false;
         foreach (CardModel card in handPile.Cards)
         {
@@ -1267,7 +1276,9 @@ internal static class LocalWakuuRelicRuntime
                 && !WakuuEnemyTargeting.ShouldSkipHostedAttack(player, card, allEnemiesDamageImmune)
                 && !ShouldHoldForEnergy(player, hold, card)
                 // 2026-12-02 A：愚者"没有箭"时射击牌打出去什么都不结算（箭可能这回合内回来）。
-                && !WakuuCardValue.IsShootWithoutArrow(card, player))
+                && !WakuuCardValue.IsShootWithoutArrow(card, player)
+                // 2026-12-05 D：**带【消耗】的**斩杀收益牌斩不掉时留着不打（口径 ①③④；致死线时这里会放行）。
+                && !WakuuCardValue.ShouldHoldKillBonusCard(player, card, seatCombat))
             {
                 anyPlayable = true;
                 break;
@@ -1279,6 +1290,8 @@ internal static class LocalWakuuRelicRuntime
             // r389 口径「闸门必须带被挡原因」：这里只会在这张手牌**确实**有无箭射击牌时打一条
             // （按回合去重），用来区分"规则生效"与"漏打了"。
             RemoveNoArrowShootCards(player, round, handPile.Cards);
+            // 同上：留牌判据也必须留痕，否则"整回合一张没出"分不清是规则还是漏打。
+            RemoveHeldKillBonusCards(player, round, handPile.Cards);
         }
 
         return anyPlayable;
@@ -1329,6 +1342,73 @@ internal static class LocalWakuuRelicRuntime
             LocalMultiControlLogger.Info(
                 $"托管口径跳过无箭射击牌（打出去不结算任何效果，等箭回来再打）: player={wakuu.NetId}, round={round}, "
                 + $"跳过={skipped.Count}张[{string.Join(", ", skipped)}], 手牌={cards.Count}");
+        }
+
+        return kept!;
+    }
+
+    /// <summary>
+    /// 把"现在斩不掉任何非爪牙敌人"的**斩杀收益牌（仅当前带【消耗】的）**从候选集里剔掉
+    /// （2026-12-05 用户口径 D）。
+    ///
+    /// 口径（用户拍板）：① 斩不掉就留；② 致死线照打；③ 只剩它也留（空过回合）；
+    /// ④ 只有当前带【消耗】的牌才留（不消耗的牌打掉还能抽回来，照旧能打就打）。
+    /// ④ 读的是**卡面当前关键字**而非卡名 —— 附魔【灵魂之力】会把 Exhaust 去掉，此时狂宴 / 狩猎照打；
+    /// 这类"本想留但没消耗"的牌会打一条 `托管口径未留斩杀牌` 锚点，专门用来实机验证这条交互。
+    /// 与 <see cref="HasHostedPlayableCards"/> 同源 —— 那边"无牌可出"时也会借这条日志，
+    /// 否则"收口认为还有牌、托管又不出"就会像 r422 那样空转。
+    ///
+    /// 没有这类牌时**零拷贝返回原列表**（行为与旧版逐字相同），命中时按 `回合:席位` 去重打锚点。
+    /// </summary>
+    private static IReadOnlyList<CardModel> RemoveHeldKillBonusCards(Player wakuu, int round, IReadOnlyList<CardModel> cards)
+    {
+        ICombatState? combatState = wakuu.Creature?.CombatState;
+        List<CardModel>? kept = null;
+        List<string>? held = null;
+        List<string>? nonConsumed = null;
+        for (int i = 0; i < cards.Count; i++)
+        {
+            CardModel card = cards[i];
+            if (!WakuuCardValue.ShouldHoldKillBonusCard(wakuu, card, combatState))
+            {
+                kept?.Add(card);
+                if (WakuuCardValue.IsNonConsumedKillBonusCard(card))
+                {
+                    (nonConsumed ??= new List<string>()).Add($"{card.Id.Entry}(无消耗)");
+                }
+                continue;
+            }
+
+            (held ??= new List<string>()).Add($"{card.Id.Entry}(消耗/斩不掉)");
+            if (kept == null)
+            {
+                kept = new List<CardModel>(cards.Count);
+                for (int j = 0; j < i; j++)
+                {
+                    kept.Add(cards[j]);
+                }
+            }
+        }
+
+        // 口径 ④ 的"不适用"也要留痕（每回合每席位一条）：实机验证【灵魂之力】是否真把消耗去掉时直接 grep 这里。
+        if (nonConsumed != null && _killBonusHoldLogged.Add($"{round}:{wakuu.NetId}:nc"))
+        {
+            LocalMultiControlLogger.Info(
+                $"托管口径未留斩杀牌（当前无【消耗】，照旧能打就打；附魔【灵魂之力】去掉消耗的牌走这条）: "
+                + $"player={wakuu.NetId}, round={round}, 牌=[{string.Join(", ", nonConsumed)}]");
+        }
+
+        if (held == null)
+        {
+            return cards;
+        }
+
+        string key = $"{round}:{wakuu.NetId}";
+        if (_killBonusHoldLogged.Add(key))
+        {
+            LocalMultiControlLogger.Info(
+                $"托管口径留牌等斩杀（消耗牌斩不掉就不交，致死线例外）: player={wakuu.NetId}, round={round}, "
+                + $"留={held.Count}张[{string.Join(", ", held)}], 手牌={cards.Count}");
         }
 
         return kept!;
@@ -1392,6 +1472,11 @@ internal static class LocalWakuuRelicRuntime
         // 2026-12-02 A：愚者"没有箭"时射击牌打出去什么都不结算 ⇒ 不喂给大脑（与 HasHostedPlayableCards 同源）。
         // 箭会在敌人被打中 3 次 / 死亡时回来，所以每次取候选集都重算；两个大脑（启发式 / 评分）都被这一处覆盖。
         cards = RemoveNoArrowShootCards(wakuu, round, cards);
+
+        // 2026-12-05 D（用户口径 ①②③④）：**带【消耗】的**斩杀收益牌在斩不掉时留在手里，
+        // 等能斩杀那回合再交；不消耗的牌打掉还能抽回来，照旧能打就打。
+        // 与 HasHostedPlayableCards 同源（同 r261/r262 的排除判据模式），同样每次重算。
+        cards = RemoveHeldKillBonusCards(wakuu, round, cards);
 
         foreach (CardModel card in cards)
         {

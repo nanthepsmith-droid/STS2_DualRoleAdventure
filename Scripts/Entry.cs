@@ -1109,7 +1109,20 @@ public partial class Entry
     //   英文 `Four Elements The Great Enemy`（FGO 某角色的宝具名，用户指定逐字照用）；
     //   风味改成「无论是工作还是游玩，都不要过于逼迫总统比较好哦。」；设置页标题与休息处【逆光】描述同步。
     //   ⚠ 代码与日志里的简写仍保留 `[四权之神]`（锚点稳定），只有玩家可见的名称/风味改了。
-    private const string BuildMarker = "Revival v1.50.2 (game v0.114.0, marker=2026-12-05-r444)";
+    // r445（2026-12-05，日志噪音）：待查-18 —— 大脑判"斩杀收益"时改读卡面**原始**文本
+    //   （`LocString.GetRawText()`），不再 `GetFormattedText()` ⇒ 不再触发 SmartFormat 的
+    //   ERROR 级 `Localization formatting error!`（r435~r436 每局 7~35 条，全是我们自己刷的）。
+    // r446（2026-12-05，用户口径 D）：**斩杀收益牌留到能斩杀再打** —— 狂宴 / 狩猎 / 贪婪之手
+    //   （以及卡面带"斩杀"的第三方牌）斩不掉任何非爪牙敌人时留在手里；① 致死线（这回合会死）照打；
+    //   ② 所有席位都留（不要求有冰淇淋/佩尔之泪）；③ 手牌只剩它也留（空过回合）。
+    //   判据 `WakuuKillBonusHoldPolicy` + `WakuuCardValue.ShouldHoldKillBonusCard`，与
+    //   `HasHostedPlayableCards` 同源（r261/r262 的排除模式，防 r422 那种空转）；锚点 `托管口径留牌等斩杀`。
+    // r447（2026-12-05，用户小改）：**只有带【消耗】的牌才留**（④）—— 消耗牌这一下不交就永久少了，
+    //   才值得等；不消耗的牌打掉还能抽回来，照旧能打就打（贪婪之手不受这条规则影响）。
+    // r448（2026-12-05，口径澄清）：④ 读的是**卡面当前关键字**（`card.Keywords`），不是按卡名判断 ——
+    //   附魔【灵魂之力】`SoulsPower.OnEnchant` 会 `RemoveKeyword(Exhaust)` ⇒ 被它去掉消耗的狂宴 / 狩猎
+    //   按"不消耗"照打；这类牌每回合每席位打一条锚点 `托管口径未留斩杀牌（当前无【消耗】…）` 供实机验证。
+    private const string BuildMarker = "Revival v1.50.2 (game v0.114.0, marker=2026-12-05-r448)";
 
     private static Harmony? _harmony;
 

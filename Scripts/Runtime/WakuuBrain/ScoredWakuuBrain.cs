@@ -270,28 +270,14 @@ internal sealed class ScoredWakuuBrain : IWakuuCombatBrain
         }
 
         Creature self = ctx.Wakuu.Creature;
-        int hp = self.CurrentHp;
-        int incoming = LocalWakuuThreatEstimate.EstimateIncomingDamage(ctx.Combat);
 
-        // 致死线：预估来袭伤害足以打穿「当前血 + 格挡」（0 血即死，所以用 >=）。
-        bool lethal = incoming > 0 && incoming >= hp + self.Block;
+        // 致死线（与 `HasHostedPlayableCards` / 留牌判据同源）：预估来袭伤害足以打穿「当前血 + 格挡」。
+        bool lethal = WakuuCardValue.IsLethalDanger(ctx.Wakuu, ctx.Combat);
 
         // 2026-12-01：斩杀收益牌只在"能斩杀**非爪牙**敌人"时加分。
         // 爪牙（IsSecondaryEnemy）会跟着主敌人一起死，为它交掉狂宴/狩猎/贪婪之手是亏的。
-        int killBonusTargetHp = -1;
-        foreach (Creature enemy in enemies)
-        {
-            if (!enemy.IsPrimaryEnemy || WakuuEnemyTargeting.IsDamageImmune(enemy))
-            {
-                continue;
-            }
-
-            int effective = Math.Max(0, enemy.CurrentHp - enemy.Block);
-            if (killBonusTargetHp < 0 || effective < killBonusTargetHp)
-            {
-                killBonusTargetHp = effective;
-            }
-        }
+        // 2026-12-05：与留牌判据共用同一份取数（`DescribeKillBonusTargetEffectiveHp`）。
+        int killBonusTargetHp = WakuuCardValue.DescribeKillBonusTargetEffectiveHp(ctx.Combat);
 
         // 2026-12-02 B：场上"被**本席位自己的**箭扎穿"的敌人数量 —— 吃扎穿的牌（BowSmack / Recall /
         // EpicRetrieval …）只有这时才有额外收益；别的席位的箭拔不回来，所以按"谁的箭"判。
@@ -312,7 +298,7 @@ internal sealed class ScoredWakuuBrain : IWakuuCombatBrain
         }
 
         return new WakuuScoreSituation(
-            playerHp: hp,
+            playerHp: self.CurrentHp,
             playerMaxHp: self.MaxHp,
             energy: ctx.Energy,
             turnNumber: ctx.TurnNumber,

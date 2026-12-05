@@ -420,10 +420,11 @@ internal static class WakuuCardScoring
 
         // 斩杀收益牌：能斩杀**非爪牙**敌人时优先把这一下交给它（狂宴 +最大生命 / 狩猎 +卡牌奖励 /
         // 贪婪之手 +金币）。爪牙会跟着主敌人一起死，不值得为它交掉斩杀牌。
+        // 2026-12-05（用户口径 D）：反过来"斩不掉就留"在候选集那一层落地
+        // （`WakuuCardValue.ShouldHoldKillBonusCard`），这里只保留"能斩 ⇒ 加分"这一半。
         if (card.HasKillBonus
             && card.Kind == WakuuScoreCardKind.Attack
-            && situation.KillBonusTargetEffectiveHp >= 0
-            && card.EstimatedDamage >= situation.KillBonusTargetEffectiveHp)
+            && WakuuKillBonusHoldPolicy.CanKill(card.EstimatedDamage, situation.KillBonusTargetEffectiveHp))
         {
             mod += KillBonusModifier;
         }
