@@ -4,6 +4,17 @@ Notable versions and key changes of `LocalMultiControl` / `DualRoleAdventure`. E
 
 ## [Unreleased]
 
+### 0.111 回补：瓦库「斩杀收益」改读原始卡面文本，不再刷 ERROR（r445 → v1.47.34）
+
+> 本节只存在于 **0.111 代码线**（`stable/0.111`）；同样的修复在 beta 线随 r445 进（未发版）。
+
+- **修复日志噪音**：瓦库大脑判断"这张牌斩杀敌人有没有额外收益"时要去读卡面描述，之前用的是
+  `GetFormattedText()` ⇒ 卡面里的 `{Damage:diff()}` 这类 SmartFormat 扩展在读取时机拿不到，
+  游戏每局会打 7~35 条 ERROR 级 `Localization formatting error!`（判读时还会被当成回归噪音）。
+  现在只读**原始**文本（`LocString.GetRawText()`），关键词判定口径不变（原版狂宴 / 狩猎 / 贪婪之手，
+  以及卡面文本带"斩杀"的第三方牌）。
+- **新增验收锚点**：`[瓦库托管] 斩杀收益按卡面文本命中：<卡名>`（每张牌只打一次）。
+
 ### 0.111 回补：基础打击/防御按稀有度识别（r434 → v1.47.33）
 
 > 本节只存在于 **0.111 代码线**（`stable/0.111`）；同样的修复在 beta 线随 r434 进（未发版）。
