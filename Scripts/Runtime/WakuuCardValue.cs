@@ -182,18 +182,28 @@ internal static class WakuuCardValue
 
             // 兜底：看卡面文本里有没有"斩杀"（用户口径：认不出机制就退化成认这三张原版牌；
             // 这里再宽一档，第三方卡只要本地化文本用同一个词也能命中）。
+            // ⚠ 必须读**原始**文本（GetRawText）：GetFormattedText 会走 SmartFormat，
+            // 卡面里的 {Damage:diff()} / {Energy:energyIcons()} 在此时机拿不到扩展 ⇒ 游戏打
+            // ERROR 级 `Localization formatting error!` 再返回原文（待查-18，r435~r436 每局 7~35 条）。
             bool detected = false;
             try
             {
-                string text = card.Description?.GetFormattedText() ?? string.Empty;
-                detected = text.Contains("斩杀", StringComparison.Ordinal);
+                string text = card.Description?.GetRawText() ?? string.Empty;
+                detected = WakuuCardTextPolicy.ContainsKillBonus(text);
             }
             catch
             {
-                // 本地化缺键 / 第三方自定义 LocString：按"没有斩杀收益"处理。
+                // 本地化缺键（GetRawText 抛 LocException）/ 第三方自定义 LocString：按"没有斩杀收益"处理。
             }
 
             _killBonusCache[entry] = detected;
+            if (detected)
+            {
+                // 验收锚点（r445）：确认这一档走的是"读原始文本"兜底，而不是上面的白名单。
+                // 每个 entry 只打一次（缓存已落），日志里 N 条 = 认出了 N 张不同的牌。
+                LocalMultiControlLogger.Info($"[瓦库托管] 斩杀收益按卡面文本命中：{entry}");
+            }
+
             return detected;
         }
         catch

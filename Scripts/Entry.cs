@@ -970,7 +970,10 @@ public partial class Entry
     //   原 `WakuuCardId.IsBasicStrikeOrDefendId(id)` 只做子串匹配 ⇒ 原版 `ULTIMATE_DEFEND`（Uncommon，
     //   11 格挡的正常牌）被当成基础防御：赌徒特酿会把它当坏牌换掉、火堆锻造会跳过它、附魔（涡旋/余烬）
     //   关键词会把它排到垫底档。现在两处调用点都改走带 rarity 的重载（与 r413 删除场景同一口径）。
-    private const string BuildMarker = "Revival v1.47.33 (game v0.111.0, marker=2026-12-03-r434-stable)";
+    // r445（2026-12-05 回补，日志噪音）：待查-18 —— 大脑判"斩杀收益"时改读卡面**原始**文本
+    //   （`LocString.GetRawText()`），不再 `GetFormattedText()` ⇒ 不再触发 SmartFormat 的
+    //   ERROR 级 `Localization formatting error!`（每局 7~35 条，全是我们自己刷的）。
+    private const string BuildMarker = "Revival v1.47.34 (game v0.111.0, marker=2026-12-05-r445-stable)";
 
     private static Harmony? _harmony;
 
