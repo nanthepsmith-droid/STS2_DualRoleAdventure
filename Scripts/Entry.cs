@@ -973,7 +973,12 @@ public partial class Entry
     // r445（2026-12-05 回补，日志噪音）：待查-18 —— 大脑判"斩杀收益"时改读卡面**原始**文本
     //   （`LocString.GetRawText()`），不再 `GetFormattedText()` ⇒ 不再触发 SmartFormat 的
     //   ERROR 级 `Localization formatting error!`（每局 7~35 条，全是我们自己刷的）。
-    private const string BuildMarker = "Revival v1.47.34 (game v0.111.0, marker=2026-12-05-r445-stable)";
+    // r448（2026-12-05 回补，用户口径 D）：**斩杀收益牌留到能斩杀再打** —— ① 斩不掉非爪牙敌人就留；
+    //   ② 致死线照打；③ 只剩它也留（空过回合）；④ 只有当前带【消耗】的牌才留
+    //   （读 `card.Keywords` 而不是卡名：附魔【灵魂之力】去掉消耗后照打）。
+    //   判据 `WakuuKillBonusHoldPolicy` + `WakuuCardValue.ShouldHoldKillBonusCard`，与
+    //   `HasHostedPlayableCards` 同源；锚点 `托管口径留牌等斩杀` / `托管口径未留斩杀牌`。
+    private const string BuildMarker = "Revival v1.47.35 (game v0.111.0, marker=2026-12-05-r448-stable)";
 
     private static Harmony? _harmony;
 
