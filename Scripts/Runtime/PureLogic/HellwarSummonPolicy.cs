@@ -67,10 +67,10 @@ internal static class HellwarSummonPolicy
     internal const int ActGainMax = 3;
 
     /// <summary>默认获得量（取中档 2：1 跟"没开"差不多，3 又偏大 ⇒ 用户可自行循环）。</summary>
-    internal const string DefaultActGainAmount = "2";
+    internal const string DefaultActGainAmount = "3";
 
     /// <summary>【分裂精神】扣血档位默认值（D13：默认 15%）。</summary>
-    internal const string DefaultSplitHpRatio = SplitHpRatio15;
+    internal const string DefaultSplitHpRatio = SplitHpRatio20;
 
     /// <summary>【分裂精神】扣血后血量下限（D13：clamp ≥1 —— 休息处把自己扣死很怪）。</summary>
     internal const decimal MinHpAfterSplit = 1m;

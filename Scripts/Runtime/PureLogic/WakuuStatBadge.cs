@@ -406,15 +406,15 @@ internal static class WakuuStatBadgeSource
     /// <summary>融合：个人与社区按「伪计数」加权合为一个抓取率（个人样本越多越主导）。</summary>
     public const string Blended = "blended";
 
-    public const string Default = PersonalOnly;
+    public const string Default = PersonalThenCommunity;
 
     public static string Normalize(string? value)
     {
         return value switch
         {
-            PersonalThenCommunity => PersonalThenCommunity,
+            PersonalOnly => PersonalOnly,
             Blended => Blended,
-            _ => PersonalOnly,
+            _ => Default,
         };
     }
 }
@@ -436,16 +436,16 @@ internal static class WakuuStatBadgeCorner
 
     public const string TopLeft = "topLeft";
 
-    public const string Default = BottomLeft;
+    public const string Default = BottomRight;
 
     public static string Normalize(string? value)
     {
         return value switch
         {
-            BottomRight => BottomRight,
+            BottomLeft => BottomLeft,
             TopRight => TopRight,
             TopLeft => TopLeft,
-            _ => BottomLeft,
+            _ => Default,
         };
     }
 }

@@ -980,7 +980,7 @@ public partial class Entry
     //   （读 `card.Keywords` 而不是卡名：附魔【灵魂之力】去掉消耗后照打）。
     //   判据 `WakuuKillBonusHoldPolicy` + `WakuuCardValue.ShouldHoldKillBonusCard`，与
     //   `HasHostedPlayableCards` 同源；锚点 `托管口径留牌等斩杀` / `托管口径未留斩杀牌`。
-    private const string BuildMarker = "Revival v1.47.38 (game v0.111.0, marker=2026-12-05-r451-stable)";
+    private const string BuildMarker = "Revival v1.47.39 (game v0.111.0, marker=2026-12-06-r452-stable)";
 
     private static Harmony? _harmony;
 
