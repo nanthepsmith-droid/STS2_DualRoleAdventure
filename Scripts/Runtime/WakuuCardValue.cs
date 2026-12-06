@@ -34,6 +34,12 @@ internal static class WakuuCardValue
     /// <summary>护腕：每场战斗第一张格挡牌翻倍（用掉后 `Status` 变 Normal）。</summary>
     private const string VambraceRelic = "VAMBRACE";
 
+    /// <summary>钢笔尖：每第 10 张攻击牌双倍伤害（蓄满时 `Status == Active`）。</summary>
+    private const string PenNibRelic = "PEN_NIB";
+
+    /// <summary>X 化合物：X 费牌的效果数值 +2（`ChemicalX.ModifyXValue`）。</summary>
+    private const string ChemicalXRelic = "CHEMICAL_X";
+
     /// <summary>原版三张"斩杀时有额外收益"的牌（用户 2026-12-01 点名）。</summary>
     private static readonly HashSet<string> KnownKillBonusCards = new(StringComparer.Ordinal)
     {
@@ -83,11 +89,15 @@ internal static class WakuuCardValue
     // ------------------------------------------------------------------
 
     /// <summary>
-    /// 对单个目标的粗估伤害 = (卡面伤害含附魔 + 力量) × 段数。
+    /// 对单个目标的粗估伤害 = (卡面伤害含附魔 + 力量) × **虚弱/易伤修正** × 段数。
     /// ⚠ 一律走 <see cref="WakuuCardVarReader"/>：`DynamicVars.Damage` / `.Repeat` 是硬转型访问器，
     /// 第三方卡把同名变量声明成别的类型就会抛（猪猪 mod `PIG_MULTI_SHOT` 的 Repeat，见 BUG-30）。
     /// </summary>
-    internal static int EstimateDamage(CardModel card, Player owner, bool enemiesIntangible)
+    /// <param name="target">
+    /// 这张牌**打算打的目标**（r453 方案 A1）：带易伤时伤害按 ×1.5 估。传 null 表示不针对具体目标
+    /// （不看易伤）—— 供"还没选目标"的调用方使用。
+    /// </param>
+    internal static int EstimateDamage(CardModel card, Player owner, bool enemiesIntangible, Creature? target = null)
     {
         if (!WakuuCardVarReader.TryReadEnchantedInt(card, "Damage", out int perHit))
         {
@@ -98,16 +108,27 @@ internal static class WakuuCardValue
             WakuuCardVarReader.TryReadInt(card, "Repeat", out int repeat),
             repeat);
 
+        // 无实体：原版先把伤害乘完再 Cap 成 1 点/段 ⇒ 修正与否结果都是 1 点/段，不做乘法。
         if (enemiesIntangible)
         {
             return Math.Max(0, hits);
         }
 
         int strength = owner.Creature.GetPowerAmount<StrengthPower>();
-        return WakuuVarMath.EstimateAttackDamage(perHit, strength, hits);
+        int deliveredPerHit = WakuuCombatModifiers.AttackPerHit(
+            perHit,
+            strength,
+            attackerWeak: IsAttackerWeak(owner),
+            targetVulnerable: IsVulnerable(target),
+            // 2026-12-06 用户口径：活力在**每一段命中**都加一次（原版 `VigorPower.ModifyDamageAdditive`
+            // 对同一条 AttackCommand 的每次伤害结算都生效，整张牌结束才扣）⇒ 多段攻击天然吃 N 份。
+            vigor: GetVigorAmount(owner),
+            // 钢笔尖：第 10 张攻击牌 ×2；只对攻击牌生效（技能牌上的伤害不触发）。
+            damageDoubled: card.Type == CardType.Attack && IsPenNibPrimed(owner));
+        return Math.Max(0, deliveredPerHit * hits);
     }
 
-    /// <summary>粗估格挡 = 卡面格挡（含附魔）+ 敏捷。</summary>
+    /// <summary>粗估格挡 = 卡面格挡（含附魔）+ 敏捷，再乘**脆弱**修正（×0.75）。</summary>
     internal static int EstimateBlock(CardModel card, Player owner)
     {
         if (!WakuuCardVarReader.TryReadEnchantedInt(card, "Block", out int baseBlock))
@@ -116,7 +137,144 @@ internal static class WakuuCardValue
         }
 
         int dexterity = owner.Creature.GetPowerAmount<DexterityPower>();
-        return WakuuVarMath.EstimateBlockGain(baseBlock, dexterity);
+        return WakuuCombatModifiers.BlockGain(baseBlock, dexterity, ownerFrail: IsFrail(owner));
+    }
+
+    // ------------------------------------------------------------------
+    // hook 状态读取（r453 方案 A1：只用于估值，读不到就按"没有该状态"处理）
+    // ------------------------------------------------------------------
+
+    /// <summary>攻击者身上有【虚弱】（造成攻击伤害 ×0.75）。</summary>
+    internal static bool IsAttackerWeak(Player owner)
+    {
+        try
+        {
+            return owner.Creature.GetPowerAmount<WeakPower>() > 0;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    /// <summary>目标身上有【易伤】（受到攻击伤害 ×1.5）。</summary>
+    internal static bool IsVulnerable(Creature? target)
+    {
+        if (target == null)
+        {
+            return false;
+        }
+
+        try
+        {
+            return target.GetPowerAmount<VulnerablePower>() > 0;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    /// <summary>自身有【脆弱】（获得格挡 ×0.75）。</summary>
+    internal static bool IsFrail(Player owner)
+    {
+        try
+        {
+            return owner.Creature.GetPowerAmount<FrailPower>() > 0;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    /// <summary>身上的【活力】层数（每层给**每一段**攻击 +1 伤害，整张牌结束才扣掉）。</summary>
+    internal static int GetVigorAmount(Player owner)
+    {
+        try
+        {
+            return Math.Max(0, owner.Creature.GetPowerAmount<VigorPower>());
+        }
+        catch
+        {
+            return 0;
+        }
+    }
+
+    /// <summary>
+    /// 【钢笔尖】是否**已经蓄满**（第 10 张攻击牌即将打出 ⇒ 这张攻击牌双倍伤害）。
+    /// 原版 `PenNib.UpdateDisplay` 在 `AttacksPlayed == 9` 时把 `Status` 置为 `Active`
+    /// （打出第 10 张后计数归零、状态回 `Normal`）⇒ 判据只看状态，不反射私有字段。
+    /// </summary>
+    internal static bool IsPenNibPrimed(Player owner)
+    {
+        try
+        {
+            foreach (RelicModel relic in owner.Relics)
+            {
+                if (relic?.Id.Entry == PenNibRelic && relic.Status == RelicStatus.Active)
+                {
+                    return true;
+                }
+            }
+        }
+        catch
+        {
+            // 第三方遗物读取出问题 ⇒ 按"没蓄满"处理（只影响估值，绝不阻塞出牌）。
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// 这张牌是不是"**X 费攻击牌，且此刻 X = 0**"（没能量、也没有【X 化合物】）。
+    /// 2026-12-06 用户口径：X 费攻击（如【串刺】）在 X=0 时打出去 0 伤害，白花牌、白占出牌配额。
+    /// X 的取值与游戏同源：`GetAmountToSpend()`（X 费 = 当前能量）+【X 化合物】的 +2（`ModifyXValue`）。
+    /// </summary>
+    internal static bool IsZeroValueXCostAttack(CardModel card, Player owner)
+    {
+        try
+        {
+            if (!card.EnergyCost.CostsX || card.Type != CardType.Attack)
+            {
+                return false;
+            }
+
+            return ResolveHostedXValue(card, owner) <= 0;
+        }
+        catch
+        {
+            // 第三方卡的费用读不出来 ⇒ 不拦（宁可照旧能打就打，也不要因为估值把牌扣死）。
+            return false;
+        }
+    }
+
+    /// <summary>托管侧估算的 X 值（能量 + 【X 化合物】加成），用于"零 X 不打"判据与日志。</summary>
+    internal static int ResolveHostedXValue(CardModel card, Player owner)
+    {
+        int energy = card.EnergyCost.GetAmountToSpend();
+        return Math.Max(0, energy + ChemicalXBonus(owner));
+    }
+
+    /// <summary>【X 化合物】给 X 费牌加的数值（原版 `ChemicalX.Increase` 默认 2）。</summary>
+    private static int ChemicalXBonus(Player owner)
+    {
+        try
+        {
+            foreach (RelicModel relic in owner.Relics)
+            {
+                if (relic?.Id.Entry == ChemicalXRelic)
+                {
+                    return 2;
+                }
+            }
+        }
+        catch
+        {
+            // 读不到就按没有处理（只会让"零 X 不打"更保守地生效）。
+        }
+
+        return 0;
     }
 
     // ------------------------------------------------------------------
@@ -401,7 +559,10 @@ internal static class WakuuCardValue
 
             // 伤害读数拿不到（第三方卡没有 Damage 变量 / 类型不符）时按"照打"处理：
             // 留牌规则只在**能算出伤害**时才敢下判断，否则会把一张永远"斩不掉"的牌扣死在手里。
-            int estimatedDamage = EstimateDamage(card, owner, AreAllHittableEnemiesAttackWasted(combatState));
+            // r453：伤害按**斩杀目标**（最薄血的非爪牙）现算 —— 目标带易伤时 ×1.5，否则"能斩杀"会被
+            // 判成"斩不掉"而白白留牌（与评分大脑的 kill 窗口口径一致）。
+            Creature? killTarget = DescribeKillBonusTarget(combatState);
+            int estimatedDamage = EstimateDamage(card, owner, AreAllHittableEnemiesAttackWasted(combatState), killTarget);
             if (estimatedDamage <= 0)
             {
                 return false;
@@ -412,7 +573,7 @@ internal static class WakuuCardValue
                 isAttack: true,
                 consumes: true,
                 estimatedDamage: estimatedDamage,
-                targetEffectiveHp: DescribeKillBonusTargetEffectiveHp(combatState),
+                targetEffectiveHp: EffectiveHpOf(killTarget),
                 lethalDanger: IsLethalDanger(owner, combatState));
         }
         catch
@@ -462,17 +623,19 @@ internal static class WakuuCardValue
     }
 
     /// <summary>
-    /// 最薄血的**非爪牙**且打得动的敌人的有效血量（当前血 - 格挡）；没有这样的敌人时 -1。
-    /// 与评分大脑的 `KillBonusTargetEffectiveHp` 同一口径（r428 用户口径：爪牙会跟着主敌人死，不值得为它留牌）。
+    /// 最薄血的**非爪牙**且打得动的敌人（当前血 - 格挡最小）；没有这样的敌人时 null。
+    /// 与 <see cref="DescribeKillBonusTargetEffectiveHp"/> 同一口径 —— 拆成"目标 + 血量"两份，
+    /// 是为了让伤害估值能按**这个目标身上的易伤**算（r453）。
     /// </summary>
-    internal static int DescribeKillBonusTargetEffectiveHp(ICombatState? combatState)
+    internal static Creature? DescribeKillBonusTarget(ICombatState? combatState)
     {
         if (combatState == null)
         {
-            return -1;
+            return null;
         }
 
-        int best = -1;
+        Creature? best = null;
+        int bestEffective = -1;
         foreach (Creature enemy in combatState.HittableEnemies)
         {
             if (enemy == null
@@ -484,13 +647,29 @@ internal static class WakuuCardValue
             }
 
             int effective = Math.Max(0, enemy.CurrentHp - enemy.Block);
-            if (best < 0 || effective < best)
+            if (bestEffective < 0 || effective < bestEffective)
             {
-                best = effective;
+                bestEffective = effective;
+                best = enemy;
             }
         }
 
         return best;
+    }
+
+    /// <summary>敌人的有效血量（当前血 - 格挡）；null ⇒ -1。</summary>
+    internal static int EffectiveHpOf(Creature? enemy)
+    {
+        return enemy == null ? -1 : Math.Max(0, enemy.CurrentHp - enemy.Block);
+    }
+
+    /// <summary>
+    /// 最薄血的**非爪牙**且打得动的敌人的有效血量（当前血 - 格挡）；没有这样的敌人时 -1。
+    /// 与评分大脑的 `KillBonusTargetEffectiveHp` 同一口径（r428 用户口径：爪牙会跟着主敌人死，不值得为它留牌）。
+    /// </summary>
+    internal static int DescribeKillBonusTargetEffectiveHp(ICombatState? combatState)
+    {
+        return EffectiveHpOf(DescribeKillBonusTarget(combatState));
     }
 
     /// <summary>

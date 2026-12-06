@@ -171,4 +171,55 @@ public class WakuuTargetPickingTests
                 new List<int> { 5, 6 }),
             Is.EqualTo(-1));
     }
+
+    // ------------------------------------------------------------------
+    // r453 方案 A1：每个敌人各自一份伤害估值（目标带易伤 ⇒ 同一张牌打出更高伤害）
+    // ------------------------------------------------------------------
+
+    [Test]
+    public void 逐敌伤害_易伤目标现在能斩杀_优先进攻它()
+    {
+        // 有效血量 30 / 12；基础伤害 10。只有第 2 个带易伤 ⇒ 对它 15 能杀。
+        int index = WakuuTargetPicking.PickEnemyIndex(
+            enemyEffectiveHp: new List<int> { 30, 12 },
+            estimatedDamages: new List<int> { 10, 15 });
+
+        Assert.That(index, Is.EqualTo(1));
+    }
+
+    [Test]
+    public void 逐敌伤害_都打不死时仍集火有效血量最低的()
+    {
+        int index = WakuuTargetPicking.PickEnemyIndex(
+            enemyEffectiveHp: new List<int> { 30, 12, 40 },
+            estimatedDamages: new List<int> { 5, 5, 5 });
+
+        Assert.That(index, Is.EqualTo(1));
+    }
+
+    [Test]
+    public void 逐敌伤害_伤害表短于血量表时按零伤害处理不抛()
+    {
+        // 只有第 1 个敌人有伤害估值（10，打不死 30）；第 2 个缺估值 ⇒ 按 0 处理，也打不死 5
+        // ⇒ 回落到集火：有效血量最低的仍是第 2 个。
+        int index = WakuuTargetPicking.PickEnemyIndex(
+            enemyEffectiveHp: new List<int> { 30, 5 },
+            estimatedDamages: new List<int> { 10 });
+
+        Assert.That(index, Is.EqualTo(1));
+    }
+
+    [Test]
+    public void 逐敌伤害_空表返回负一()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                WakuuTargetPicking.PickEnemyIndex(new List<int>(), new List<int>()),
+                Is.EqualTo(-1));
+            Assert.That(
+                WakuuTargetPicking.PickEnemyIndex(null!, new List<int> { 1 }),
+                Is.EqualTo(-1));
+        });
+    }
 }

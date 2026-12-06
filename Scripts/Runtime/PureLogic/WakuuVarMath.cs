@@ -17,13 +17,21 @@ internal static class WakuuVarMath
         return hasVar ? Math.Max(1, rawValue) : 1;
     }
 
-    /// <summary>攻击粗估伤害 =（卡面伤害含附魔 + 力量）× 段数，不为负。</summary>
+    /// <summary>
+    /// 攻击粗估伤害 =（卡面伤害含附魔 + 力量）× 段数，不为负。
+    /// ⚠ r453 起**估值链**改走 <see cref="WakuuCombatModifiers.AttackPerHit"/>（多算虚弱/易伤乘法、每段截断）；
+    /// 本函数保留为"没有任何 hook 修正"的基线口径与旧单测锚点。
+    /// </summary>
     public static int EstimateAttackDamage(int enchantedDamage, int strength, int hits)
     {
         return Math.Max(0, (enchantedDamage + strength) * hits);
     }
 
-    /// <summary>格挡收益 = 卡面格挡（含附魔）+ 敏捷，不为负。</summary>
+    /// <summary>
+    /// 格挡收益 = 卡面格挡（含附魔）+ 敏捷，不为负。
+    /// ⚠ r453 起估值链走 <see cref="WakuuCombatModifiers.BlockGain"/>（多算脆弱 ×0.75）；
+    /// 本函数保留为"没有脆弱"的基线口径与旧单测锚点。
+    /// </summary>
     public static int EstimateBlockGain(int enchantedBlock, int dexterity)
     {
         return Math.Max(0, enchantedBlock + dexterity);

@@ -381,7 +381,23 @@ internal static class NRestSiteRoomReadyPatch
 
         if (!switchedToPrimary)
         {
-            LocalMultiControlRuntime.SwitchControlledPlayerTo(LocalSelfCoopContext.PrimaryPlayerId, $"rest-site-enter-primary-{attempt}");
+            // 2026-12-06 用户反馈：进入火堆时若「第一个玩家」是**瓦库托管席位**（`PrimaryPlayerId`），
+            // 强制切过去会把视角从进火堆前的位置拽走 —— 而这一席的选项本来就会自动作答，
+            // 切过去既没东西可点、又会看到空选项列表（日志：`options=0, localOptions=0`）。
+            // 所以：主玩家是瓦库时**保持进火堆前的视角**；只有主玩家是真人（非托管）时才照旧切过去。
+            ulong primaryPlayerId = LocalSelfCoopContext.PrimaryPlayerId;
+            ulong? currentSeat = LocalSeatSource.ContextSeatId();
+            if (LocalSelfCoopContext.IsWakuuEnabled(primaryPlayerId) && currentSeat.HasValue)
+            {
+                LocalMultiControlLogger.Info(
+                    $"休息区进入不强制切到瓦库主玩家（保持进火堆前的视角）: primary={primaryPlayerId}, "
+                    + $"current={currentSeat.Value}, attempt={attempt}");
+            }
+            else
+            {
+                LocalMultiControlRuntime.SwitchControlledPlayerTo(primaryPlayerId, $"rest-site-enter-primary-{attempt}");
+            }
+
             switchedToPrimary = true;
         }
 

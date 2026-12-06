@@ -510,6 +510,11 @@ internal static class LocalWakuuRelicRuntime
         {
             _killBonusHoldLogged.Remove(key);
         }
+
+        foreach (string key in _zeroXCostSkipLogged.Where((key) => !key.StartsWith(prefix, StringComparison.Ordinal)).ToList())
+        {
+            _zeroXCostSkipLogged.Remove(key);
+        }
     }
 
     /// <summary>
@@ -1254,6 +1259,15 @@ internal static class LocalWakuuRelicRuntime
     /// </summary>
     internal static bool HasHostedPlayableCards(Player player, int round)
     {
+        // r454（2026-12-06 实机）：**这一席本回合已经结束回合**（含【虚空形态】这类卡牌强制的
+        // `PlayerCmd.EndTurn(canBackOut: false)`）时，手牌还在但已经不能打了 ——
+        // 不算"有活干"，否则全瓦库收口 / 结束回合门会被它永久挡住（日志：
+        // `全瓦库局自动收口未触发: reason=HostedSeatHasPlayableCard`，阻止=[…:has-playable]）。
+        if (CombatManager.Instance.IsPlayerReadyToEndTurn(player))
+        {
+            return false;
+        }
+
         CardPile? handPile = PileType.Hand.GetPile(player);
         if (handPile == null)
         {
@@ -1277,6 +1291,8 @@ internal static class LocalWakuuRelicRuntime
                 && !ShouldHoldForEnergy(player, hold, card)
                 // 2026-12-02 A：愚者"没有箭"时射击牌打出去什么都不结算（箭可能这回合内回来）。
                 && !WakuuCardValue.IsShootWithoutArrow(card, player)
+                // 2026-12-06：X 费攻击牌 X=0（没能量、也没【X 化合物】）打出去 0 伤害 ⇒ 不算"有活干"。
+                && !WakuuCardValue.IsZeroValueXCostAttack(card, player)
                 // 2026-12-05 D：**带【消耗】的**斩杀收益牌斩不掉时留着不打（口径 ①③④；致死线时这里会放行）。
                 && !WakuuCardValue.ShouldHoldKillBonusCard(player, card, seatCombat))
             {
@@ -1292,6 +1308,8 @@ internal static class LocalWakuuRelicRuntime
             RemoveNoArrowShootCards(player, round, handPile.Cards);
             // 同上：留牌判据也必须留痕，否则"整回合一张没出"分不清是规则还是漏打。
             RemoveHeldKillBonusCards(player, round, handPile.Cards);
+            // r454：零 X 攻击牌被跳过的留痕（同一条口径）。
+            RemoveZeroValueXCostCards(player, round, handPile.Cards);
         }
 
         return anyPlayable;
@@ -1415,6 +1433,54 @@ internal static class LocalWakuuRelicRuntime
     }
 
     /// <summary>
+    /// 把"**X 费攻击牌且 X = 0**"（没能量、也没【X 化合物】）从候选集里剔除（2026-12-06 用户口径）。
+    /// 这类牌打出去 0 伤害，白花一张牌、白占一次出牌配额（如【串刺】的 X 段命中）。
+    /// 与 <see cref="HasHostedPlayableCards"/> 同源；没有这类牌时零拷贝返回原列表，并打一条按 `回合:席位` 去重的锚点。
+    /// </summary>
+    private static IReadOnlyList<CardModel> RemoveZeroValueXCostCards(Player wakuu, int round, IReadOnlyList<CardModel> cards)
+    {
+        List<CardModel>? kept = null;
+        List<string>? skipped = null;
+        for (int i = 0; i < cards.Count; i++)
+        {
+            CardModel card = cards[i];
+            if (!WakuuCardValue.IsZeroValueXCostAttack(card, wakuu))
+            {
+                kept?.Add(card);
+                continue;
+            }
+
+            (skipped ??= new List<string>()).Add($"{card.Id.Entry}(X=0)");
+            if (kept == null)
+            {
+                kept = new List<CardModel>(cards.Count);
+                for (int j = 0; j < i; j++)
+                {
+                    kept.Add(cards[j]);
+                }
+            }
+        }
+
+        if (kept == null)
+        {
+            return cards;
+        }
+
+        string key = $"{round}:{wakuu.NetId}";
+        if (_zeroXCostSkipLogged.Add(key))
+        {
+            LocalMultiControlLogger.Info(
+                $"托管口径跳过零 X 攻击牌（能量=0 且无【X 化合物】，打出去 0 伤害）: player={wakuu.NetId}, round={round}, "
+                + $"跳过={skipped!.Count}张[{string.Join(", ", skipped)}], 手牌={cards.Count}");
+        }
+
+        return kept;
+    }
+
+    /// <summary>零 X 攻击牌跳过日志的去重键（`回合:席位`）。</summary>
+    private static readonly HashSet<string> _zeroXCostSkipLogged = new();
+
+    /// <summary>
     /// 能量保留判据的统一入口（大脑与 <see cref="HasHostedPlayableCards"/> 共用）。
     /// 只在 `vakuuBrain=scored` 且身上有冰淇淋 / 佩尔之泪时生效，其余情况恒 false（行为零变化）。
     /// </summary>
@@ -1477,6 +1543,9 @@ internal static class LocalWakuuRelicRuntime
         // 等能斩杀那回合再交；不消耗的牌打掉还能抽回来，照旧能打就打。
         // 与 HasHostedPlayableCards 同源（同 r261/r262 的排除判据模式），同样每次重算。
         cards = RemoveHeldKillBonusCards(wakuu, round, cards);
+
+        // 2026-12-06：X 费攻击牌 X=0（没能量、也没【X 化合物】）⇒ 0 伤害，不喂给大脑（同上，两处同源）。
+        cards = RemoveZeroValueXCostCards(wakuu, round, cards);
 
         foreach (CardModel card in cards)
         {

@@ -543,4 +543,179 @@ public class WakuuCardScoringTests
             WakuuCardScoring.PickBestIndex(new[] { impaleCard, killer }, impaled),
             Is.EqualTo(1));
     }
+
+    // ------------------------------------------------------------------
+    // 2026-12-06 用户口径：群怪时**群攻牌的分数应当高于单体牌**（按"额外目标吃到的伤害"计价）
+    // ------------------------------------------------------------------
+
+    [Test]
+    public void 群攻_多敌人且打不死时_分数高于同伤单体()
+    {
+        WakuuScoreSituation situation = Calm(enemyCount: 3, weakestEffectiveHp: 20);
+        int aoe = WakuuCardScoring.Score(
+            Card(kind: WakuuScoreCardKind.Attack, cost: 1, targetKind: WakuuScoreTargetKind.AllEnemies, damage: 6),
+            situation);
+        int single = WakuuCardScoring.Score(
+            Card(kind: WakuuScoreCardKind.Attack, cost: 1, targetKind: WakuuScoreTargetKind.AnyEnemy, damage: 6),
+            situation);
+
+        Assert.That(aoe, Is.GreaterThan(single));
+    }
+
+    [Test]
+    public void 群攻_敌人数越多加分越高()
+    {
+        WakuuScoreInput aoe = Card(
+            kind: WakuuScoreCardKind.Attack, cost: 1, targetKind: WakuuScoreTargetKind.AllEnemies, damage: 6);
+
+        int two = WakuuCardScoring.Score(aoe, Calm(enemyCount: 2, weakestEffectiveHp: 30));
+        int four = WakuuCardScoring.Score(aoe, Calm(enemyCount: 4, weakestEffectiveHp: 30));
+
+        Assert.That(four, Is.GreaterThan(two));
+    }
+
+    [Test]
+    public void 群攻_只有单体牌能斩杀时_单体牌仍应更高()
+    {
+        // 用户口径的例外：这一下能收掉一个敌人（+20 攻击窗口 +40 补刀 +10 集火）时，
+        // 单体牌仍然压过群攻（"斩杀 > 铺伤害"）。
+        // ⚠ 如果群攻**也**能打死最薄血的敌人，它应当更高（既收人头又打其余敌人）—— 见下一个用例。
+        WakuuScoreSituation situation = Calm(enemyCount: 3, weakestEffectiveHp: 5);
+        int aoe = WakuuCardScoring.Score(
+            Card(kind: WakuuScoreCardKind.Attack, cost: 1, targetKind: WakuuScoreTargetKind.AllEnemies, damage: 3),
+            situation);
+        int single = WakuuCardScoring.Score(
+            Card(kind: WakuuScoreCardKind.Attack, cost: 1, targetKind: WakuuScoreTargetKind.AnyEnemy, damage: 10),
+            situation);
+
+        Assert.That(single, Is.GreaterThan(aoe));
+    }
+
+    [Test]
+    public void 群攻_自己也能斩杀时_分数高于单体()
+    {
+        // 群攻同样打得到最薄血的敌人 ⇒ 击杀那几档它也能拿，再叠加额外目标伤害。
+        WakuuScoreSituation situation = Calm(enemyCount: 3, weakestEffectiveHp: 5);
+        int aoe = WakuuCardScoring.Score(
+            Card(kind: WakuuScoreCardKind.Attack, cost: 1, targetKind: WakuuScoreTargetKind.AllEnemies, damage: 6),
+            situation);
+        int single = WakuuCardScoring.Score(
+            Card(kind: WakuuScoreCardKind.Attack, cost: 1, targetKind: WakuuScoreTargetKind.AnyEnemy, damage: 6),
+            situation);
+
+        Assert.That(aoe, Is.GreaterThan(single));
+    }
+
+    // ------------------------------------------------------------------
+    // 2026-12-06 用户口径：钢笔尖蓄满时优先"伤害最高"的攻击牌；有活力时优先多段攻击
+    // ------------------------------------------------------------------
+
+    [Test]
+    public void 钢笔尖蓄满时_高伤攻击牌分数更高()
+    {
+        WakuuScoreSituation primed = new(80, 80, 3, 2, 1, 30, false, penNibPrimed: true);
+        int small = WakuuCardScoring.Score(
+            Card(kind: WakuuScoreCardKind.Attack, cost: 1, targetKind: WakuuScoreTargetKind.AnyEnemy, damage: 10),
+            primed);
+        int big = WakuuCardScoring.Score(
+            Card(kind: WakuuScoreCardKind.Attack, cost: 1, targetKind: WakuuScoreTargetKind.AnyEnemy, damage: 24),
+            primed);
+
+        Assert.That(big, Is.GreaterThan(small));
+    }
+
+    [Test]
+    public void 没有钢笔尖时_伤害加成封顶会把差距抹平()
+    {
+        // 对照：没有蓄满时"伤害加成"封顶 15，20 与 24 的分数相同（说明上面那条确实是钢笔尖那一档带来的）。
+        WakuuScoreSituation calm = Calm(weakestEffectiveHp: 30);
+        int small = WakuuCardScoring.Score(
+            Card(kind: WakuuScoreCardKind.Attack, cost: 1, targetKind: WakuuScoreTargetKind.AnyEnemy, damage: 20),
+            calm);
+        int big = WakuuCardScoring.Score(
+            Card(kind: WakuuScoreCardKind.Attack, cost: 1, targetKind: WakuuScoreTargetKind.AnyEnemy, damage: 24),
+            calm);
+
+        Assert.That(big, Is.EqualTo(small));
+    }
+
+    [Test]
+    public void 有活力时_多段攻击牌分数更高()
+    {
+        WakuuScoreSituation vigor = new(80, 80, 3, 2, 1, 30, false, vigorAmount: 6);
+        WakuuScoreInput multi = new(
+            WakuuScoreCardKind.Attack, 1, false, false, WakuuScoreKeywords.None,
+            WakuuScoreTargetKind.AnyEnemy, 12, 0, hitCount: 3);
+        WakuuScoreInput single = new(
+            WakuuScoreCardKind.Attack, 1, false, false, WakuuScoreKeywords.None,
+            WakuuScoreTargetKind.AnyEnemy, 12, 0, hitCount: 1);
+
+        Assert.That(WakuuCardScoring.Score(multi, vigor), Is.GreaterThan(WakuuCardScoring.Score(single, vigor)));
+    }
+
+    [Test]
+    public void 没有活力时_段数不额外加分()
+    {
+        WakuuScoreSituation calm = Calm(weakestEffectiveHp: 30);
+        WakuuScoreInput multi = new(
+            WakuuScoreCardKind.Attack, 1, false, false, WakuuScoreKeywords.None,
+            WakuuScoreTargetKind.AnyEnemy, 12, 0, hitCount: 3);
+        WakuuScoreInput single = new(
+            WakuuScoreCardKind.Attack, 1, false, false, WakuuScoreKeywords.None,
+            WakuuScoreTargetKind.AnyEnemy, 12, 0, hitCount: 1);
+
+        Assert.That(WakuuCardScoring.Score(multi, calm), Is.EqualTo(WakuuCardScoring.Score(single, calm)));
+    }
+
+    // ------------------------------------------------------------------
+    // 2026-12-06 实机（`瓦库群攻未选: 群攻=[WHIRLWIND:107], 选中=[INFERNO:75]`）：
+    // X 费群攻分数更高却被"X 费最后打"整条挡掉 ⇒ 群怪时永远轮不到它。
+    // 口径：X 费仍最后打，但**群怪（敌人数 ≥ 2）时的群攻 X 费牌**参与比选。
+    // ------------------------------------------------------------------
+
+    [Test]
+    public void 群怪时_X费群攻牌不再被延后_分数高就会被选中()
+    {
+        WakuuScoreSituation two = Calm(enemyCount: 2, weakestEffectiveHp: 30);
+        WakuuScoreInput xAoe = Card(
+            kind: WakuuScoreCardKind.Attack, cost: 3, isXCost: true,
+            targetKind: WakuuScoreTargetKind.AllEnemies, damage: 8);
+        WakuuScoreInput single = Card(
+            kind: WakuuScoreCardKind.Attack, cost: 1,
+            targetKind: WakuuScoreTargetKind.AnyEnemy, damage: 8);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(WakuuCardScoring.Score(xAoe, two), Is.GreaterThan(WakuuCardScoring.Score(single, two)));
+            Assert.That(WakuuCardScoring.PickBestIndex(new[] { single, xAoe }, two), Is.EqualTo(1));
+        });
+    }
+
+    [Test]
+    public void 单个敌人时_X费群攻牌仍然最后打()
+    {
+        WakuuScoreSituation one = Calm(enemyCount: 1, weakestEffectiveHp: 30);
+        WakuuScoreInput xAoe = Card(
+            kind: WakuuScoreCardKind.Attack, cost: 3, isXCost: true,
+            targetKind: WakuuScoreTargetKind.AllEnemies, damage: 8);
+        WakuuScoreInput single = Card(
+            kind: WakuuScoreCardKind.Attack, cost: 1,
+            targetKind: WakuuScoreTargetKind.AnyEnemy, damage: 8);
+
+        Assert.That(WakuuCardScoring.PickBestIndex(new[] { xAoe, single }, one), Is.EqualTo(1));
+    }
+
+    [Test]
+    public void 群怪时_X费单体牌仍然最后打()
+    {
+        WakuuScoreSituation two = Calm(enemyCount: 2, weakestEffectiveHp: 30);
+        WakuuScoreInput xSingle = Card(
+            kind: WakuuScoreCardKind.Attack, cost: 3, isXCost: true,
+            targetKind: WakuuScoreTargetKind.AnyEnemy, damage: 8);
+        WakuuScoreInput normal = Card(
+            kind: WakuuScoreCardKind.Attack, cost: 1,
+            targetKind: WakuuScoreTargetKind.AnyEnemy, damage: 6);
+
+        Assert.That(WakuuCardScoring.PickBestIndex(new[] { xSingle, normal }, two), Is.EqualTo(1));
+    }
 }

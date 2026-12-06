@@ -80,7 +80,8 @@ internal readonly struct WakuuScoreInput
         WakuuScoreRarity rarity = WakuuScoreRarity.Unknown,
         bool hasNonDamageEffect = false,
         bool hasKillBonus = false,
-        bool hasImpaleBonus = false)
+        bool hasImpaleBonus = false,
+        int hitCount = 1)
     {
         Kind = kind;
         Cost = cost;
@@ -94,6 +95,7 @@ internal readonly struct WakuuScoreInput
         HasNonDamageEffect = hasNonDamageEffect;
         HasKillBonus = hasKillBonus;
         HasImpaleBonus = hasImpaleBonus;
+        HitCount = hitCount;
     }
 
     public WakuuScoreCardKind Kind { get; }
@@ -140,6 +142,12 @@ internal readonly struct WakuuScoreInput
     /// EpicRetrieval / WahHammer）。只在"场上有本席位自己的箭扎着的敌人"时加分（2026-12-02 用户口径 B）。
     /// </summary>
     public bool HasImpaleBonus { get; }
+
+    /// <summary>
+    /// 段数（原版 `Repeat`；没有该变量 = 1）。只用于"有活力时优先多段攻击"的估值
+    /// （2026-12-06 用户口径：活力在每一段命中上都加一次）。
+    /// </summary>
+    public int HitCount { get; }
 }
 
 /// <summary>战场态势（评分用的标量快照，全部由 <c>ScoredWakuuBrain</c> 现算）。</summary>
@@ -157,7 +165,9 @@ internal readonly struct WakuuScoreSituation
         bool allEnemiesDamageImmune = false,
         bool blockAmplified = false,
         int killBonusTargetEffectiveHp = -1,
-        int impaledByOwnerEnemyCount = 0)
+        int impaledByOwnerEnemyCount = 0,
+        int vigorAmount = 0,
+        bool penNibPrimed = false)
     {
         PlayerHp = playerHp;
         PlayerMaxHp = playerMaxHp;
@@ -171,6 +181,8 @@ internal readonly struct WakuuScoreSituation
         BlockAmplified = blockAmplified;
         KillBonusTargetEffectiveHp = killBonusTargetEffectiveHp;
         ImpaledByOwnerEnemyCount = impaledByOwnerEnemyCount;
+        VigorAmount = vigorAmount;
+        PenNibPrimed = penNibPrimed;
     }
 
     public int PlayerHp { get; }
@@ -225,6 +237,18 @@ internal readonly struct WakuuScoreSituation
     /// 别的席位扎的箭拔不回来、也不触发本席位的追加效果，所以不算。
     /// </summary>
     public int ImpaledByOwnerEnemyCount { get; }
+
+    /// <summary>
+    /// 身上【活力】的层数（0 = 没有）。活力在**每一段命中**上都加一次 ⇒ 多段攻击能把一份活力吃成 N 份
+    /// （2026-12-06 用户口径：有活力时尽量先打多段攻击）。
+    /// </summary>
+    public int VigorAmount { get; }
+
+    /// <summary>
+    /// 【钢笔尖】已蓄满（下一张攻击牌 ×2，2026-12-06 用户口径）：此时应当把这一下交给**伤害最高**的攻击牌，
+    /// 致死线 / 补刀判断也按翻倍后的伤害算。
+    /// </summary>
+    public bool PenNibPrimed { get; }
 }
 
 /// <summary>
@@ -291,6 +315,27 @@ internal static class WakuuCardScoring
     /// 与用户口径「能斩杀 &gt; 扎穿」一致（确认口径在 TODO §候选加法 B）。
     /// </summary>
     private const int ImpaleBonusModifier = 25;
+
+    /// <summary>群攻牌的基础加分（2026-12-06 用户口径：群怪时群攻要压过单体牌）。</summary>
+    private const int AoEBaseBonus = 15;
+
+    /// <summary>群攻牌每多一个敌人的加分。</summary>
+    private const int AoEPerExtraEnemyBonus = 5;
+
+    /// <summary>群攻牌"额外目标伤害"的加分上限（避免高伤群攻把线性总分撑爆）。</summary>
+    private const int AoEExtraTargetDamageCap = 15;
+
+    /// <summary>
+    /// 钢笔尖蓄满时给攻击牌的加分上限（2026-12-06 用户口径：这一下尽量交给伤害最高的攻击牌）。
+    /// 与"伤害加成"分开算 —— 那个 15 分封顶，翻倍后的高伤牌会被拉平，这里按翻倍后的伤害再补一档。
+    /// </summary>
+    private const int PenNibDamageBonusCap = 20;
+
+    /// <summary>
+    /// 有活力时"多段攻击"的加分上限（2026-12-06 用户口径）：每多一段就多吃一份活力，
+    /// 取 `活力 × (段数-1)`，封顶 15（避免多段牌在活力叠加下无限膨胀）。
+    /// </summary>
+    private const int VigorMultiHitBonusCap = 15;
 
     /// <summary>单张牌的总分（0-100+，见类注释的取舍说明）。</summary>
     public static int Score(WakuuScoreInput card, WakuuScoreSituation situation)
@@ -443,10 +488,35 @@ internal static class WakuuCardScoring
             mod += 20;
         }
 
-        // AoE 价值：多敌人时全体伤害牌加分（每多一个敌人 +5）。
+        // 钢笔尖蓄满（2026-12-06 用户口径）：这一下尽量交给**伤害最高**的攻击牌（伤害已按 ×2 估）。
+        // 单独一档、按伤害量给分：`伤害加成` 那一项封顶 15，会把翻倍后的高伤牌拉平。
+        if (situation.PenNibPrimed
+            && card.Kind == WakuuScoreCardKind.Attack
+            && !situation.AllEnemiesDamageImmune)
+        {
+            mod += Math.Min(Math.Max(card.EstimatedDamage, 0), PenNibDamageBonusCap);
+        }
+
+        // 活力（2026-12-06 用户口径）：活力在每一段命中上都加一次 ⇒ 有活力时优先多段攻击。
+        // 段数来自 `Repeat`（`EstimatedDamage` 里已经按段数算过总伤害，这里再补"多段吃多份活力"的排序分）。
+        if (situation.VigorAmount > 0
+            && card.Kind == WakuuScoreCardKind.Attack
+            && card.HitCount > 1
+            && !situation.AllEnemiesDamageImmune)
+        {
+            mod += Math.Min(situation.VigorAmount * (card.HitCount - 1), VigorMultiHitBonusCap);
+        }
+
+        // AoE 价值：多敌人时全体伤害牌加分。
+        // 2026-12-06 用户口径：**群怪时群攻牌的分数应当高于单体牌** —— 只按"每多一个敌人 +5"不够，
+        // 因为单体牌还有 +10 集火 / +40 斩杀，群攻经常被挤下去；这里把"额外目标吃到的伤害"也算进价值
+        // （`EstimatedDamage × (敌人数-1)`，封顶 15）。能斩杀时单体仍应当赢（斩杀 +40 更高）。
         if (situation.EnemyCount >= 2 && card.TargetKind == WakuuScoreTargetKind.AllEnemies)
         {
-            mod += 15 + (situation.EnemyCount - 2) * 5;
+            int extraTargetDamage = Math.Max(0, card.EstimatedDamage) * (situation.EnemyCount - 1);
+            mod += AoEBaseBonus
+                + (situation.EnemyCount - 2) * AoEPerExtraEnemyBonus
+                + Math.Min(extraTargetDamage, AoEExtraTargetDamageCap);
         }
 
         // 集火价值：单体攻击牌且当前有击杀窗口。
@@ -468,6 +538,7 @@ internal static class WakuuCardScoring
     /// 从若干可打牌里挑出**该打的那一张**（返回下标；无候选返回 -1）。规则：
     /// ① 致死线且手上有格挡牌 → 只在格挡牌里选（硬门槛，§21.4.2 #4）；
     /// ② 还有非 X 费可打牌 → 不选 X 费（X 值攒到最后，§18.2.7）；
+    ///    **例外（2026-12-06 用户口径）**：敌人数 ≥ 2 时，群攻 X 费牌照常参与比选（否则永远轮不到它）。
     /// ③ 同分保留最左（与既有"最左兜底"一致）。
     /// 两级筛选都会在"筛空了"时逐级放宽，保证任何手牌都能给出候选（绝不返回 -1 而手上有牌）。
     /// </summary>
@@ -481,24 +552,34 @@ internal static class WakuuCardScoring
         bool lethalGate = situation.LethalDanger && HasAny(cards, static card => card.GainsBlock);
         bool preferNonX = HasAny(cards, static card => !card.IsXCost);
 
-        int best = SelectBest(cards, situation, requireBlock: lethalGate, excludeX: preferNonX);
+        // 2026-12-06 实机（r454 日志 `瓦库群攻未选: 群攻=[WHIRLWIND:107], 选中=[INFERNO:75]`）：
+        // X 费群攻的分数明明更高，却被"X 费最后打"整条挡掉 ⇒ 群怪时永远轮不到它。
+        // 口径：X 费仍然最后打，但**群怪（敌人数 ≥ 2）时的群攻 X 费牌**参与正常比选。
+        bool allowGroupXAoE = situation.EnemyCount >= 2;
+
+        int best = SelectBest(cards, situation, requireBlock: lethalGate, excludeX: preferNonX, allowGroupXAoE: allowGroupXAoE);
         if (best < 0 && preferNonX)
         {
             // 放宽一级：允许 X 费（但仍守致死门槛）。
-            best = SelectBest(cards, situation, requireBlock: lethalGate, excludeX: false);
+            best = SelectBest(cards, situation, requireBlock: lethalGate, excludeX: false, allowGroupXAoE: true);
         }
 
         if (best < 0 && lethalGate)
         {
             // 再放宽：连格挡牌都没有（理论上不会发生，因为 lethalGate 已确认有格挡牌）。
-            best = SelectBest(cards, situation, requireBlock: false, excludeX: false);
+            best = SelectBest(cards, situation, requireBlock: false, excludeX: false, allowGroupXAoE: true);
         }
 
         // 最后兜底：保持"最左"语义。
         return best < 0 ? 0 : best;
     }
 
-    private static int SelectBest(IReadOnlyList<WakuuScoreInput> cards, WakuuScoreSituation situation, bool requireBlock, bool excludeX)
+    private static int SelectBest(
+        IReadOnlyList<WakuuScoreInput> cards,
+        WakuuScoreSituation situation,
+        bool requireBlock,
+        bool excludeX,
+        bool allowGroupXAoE)
     {
         int best = -1;
         int bestScore = int.MinValue;
@@ -510,7 +591,7 @@ internal static class WakuuCardScoring
                 continue;
             }
 
-            if (excludeX && card.IsXCost)
+            if (excludeX && card.IsXCost && !(allowGroupXAoE && card.TargetKind == WakuuScoreTargetKind.AllEnemies))
             {
                 continue;
             }
