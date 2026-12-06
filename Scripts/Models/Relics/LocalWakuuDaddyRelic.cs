@@ -29,7 +29,7 @@ namespace LocalMultiControl.Scripts.Models.Relics;
 /// （瓦库在同侧稍后行动 ⇒ 集火必须活到那一刻）⇒ 玩家侧回合结束清空；
 /// 战斗结束也清一次（中途全灭时侧回合结束可能不再触发）。
 ///
-/// 命名口径：<c>地狱战神</c> = 战灵召唤（另一件功能，排期队尾）；**本遗物 = 瓦库的爹**（用户拍板的占位名，
+/// 命名口径：<c>地狱战神</c> = 临时玩家召唤（曾用名「战灵召唤」，2026-12-05 改回）；**本遗物 = 瓦库的爹**（用户拍板的占位名，
 /// 正式名字用户另有安排）。发放规则见 <see cref="WakuuDaddyPolicy.ShouldGrantRelic"/>（**只发真人席位**）。
 ///
 /// 给牌的 hook 选 <see cref="AfterSideTurnStart"/>（原版 <c>BigHat</c> 的同款写法）而不是

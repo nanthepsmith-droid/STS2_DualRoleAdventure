@@ -110,7 +110,7 @@ internal static class LocalWakuuHellwarLocalization
         }
         catch (Exception exception)
         {
-            LocalMultiControlLogger.Warn($"[地狱战神] 注入战灵召唤本地化失败: {exception.Message}");
+            LocalMultiControlLogger.Warn($"[地狱战神] 注入内容本地化失败: {exception.Message}");
         }
     }
 }

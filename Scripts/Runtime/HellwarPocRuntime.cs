@@ -95,7 +95,7 @@ internal static class HellwarPocRuntime
             LocalMultiControlLogger.Info(
                 $"{LogTag} 开关状态: on（来源={EnabledSource}）"
                 + " —— POC 已启用：本地多控会话的战斗里会生成「哑战神」"
-                + "（正式玩法请改用设置页的「战灵召唤」开关）");
+                + "（正式玩法请改用设置页的「地狱战神」开关）");
             return;
         }
 

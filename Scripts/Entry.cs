@@ -146,7 +146,9 @@ public partial class Entry
     //     r226 改为 `LocManager.Initialize()` 后置注入 + `ModelDb.Preload()` 后置自检，两个目标都进
     //     `OptionalPatchTargets`，缺了只 WARN）。
     // r227（2026-10-07）：**转正为功能首版「瓦库的爹」（遗物 + 三张占位牌）**。
-    //  命名口径（2026-10-06 用户拍板）：「地狱战神」这个名字留给**战灵召唤**（临时玩家召唤，排期队尾）；
+    //  命名口径（2026-12-05 用户改回）：本功能中文名 = **地狱战神**（港漫招式名）；「战灵召唤」为曾用名，
+    //  代码标识 / 配置键（hellwarGod / Hellwar*）不变；英文名仍用 War God Summon。
+    //  （原 2026-10-06 口径「地狱战神这个名字留给战灵召唤」已作废。）
     //  本条（遗物 + 我挡/你攻/合体 三张占位牌）叫**瓦库的爹** ⇒ 代码里 `HellGod*` 一律改名 `Daddy*`
     //  （占位卡已"转正"成三张牌之一，于是旧验证卡删除）。
     //  ① 三张占位牌 `LocalWakuuDaddy{Shield,Focus,Merge}Card`：0 费技能、`Rarity=Event`、**效果留空**
@@ -978,7 +980,7 @@ public partial class Entry
     //   （读 `card.Keywords` 而不是卡名：附魔【灵魂之力】去掉消耗后照打）。
     //   判据 `WakuuKillBonusHoldPolicy` + `WakuuCardValue.ShouldHoldKillBonusCard`，与
     //   `HasHostedPlayableCards` 同源；锚点 `托管口径留牌等斩杀` / `托管口径未留斩杀牌`。
-    private const string BuildMarker = "Revival v1.47.35 (game v0.111.0, marker=2026-12-05-r448-stable)";
+    private const string BuildMarker = "Revival v1.47.38 (game v0.111.0, marker=2026-12-05-r451-stable)";
 
     private static Harmony? _harmony;
 
@@ -1153,7 +1155,7 @@ public partial class Entry
             RegisterWakuuHellwarContentToPool();
             SafeAction(fatalFailures, FatalCode.Model, "瓦库遗物本地化", () => LocalWakuuRelicLocalization.Initialize());
             SafeAction(fatalFailures, FatalCode.Model, "瓦库的爹内容本地化", () => LocalWakuuDaddyLocalization.Initialize());
-            SafeAction(fatalFailures, FatalCode.Model, "战灵召唤内容本地化", () => LocalWakuuHellwarLocalization.Initialize());
+            SafeAction(fatalFailures, FatalCode.Model, "地狱战神内容本地化", () => LocalWakuuHellwarLocalization.Initialize());
             SafeAction(fatalFailures, FatalCode.Model, "瓦库休息区选项本地化", () => LocalWakuuRestSiteLocalization.Initialize());
             SafeAction(fatalFailures, FatalCode.Model, "瓦库联合选牌提示本地化", () => LocalWakuuUniteLocalization.Initialize());
             SafeAction(fatalFailures, FatalCode.Model, "瓦库炼化本地化", () => LocalWakuuRefineLocalization.Initialize());
@@ -1678,11 +1680,11 @@ public partial class Entry
         try
         {
             ModHelper.AddModelToPool<EventRelicPool, LocalWakuuHellwarEarring>();
-            LocalMultiControlLogger.Info("已登记战灵召唤遗物【地狱耳环】到事件遗物池（就绪锚点在 ModelDb.Preload 之后）。");
+            LocalMultiControlLogger.Info("已登记地狱战神遗物【地狱耳环】到事件遗物池（就绪锚点在 ModelDb.Preload 之后）。");
         }
         catch (Exception exception)
         {
-            LocalMultiControlLogger.Warn($"登记战灵召唤遗物到遗物池失败（遗物描述页可能异常）: {exception.Message}");
+            LocalMultiControlLogger.Warn($"登记地狱战神遗物到遗物池失败（遗物描述页可能异常）: {exception.Message}");
         }
     }
 
