@@ -1124,7 +1124,7 @@ public partial class Entry
     // r448（2026-12-05，口径澄清）：④ 读的是**卡面当前关键字**（`card.Keywords`），不是按卡名判断 ——
     //   附魔【灵魂之力】`SoulsPower.OnEnchant` 会 `RemoveKeyword(Exhaust)` ⇒ 被它去掉消耗的狂宴 / 狩猎
     //   按"不消耗"照打；这类牌每回合每席位打一条锚点 `托管口径未留斩杀牌（当前无【消耗】…）` 供实机验证。
-    private const string BuildMarker = "Revival v1.50.2 (game v0.114.0, marker=2026-12-05-r451)";
+    private const string BuildMarker = "Revival v1.50.2 (game v0.114.0, marker=2026-12-06-r452)";
 
     private static Harmony? _harmony;
 

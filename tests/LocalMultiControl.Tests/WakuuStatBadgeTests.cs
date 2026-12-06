@@ -175,12 +175,14 @@ public class WakuuStatBadgeTests
     }
 
     [Test]
-    public void 数据来源档位默认仅个人且融合按伪计数加权()
+    public void 数据来源档位默认个人优先社区兜底且融合按伪计数加权()
     {
         Assert.Multiple(() =>
         {
-            Assert.That(WakuuStatBadgeSource.Normalize(null), Is.EqualTo(WakuuStatBadgeSource.PersonalOnly));
-            Assert.That(WakuuStatBadgeSource.Normalize("weird"), Is.EqualTo(WakuuStatBadgeSource.PersonalOnly));
+            Assert.That(WakuuStatBadgeSource.Default, Is.EqualTo(WakuuStatBadgeSource.PersonalThenCommunity));
+            Assert.That(WakuuStatBadgeSource.Normalize(null), Is.EqualTo(WakuuStatBadgeSource.PersonalThenCommunity));
+            Assert.That(WakuuStatBadgeSource.Normalize("weird"), Is.EqualTo(WakuuStatBadgeSource.PersonalThenCommunity));
+            Assert.That(WakuuStatBadgeSource.Normalize(WakuuStatBadgeSource.PersonalOnly), Is.EqualTo(WakuuStatBadgeSource.PersonalOnly));
             Assert.That(WakuuStatBadgeSource.Normalize(WakuuStatBadgeSource.Blended), Is.EqualTo(WakuuStatBadgeSource.Blended));
         });
 
@@ -193,28 +195,30 @@ public class WakuuStatBadgeTests
     }
 
     [Test]
-    public void 角标位置默认左下且四档解算正确()
+    public void 角标位置默认右下且四档解算正确()
     {
-        // 默认左下：皮皮军师（SkadaHelper）把社区统计标签画在卡右侧，右下会与之重叠
-        StatBadgePlacement bottomLeft = WakuuStatBadgeLayout.Resolve(
+        // 2026-12-06 起默认右下 = 用户当前配置；若与 Skada 右侧标签重叠可切回左下
+        StatBadgePlacement defaultPlacement = WakuuStatBadgeLayout.Resolve(
             WakuuStatBadgeCorner.Default, 64f, 20f, 8f, 5f);
         Assert.Multiple(() =>
         {
-            Assert.That(WakuuStatBadgeCorner.Normalize(null), Is.EqualTo(WakuuStatBadgeCorner.BottomLeft));
-            Assert.That(WakuuStatBadgeCorner.Normalize("weird"), Is.EqualTo(WakuuStatBadgeCorner.BottomLeft));
+            Assert.That(WakuuStatBadgeCorner.Default, Is.EqualTo(WakuuStatBadgeCorner.BottomRight));
+            Assert.That(WakuuStatBadgeCorner.Normalize(null), Is.EqualTo(WakuuStatBadgeCorner.BottomRight));
+            Assert.That(WakuuStatBadgeCorner.Normalize("weird"), Is.EqualTo(WakuuStatBadgeCorner.BottomRight));
+            Assert.That(defaultPlacement.AnchorX, Is.EqualTo(1f));
+            Assert.That(defaultPlacement.AnchorY, Is.EqualTo(1f));
+            Assert.That(defaultPlacement.OffsetX, Is.EqualTo(-72f));
+            Assert.That(defaultPlacement.OffsetY, Is.EqualTo(-25f));
+        });
+
+        StatBadgePlacement bottomLeft = WakuuStatBadgeLayout.Resolve(
+            WakuuStatBadgeCorner.BottomLeft, 64f, 20f, 8f, 5f);
+        Assert.Multiple(() =>
+        {
             Assert.That(bottomLeft.AnchorX, Is.EqualTo(0f));
             Assert.That(bottomLeft.AnchorY, Is.EqualTo(1f));
             Assert.That(bottomLeft.OffsetX, Is.EqualTo(8f));
             Assert.That(bottomLeft.OffsetY, Is.EqualTo(-25f));
-        });
-
-        StatBadgePlacement bottomRight = WakuuStatBadgeLayout.Resolve(
-            WakuuStatBadgeCorner.BottomRight, 64f, 20f, 8f, 5f);
-        Assert.Multiple(() =>
-        {
-            Assert.That(bottomRight.AnchorX, Is.EqualTo(1f));
-            Assert.That(bottomRight.OffsetX, Is.EqualTo(-72f));
-            Assert.That(bottomRight.OffsetY, Is.EqualTo(-25f));
         });
 
         StatBadgePlacement topRight = WakuuStatBadgeLayout.Resolve(

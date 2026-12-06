@@ -397,7 +397,7 @@ internal static class WakuuStatBadgeQuery
 /// </summary>
 internal static class WakuuStatBadgeSource
 {
-    /// <summary>仅个人记录（默认）：完全用自己打出来的统计。</summary>
+    /// <summary>仅个人记录：完全用自己打出来的统计。</summary>
     public const string PersonalOnly = "personalOnly";
 
     /// <summary>个人优先 + 社区兜底：该卡没有个人记录时才用社区抓取率补足。</summary>
@@ -406,25 +406,27 @@ internal static class WakuuStatBadgeSource
     /// <summary>融合：个人与社区按「伪计数」加权合为一个抓取率（个人样本越多越主导）。</summary>
     public const string Blended = "blended";
 
-    public const string Default = PersonalOnly;
+    /// <summary>默认 = 个人优先 + 社区兜底（2026-12-06 起 = 用户当前配置；原默认 personalOnly）。</summary>
+    public const string Default = PersonalThenCommunity;
 
     public static string Normalize(string? value)
     {
         return value switch
         {
-            PersonalThenCommunity => PersonalThenCommunity,
+            PersonalOnly => PersonalOnly,
             Blended => Blended,
-            _ => PersonalOnly,
+            _ => Default,
         };
     }
 }
 
 /// <summary>
 /// 统计角标在目标矩形内的位置档位。
-/// 默认 **左下**：皮皮军师（SkadaHelper）会自己把社区统计标签画在卡的右侧
+/// 默认 **右下**（2026-12-06 起 = 用户当前配置；原默认左下）。
+/// 旧默认左下的原因：皮皮军师（SkadaHelper）会自己把社区统计标签画在卡的右侧
 /// （其 dll 内有 StatsLabelWidth / GetStatsLabelX / StatsRightInset，且 patch 了
-/// NCardRewardSelectionScreen 与 NGridCardHolder），默认右下会与它重叠并被我们的
-/// 顶层 overlay 盖住。用户可在设置页切换四档以避开/对齐其它 mod 的叠加。
+/// NCardRewardSelectionScreen 与 NGridCardHolder），右下会与它重叠并被我们的顶层 overlay 盖住。
+/// 若发现与 Skada 标签重叠，可切回左下。
 /// </summary>
 internal static class WakuuStatBadgeCorner
 {
@@ -436,16 +438,17 @@ internal static class WakuuStatBadgeCorner
 
     public const string TopLeft = "topLeft";
 
-    public const string Default = BottomLeft;
+    /// <summary>默认 = 右下（2026-12-06 起 = 用户当前配置）。</summary>
+    public const string Default = BottomRight;
 
     public static string Normalize(string? value)
     {
         return value switch
         {
-            BottomRight => BottomRight,
+            BottomLeft => BottomLeft,
             TopRight => TopRight,
             TopLeft => TopLeft,
-            _ => BottomLeft,
+            _ => Default,
         };
     }
 }

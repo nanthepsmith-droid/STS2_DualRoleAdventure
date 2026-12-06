@@ -52,10 +52,10 @@ internal static class HellwarSummonPolicy
     /// <summary>【分裂精神】扣血档位：当前血量的 10%。</summary>
     internal const string SplitHpRatio10 = "10";
 
-    /// <summary>【分裂精神】扣血档位：当前血量的 15%（**默认**，见 D13）。</summary>
+    /// <summary>【分裂精神】扣血档位：当前血量的 15%。</summary>
     internal const string SplitHpRatio15 = "15";
 
-    /// <summary>【分裂精神】扣血档位：当前血量的 20%。</summary>
+    /// <summary>【分裂精神】扣血档位：当前血量的 20%（**默认**，2026-12-06 起 = 用户当前配置；原 D13 默认 15%）。</summary>
     internal const string SplitHpRatio20 = "20";
 
     /// <summary>
@@ -66,11 +66,11 @@ internal static class HellwarSummonPolicy
     /// <summary>「每进入新的一幕自动获得计数」的最高档（1~3）。</summary>
     internal const int ActGainMax = 3;
 
-    /// <summary>默认获得量（取中档 2：1 跟"没开"差不多，3 又偏大 ⇒ 用户可自行循环）。</summary>
-    internal const string DefaultActGainAmount = "2";
+    /// <summary>默认获得量（2026-12-06 起 = 用户当前配置 3；原默认 2）。</summary>
+    internal const string DefaultActGainAmount = "3";
 
-    /// <summary>【分裂精神】扣血档位默认值（D13：默认 15%）。</summary>
-    internal const string DefaultSplitHpRatio = SplitHpRatio15;
+    /// <summary>【分裂精神】扣血档位默认值（2026-12-06 起 = 用户当前配置 20%；原 D13 为 15%）。</summary>
+    internal const string DefaultSplitHpRatio = SplitHpRatio20;
 
     /// <summary>【分裂精神】扣血后血量下限（D13：clamp ≥1 —— 休息处把自己扣死很怪）。</summary>
     internal const decimal MinHpAfterSplit = 1m;

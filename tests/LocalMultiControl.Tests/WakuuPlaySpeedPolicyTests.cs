@@ -62,11 +62,10 @@ public class WakuuPlaySpeedPolicyTests
     }
 
     [Test]
-    public void 配置默认开启加速()
+    public void 配置默认关闭加速()
     {
-        // 默认开是本轮的拍板（多瓦库串行、单张 1.0~1.4s，加速收益最大）；
-        // 关掉即恢复完整演出，行为与旧版一致。
-        Assert.That(new WakuuConfigData().fastVakuuPlay, Is.True);
+        // 2026-12-06 起默认 = 用户当前配置（关）；关掉即恢复完整演出。
+        Assert.That(new WakuuConfigData().fastVakuuPlay, Is.False);
     }
 
     // ===== 队列路径（方案 D 第三步）：多一条"这次出牌是我们替瓦库入队的" =====

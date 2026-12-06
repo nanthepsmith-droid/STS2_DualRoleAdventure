@@ -162,15 +162,15 @@ public class HellwarSummonPolicyTests
         });
     }
 
-    [TestCase(null, "15")]
-    [TestCase("", "15")]
+    [TestCase(null, "20")]
+    [TestCase("", "20")]
     [TestCase("0", "0")]
     [TestCase("10", "10")]
     [TestCase("15", "15")]
     [TestCase("20", "20")]
     [TestCase(" 20 ", "20")]
-    [TestCase("25", "15")]
-    [TestCase("abc", "15")]
+    [TestCase("25", "20")]
+    [TestCase("abc", "20")]
     public void 扣血档位宽松兜默认(string? raw, string expected)
     {
         Assert.That(HellwarSummonPolicy.NormalizeSplitHpRatio(raw), Is.EqualTo(expected));
@@ -193,7 +193,7 @@ public class HellwarSummonPolicyTests
     [TestCase("10", 10)]
     [TestCase("15", 15)]
     [TestCase("20", 20)]
-    [TestCase("非法", 15)]
+    [TestCase("非法", 20)]
     public void 档位换算成百分比(string ratioKey, decimal expectedPercent)
     {
         Assert.That(HellwarSummonPolicy.ResolveSplitHpPercent(ratioKey), Is.EqualTo(expectedPercent));
@@ -221,15 +221,15 @@ public class HellwarSummonPolicyTests
         });
     }
 
-    [TestCase(null, "2")]
-    [TestCase("", "2")]
+    [TestCase(null, "3")]
+    [TestCase("", "3")]
     [TestCase("1", "1")]
     [TestCase("2", "2")]
     [TestCase("3", "3")]
     [TestCase(" 3 ", "3")]
-    [TestCase("0", "2")]
-    [TestCase("4", "2")]
-    [TestCase("abc", "2")]
+    [TestCase("0", "3")]
+    [TestCase("4", "3")]
+    [TestCase("abc", "3")]
     public void 每幕获得数量档位宽松兜默认(string? raw, string expected)
     {
         Assert.That(HellwarSummonPolicy.NormalizeActGainAmount(raw), Is.EqualTo(expected));
@@ -249,8 +249,8 @@ public class HellwarSummonPolicyTests
     [TestCase("1", 1)]
     [TestCase("2", 2)]
     [TestCase("3", 3)]
-    [TestCase("9", 2)]
-    [TestCase(null, 2)]
+    [TestCase("9", 3)]
+    [TestCase(null, 3)]
     public void 每幕获得数量换算(string? raw, int expected)
     {
         Assert.That(HellwarSummonPolicy.ResolveActGainAmount(raw), Is.EqualTo(expected));
@@ -330,7 +330,7 @@ public class HellwarSummonPolicyTests
     {
         Assert.Multiple(() =>
         {
-            Assert.That(HellwarSummonPolicy.DefaultSplitHpRatio, Is.EqualTo("15"), "D13：默认 15%");
+            Assert.That(HellwarSummonPolicy.DefaultSplitHpRatio, Is.EqualTo("20"), "2026-12-06 起默认 20%（用户当前配置；原 D13 为 15%）");
             Assert.That(HellwarSummonPolicy.InitialSpiritCount, Is.EqualTo(0), "R2：计数初始 0");
         });
     }

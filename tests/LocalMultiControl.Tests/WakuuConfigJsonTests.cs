@@ -19,19 +19,18 @@ public class WakuuConfigJsonTests
         Assert.That(data, Is.Not.Null);
         Assert.Multiple(() =>
         {
-            // 默认关
-            Assert.That(data.useVakuuForm, Is.False);
-            Assert.That(data.autoUsePotions, Is.False);
+            // 2026-12-06 起：默认值 = 用户当前配置（vakuu_autopilot.json）
+            Assert.That(data.useVakuuForm, Is.True);
+            Assert.That(data.autoUsePotions, Is.True);
             Assert.That(data.neowAutoChoose, Is.False);
-            Assert.That(data.shopAssist, Is.False);
-            Assert.That(data.shopAssistBuyNoData, Is.False);
-            Assert.That(data.shopAssistBuyRelics, Is.False); // Phase 4 增量：自动买遗物默认关
-            Assert.That(data.shopAssistBuyPotions, Is.False); // Phase 4 增量：自动买药水默认关
-            Assert.That(data.shopAssistBuyRemoval, Is.False); // Phase 4 增量 v3：自动删牌默认关
-            Assert.That(data.statBadge, Is.False);
-            Assert.That(data.skipTurnStartDrawAnim, Is.False);
-            Assert.That(data.blitzShopAutoBuy, Is.False); // 极速商店自动购买：默认关（r394）
-            // 方案 D 队列档 / 并发档已于 2026-09-26 转正为「默认开」（断言已移入下方「默认开」组）
+            Assert.That(data.shopAssist, Is.True);
+            Assert.That(data.shopAssistBuyNoData, Is.True);
+            Assert.That(data.shopAssistBuyRelics, Is.True); // Phase 4 增量：自动买遗物（用户当前配置）
+            Assert.That(data.shopAssistBuyPotions, Is.True); // Phase 4 增量：自动买药水（用户当前配置）
+            Assert.That(data.shopAssistBuyRemoval, Is.True); // Phase 4 增量 v3：自动删牌（用户当前配置）
+            Assert.That(data.statBadge, Is.True);
+            Assert.That(data.skipTurnStartDrawAnim, Is.True);
+            Assert.That(data.blitzShopAutoBuy, Is.True); // 极速商店自动购买（用户当前配置）
             // 默认开
             Assert.That(data.playAllCards, Is.True);
             Assert.That(data.allVakuuAutoEndTurn, Is.True); // 全瓦库局打光后自动结束回合：r370 起默认开
@@ -40,27 +39,29 @@ public class WakuuConfigJsonTests
             Assert.That(data.suppressVanillaEarring, Is.True);
             Assert.That(data.autoClaimCards, Is.True);
             Assert.That(data.autoClaimGoldRelics, Is.True);
-            Assert.That(data.fastVakuuPlay, Is.True);
+            Assert.That(data.fastVakuuPlay, Is.False); // 用户当前配置：关（原默认开）
             Assert.That(data.vakuuPlayQueue, Is.True); // 方案 D 队列档：2026-09-26 转正（方案 §12.15）
             Assert.That(data.vakuuPlayOverlap, Is.True); // 方案 D 并发档：2026-09-26 转正（方案 §12.15）
             Assert.That(data.autoClaimPotions, Is.True);
             Assert.That(data.autoChooseEvents, Is.True);
             Assert.That(data.autoRestChoice, Is.True);
-            Assert.That(data.purifyVakuu, Is.False); // 瓦库四功能 · 净化：可开关且默认关
-            Assert.That(data.uniteVakuu, Is.False); // 瓦库四功能 · 我们联合：可开关且默认关
-            Assert.That(data.refineVakuu, Is.False); // 瓦库四功能 · 炼化：可开关且默认关
-            Assert.That(data.refineHpRatio, Is.EqualTo(WakuuRefinePolicy.HpRatioAll)); // 炼化默认收编全部血量
-            Assert.That(data.refineCardLimit, Is.EqualTo(WakuuRefinePolicy.CardLimitAny)); // 炼化默认卡数不限
-            Assert.That(data.refineRelicLimit, Is.EqualTo(WakuuRefinePolicy.RelicLimitAny)); // 炼化默认遗物件数不限
+            Assert.That(data.purifyVakuu, Is.True); // 瓦库四功能 · 净化（用户当前配置开）
+            Assert.That(data.uniteVakuu, Is.False); // 瓦库四功能 · 我们联合：仍默认关
+            Assert.That(data.refineVakuu, Is.False); // 瓦库四功能 · 炼化：仍默认关
+            Assert.That(data.refineHpRatio, Is.EqualTo(WakuuRefinePolicy.HpRatioQuarter)); // 炼化默认收编 1/4 血量
+            Assert.That(data.refineCardLimit, Is.EqualTo(WakuuRefinePolicy.CardLimit5)); // 炼化默认卡数 5
+            Assert.That(data.refineRelicLimit, Is.EqualTo(WakuuRefinePolicy.RelicLimit3)); // 炼化默认遗物 3 件
             Assert.That(data.refineTakeVakuuAssets, Is.True); // 炼化默认收编瓦库的牌与遗物
             Assert.That(data.refineTakeVakuuPotions, Is.True); // 炼化默认收编瓦库的药水
-            Assert.That(data.vakuuDaddy, Is.False); // 瓦库四功能 · ④「瓦库的爹」：可开关且默认关
-            Assert.That(data.hellwarGod, Is.False); // 战灵召唤（原 ④「地狱战神」）：可开关且默认关
-            Assert.That(data.fourElements, Is.False); // 四权之神（死亡爆 4 个分身）：可开关且默认关
-            Assert.That(data.hellwarSplitHpRatio, Is.EqualTo(HellwarSummonPolicy.DefaultSplitHpRatio)); // 【分裂精神】扣血档位默认 15%
+            Assert.That(data.vakuuDaddy, Is.True); // 瓦库四功能 · ④「瓦库的爹」（用户当前配置开）
+            Assert.That(data.hellwarGod, Is.False); // 战灵召唤（原 ④「地狱战神」）：仍默认关
+            Assert.That(data.fourElements, Is.False); // 四权之神（死亡爆 4 个分身）：仍默认关
+            Assert.That(data.hellwarSplitHpRatio, Is.EqualTo(HellwarSummonPolicy.DefaultSplitHpRatio)); // 【分裂精神】扣血档位默认 20%
+            Assert.That(data.hellwarSplitHpRatio, Is.EqualTo(HellwarSummonPolicy.SplitHpRatio20));
             Assert.That(data.hellwarSplitFree, Is.True); // 【分裂精神】默认"免费额外选项"（用完还能休息/锻造）
-            Assert.That(data.hellwarActGain, Is.False); // 每幕自动获得计数：可开关且默认关
-            Assert.That(data.hellwarActGainAmount, Is.EqualTo(HellwarSummonPolicy.DefaultActGainAmount)); // 每幕获得量默认 2
+            Assert.That(data.hellwarActGain, Is.True); // 每幕自动获得计数（用户当前配置开）
+            Assert.That(data.hellwarActGainAmount, Is.EqualTo(HellwarSummonPolicy.DefaultActGainAmount)); // 每幕获得量默认 3
+            Assert.That(data.hellwarActGainAmount, Is.EqualTo("3"));
             Assert.That(data.hellwarEndlessAncient, Is.False); // 【无尽战神】默认不开先古（2026-10-10 用户开关，默认关）
             // 预设卡组（2026-10-10）：四档默认**空文本** = 用内置默认（"没配置"而不是"空卡组"）
             Assert.That(data.hellwarDeckCommon, Is.Empty);
@@ -68,13 +69,22 @@ public class WakuuConfigJsonTests
             Assert.That(data.hellwarDeckEpic, Is.Empty);
             Assert.That(data.hellwarDeckAncient, Is.Empty);
             Assert.That(data.restSiteOptionScroll, Is.True); // 休息处选项滚动条：默认开（UI 修复，非玩法改动）
+            Assert.That(data.statBadgeCorner, Is.EqualTo(WakuuStatBadgeCorner.BottomRight));
+            Assert.That(data.statBadgeSource, Is.EqualTo(WakuuStatBadgeSource.PersonalThenCommunity));
+            Assert.That(data.personalRecorder, Is.True);
+            Assert.That(data.personalAssist, Is.True);
+            Assert.That(data.personalTier, Is.EqualTo(WakuuPersonalQuery.PersonalTierCharacterFirst));
+            Assert.That(data.skadaAssist, Is.True);
+            Assert.That(data.smartPick, Is.True);
+            Assert.That(data.smartEnchant, Is.True);
+            Assert.That(data.alwaysShowPartyStatus, Is.False); // 用户当前配置：关
             // 策略默认值
-            Assert.That(data.eventChoiceMode, Is.EqualTo("first"));
+            Assert.That(data.eventChoiceMode, Is.EqualTo("random"));
             Assert.That(data.cardPickMode, Is.EqualTo("last"));
             // 视角策略默认「不跟随」（改进-2 Phase 0）
             Assert.That(data.vakuuViewMode, Is.EqualTo("never"));
             // 大脑默认值
-            Assert.That(data.vakuuBrain, Is.EqualTo("heuristic"));
+            Assert.That(data.vakuuBrain, Is.EqualTo("scored"));
         });
     }
 
@@ -154,7 +164,7 @@ public class WakuuConfigJsonTests
         Assert.Multiple(() =>
         {
             Assert.That(data.cardPickMode, Is.EqualTo("rare"));
-            Assert.That(data.eventChoiceMode, Is.EqualTo("first")); // 未提供 → 默认
+            Assert.That(data.eventChoiceMode, Is.EqualTo("random")); // 未提供 → 默认（2026-12-06 起）
         });
     }
 
@@ -169,7 +179,7 @@ public class WakuuConfigJsonTests
             Assert.That(data.autoUsePotions, Is.True);
             Assert.That(data.playAllCards, Is.True); // 未提供 → 默认
             Assert.That(data.cardPickMode, Is.EqualTo("last")); // 未提供 → 默认
-            Assert.That(data.eventChoiceMode, Is.EqualTo("first"));
+            Assert.That(data.eventChoiceMode, Is.EqualTo("random"));
             Assert.That(data.neowAutoChoose, Is.False);
         });
     }
@@ -276,7 +286,7 @@ public class WakuuConfigJsonTests
         Assert.Multiple(() =>
         {
             Assert.That(data.uniteVakuu, Is.True);
-            Assert.That(data.purifyVakuu, Is.False, "未提供的字段保持默认值");
+            Assert.That(data.purifyVakuu, Is.True, "未提供的字段保持默认值（2026-12-06 起默认开）");
         });
     }
 
@@ -326,7 +336,7 @@ public class WakuuConfigJsonTests
         Assert.Multiple(() =>
         {
             Assert.That(off.allVakuuAutoEndTurn, Is.False);
-            Assert.That(off.vakuuDaddy, Is.False, "未提供的字段保持默认值");
+            Assert.That(off.vakuuDaddy, Is.True, "未提供的字段保持默认值（2026-12-06 起默认开）");
         });
     }
 

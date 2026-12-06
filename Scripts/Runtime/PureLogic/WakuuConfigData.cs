@@ -5,11 +5,13 @@ namespace LocalMultiControl.Scripts.Runtime;
 
 /// <summary>
 /// 瓦库托管配置的磁盘数据模型（纯数据，无 IO 无游戏依赖）。
-/// 字段名即 json 字段名（camelCase），默认值 = 原版低语耳环行为。
+/// 字段名即 json 字段名（camelCase），默认值 = **2026-12-06 用户的 vakuu_autopilot.json**（逐项见属性初始值）。
+/// ⚠ 下方历史注释里若出现"默认关/开"等字样，与初始值不一致时**一律以属性初始值为准**。
 /// </summary>
 internal sealed class WakuuConfigData
 {
-    public bool useVakuuForm { get; set; }
+    /// <summary>总开关（2026-12-06 起默认开 = 用户当前配置）。</summary>
+    public bool useVakuuForm { get; set; } = true;
 
     public bool playAllCards { get; set; } = true;
 
@@ -73,14 +75,14 @@ internal sealed class WakuuConfigData
     public bool autoRestChoice { get; set; } = true;
 
     /// <summary>
-    /// 瓦库四功能 · 净化（默认关；四功能总口径 = 可开关、默认关闭）：休息处给**真人席位**注入一条
+    /// 瓦库四功能 · 净化（默认开；2026-12-06 起 = 用户当前配置）：休息处给**真人席位**注入一条
     /// 「净化」选项 —— 选中后先弹「选哪个瓦库」选择器，再对该瓦库的卡组弹原版删牌界面（每次最多 5 张）。
     /// 见 <see cref="PurifyWakuuRestSiteOption"/> / <see cref="PurifyWakuuRestSiteRuntime"/>。
     ///
     /// ⚠ 键名用官方拼写 <c>vakuu</c>（不是 Wakuu）—— 与 r140 的拼写统一一致，
     /// 由单测 `旧拼写配置键_自动迁移到新键` 的「序列化里不得出现 Wakuu」哨兵钉住。
     /// </summary>
-    public bool purifyVakuu { get; set; }
+    public bool purifyVakuu { get; set; } = true;
 
     /// <summary>
     /// 瓦库四功能 · 我们联合（默认关）：战斗界面给**真人**多一个「我们联合」按钮（每场战斗一次）——
@@ -103,23 +105,23 @@ internal sealed class WakuuConfigData
     public bool refineVakuu { get; set; }
 
     /// <summary>
-    /// 炼化 · 血量/血上限收编比例（默认 <see cref="WakuuRefinePolicy.HpRatioAll"/> = 全部）。
+    /// 炼化 · 血量/血上限收编比例（默认 <see cref="WakuuRefinePolicy.HpRatioQuarter"/> = 四分之一）。
     /// 取值 all / half / quarter，非法值按 all 兜底（见 <see cref="WakuuRefinePolicy.NormalizeHpRatio"/>）。
     /// </summary>
-    public string refineHpRatio { get; set; } = WakuuRefinePolicy.HpRatioAll;
+    public string refineHpRatio { get; set; } = WakuuRefinePolicy.HpRatioQuarter;
 
     /// <summary>
-    /// 炼化 · 卡组自选张数上限（默认 <see cref="WakuuRefinePolicy.CardLimitAny"/> = 不限，可拿全部）。
+    /// 炼化 · 卡组自选张数上限（默认 <see cref="WakuuRefinePolicy.CardLimit5"/> = 5 张）。
     /// 取值 any / 20 / 5，非法值按 any 兜底（见 <see cref="WakuuRefinePolicy.NormalizeCardLimit"/>）。
     /// </summary>
-    public string refineCardLimit { get; set; } = WakuuRefinePolicy.CardLimitAny;
+    public string refineCardLimit { get; set; } = WakuuRefinePolicy.CardLimit5;
 
     /// <summary>
-    /// 炼化 · 遗物自选件数上限（默认 <see cref="WakuuRefinePolicy.RelicLimitAny"/> = 不限，可全拿）。
+    /// 炼化 · 遗物自选件数上限（默认 <see cref="WakuuRefinePolicy.RelicLimit3"/> = 3 件）。
     /// 取值 1 / 3 / 5 / any，非法值按 any 兜底（见 <see cref="WakuuRefinePolicy.NormalizeRelicLimit"/>）。
     /// 用户口径（2026-10-06）：只让拿 1 件则炼化收益太低，「完全不如让瓦库活着」。
     /// </summary>
-    public string refineRelicLimit { get; set; } = WakuuRefinePolicy.RelicLimitAny;
+    public string refineRelicLimit { get; set; } = WakuuRefinePolicy.RelicLimit3;
 
     /// <summary>
     /// 炼化时**是否收编瓦库的牌与遗物**（默认 **true** = 收编，即 r216 的行为）。
@@ -136,14 +138,14 @@ internal sealed class WakuuConfigData
     public bool refineTakeVakuuPotions { get; set; } = true;
 
     /// <summary>
-    /// 瓦库四功能 · ④「瓦库的爹」（默认关）：开关开时**开局给真人席位发一件遗物【瓦库的爹】**，
+    /// 瓦库四功能 · ④「瓦库的爹」（默认开；2026-12-06 起 = 用户当前配置）：开关开时**开局给真人席位发一件遗物【瓦库的爹】**，
     /// 效果 = 战斗开始时获得【我挡】【你攻】【合体】各一张（0 费技能，**三张牌的效果本版未实现**）。
     /// 瓦库席位不发（它们身上已有托管遗物）。判据见 <see cref="WakuuDaddyPolicy.ShouldGrantRelic"/>。
     ///
     /// ⚠ 键名用官方拼写 <c>vakuu</c>（不是 Wakuu）—— 与 r140 的拼写统一一致，
     /// 由单测 `旧拼写配置键_自动迁移到新键` 的「序列化里不得出现 Wakuu」哨兵钉住。
     /// </summary>
-    public bool vakuuDaddy { get; set; }
+    public bool vakuuDaddy { get; set; } = true;
 
     /// <summary>
     /// 战灵召唤（原 ④「地狱战神」，#21）（默认关）：开关开时**开局给真人席位发一件遗物【地狱耳环】**，
@@ -169,7 +171,7 @@ internal sealed class WakuuConfigData
     public bool fourElements { get; set; }
 
     /// <summary>
-    /// 战灵召唤 · 休息处【分裂精神】的扣血档位（默认 <see cref="HellwarSummonPolicy.SplitHpRatio15"/> = 15%）。
+    /// 战灵召唤 · 休息处【分裂精神】的扣血档位（默认 <see cref="HellwarSummonPolicy.SplitHpRatio20"/> = 20%；2026-12-06 起 = 用户当前配置）。
     /// 取值 10 / 15 / 20（基数是**当前血量**、向下取整、结果 clamp ≥1 —— D13 拍板）；
     /// 非法值按默认档兜底（见 <see cref="HellwarSummonPolicy.NormalizeSplitHpRatio"/>）。
     /// </summary>
@@ -182,14 +184,14 @@ internal sealed class WakuuConfigData
     public bool hellwarSplitFree { get; set; } = true;
 
     /// <summary>
-    /// 战灵召唤 · **每进入新的一幕自动获得计数**（默认关；2026-10-09 用户追加）。
+    /// 战灵召唤 · **每进入新的一幕自动获得计数**（默认开；2026-12-06 起 = 用户当前配置）。
     /// 用户动机：只靠休息处【分裂精神】攒不出大招的量（无尽战神 / 终极九连环）。
     /// 获得量见 <see cref="hellwarActGainAmount"/>（1~3）。幂等水位落在遗物的 <c>LastRewardedActIndex</c>（存档字段）。
     /// </summary>
-    public bool hellwarActGain { get; set; }
+    public bool hellwarActGain { get; set; } = true;
 
     /// <summary>
-    /// 战灵召唤 · 每幕自动获得计数的**数量档位**（1 / 2 / 3，默认 2）。
+    /// 战灵召唤 · 每幕自动获得计数的**数量档位**（1 / 2 / 3，默认 3）。
     /// 非法值按默认档兜底（见 <see cref="HellwarSummonPolicy.NormalizeActGainAmount"/>）。
     /// </summary>
     public string hellwarActGainAmount { get; set; } = HellwarSummonPolicy.DefaultActGainAmount;
@@ -231,24 +233,24 @@ internal sealed class WakuuConfigData
     /// </summary>
     public bool restSiteOptionScroll { get; set; } = true;
 
-    /// <summary>战斗中自动用药水：默认关（拍板：保守版写死规则，先观察）。</summary>
-    public bool autoUsePotions { get; set; }
+    /// <summary>战斗中自动用药水：默认开（2026-12-06 起 = 用户当前配置；旧拍板是先观察）。</summary>
+    public bool autoUsePotions { get; set; } = true;
 
     public bool neowAutoChoose { get; set; }
 
     /// <summary>
     /// 社区统计辅助：读 SkadaHelper（皮皮军师）的社区大数据为卡牌奖励与事件选项加权（可行性分析 §8.2）。
-    /// 默认关（关 = 纯最左 / 事件沿用 eventChoiceMode）；开启后若未安装 SkadaHelper 或查表无数据，
+    /// 默认开（2026-12-06 起 = 用户当前配置；关 = 纯最左 / 事件沿用 eventChoiceMode）；开启后若未安装 SkadaHelper 或查表无数据，
     /// 一律静默回退到与关闭时完全一致的行为。
     /// </summary>
-    public bool skadaAssist { get; set; }
+    public bool skadaAssist { get; set; } = true;
 
     /// <summary>
     /// 智能选牌优先级（可行性分析 §9.1/9.2）：开启后事件里的牌库删除/变化选牌按优先级表选取
     /// （删除优先 诅咒→状态→任务→打击→防御；变化优先变掉打击/防御并硬排除坏牌）。
-    /// 默认关（关 = 纯 cardPickMode 策略，与既有行为一致）。
+    /// 默认开（2026-12-06 起 = 用户当前配置；关 = 纯 cardPickMode 策略）。
     /// </summary>
-    public bool smartPick { get; set; }
+    public bool smartPick { get; set; } = true;
 
     /// <summary>
     /// 附魔智能选牌：开启后附魔选牌按「原版附魔一览表」用户填写的规则表挑牌
@@ -272,10 +274,10 @@ internal sealed class WakuuConfigData
     public bool personalRecorder { get; set; } = true;
 
     /// <summary>
-    /// 个人统计决策辅助（默认关）：开启后瓦库选牌/选事件优先参考本机个人统计
+    /// 个人统计决策辅助（默认开；2026-12-06 起 = 用户当前配置）：开启后瓦库选牌/选事件优先参考本机个人统计
     /// （多人局优先多人切片），个人样本不足或无倾向时回退社区统计（skadaAssist）→ 最左/最上。
     /// </summary>
-    public bool personalAssist { get; set; }
+    public bool personalAssist { get; set; } = true;
 
     /// <summary>
     /// 个人统计偏好档位（Phase 1.5，默认 characterFirst，= v1 现状行为零变化）：
@@ -287,66 +289,66 @@ internal sealed class WakuuConfigData
     public string personalTier { get; set; } = WakuuPersonalQuery.PersonalTierCharacterFirst;
 
     /// <summary>
-    /// 商店自动化（Phase 4，默认关）：瓦库角色商店界面打开时自动买卡——
+    /// 商店自动化（Phase 4，默认开；2026-12-06 起 = 用户当前配置）：瓦库角色商店界面打开时自动买卡——
     /// 卡牌按社区统计胜率 ≥ WakuuMerchantPicking.DefaultMinBuyWinRate（默认 0.2）
     /// 且支付后仍保留 ≥ DefaultGoldFloor（默认 50）金币才买。
     /// 子开关：shopAssistBuyRelics（v2 遗物）/ shopAssistBuyPotions（v2 药水）/
     /// shopAssistBuyRemoval（v3 删牌服务，自实现原版流程，不走 OneOffSynchronizer）。
     /// </summary>
-    public bool shopAssist { get; set; }
+    public bool shopAssist { get; set; } = true;
 
     /// <summary>
-    /// 商店自动买卡的补充项（默认关，2026-09-06 用户拍板）：开启后商店里
+    /// 商店自动买卡的补充项（默认开；2026-12-06 起 = 用户当前配置）：开启后商店里
     /// 「查不到社区统计胜率」的卡（多为 mod 卡，SkadaHelper 未收录）也按
     /// 金币保底买入；关闭时无数据卡静默跳过（保持 r64 语义）。
     /// 仅 shopAssist 开启时生效。
     /// </summary>
-    public bool shopAssistBuyNoData { get; set; }
+    public bool shopAssistBuyNoData { get; set; } = true;
 
     /// <summary>
-    /// 商店自动买遗物（Phase 4 增量，2026-09-18，默认关）：遗物没有社区评级可查，
+    /// 商店自动买遗物（Phase 4 增量，2026-09-18，默认开；2026-12-06 起 = 用户当前配置）：遗物没有社区评级可查，
     /// 只按「付完仍保留 ≥ WakuuMerchantPicking.DefaultGoldFloor（默认 50）金币」买入；
     /// 且仅在单机冒险模式下生效（遗物效果触发的选牌要由自动作答链路接管）。
     /// 仅 shopAssist 开启时生效。
     /// </summary>
-    public bool shopAssistBuyRelics { get; set; }
+    public bool shopAssistBuyRelics { get; set; } = true;
 
     /// <summary>
-    /// 商店自动买药水（Phase 4 增量，2026-09-18，默认关）：与遗物同口径（价格 + 金币保底），
+    /// 商店自动买药水（Phase 4 增量，2026-09-18，默认开；2026-12-06 起 = 用户当前配置）：与遗物同口径（价格 + 金币保底），
     /// 额外要求药水栏还有空位。仅 shopAssist 开启时生效。
     /// </summary>
-    public bool shopAssistBuyPotions { get; set; }
+    public bool shopAssistBuyPotions { get; set; } = true;
 
     /// <summary>
-    /// 商店自动删牌（Phase 4 增量 v3，2026-09-18，默认关）：达到金币保底就替瓦库买一次删牌服务，
+    /// 商店自动删牌（Phase 4 增量 v3，2026-09-18，默认开；2026-12-06 起 = 用户当前配置）：达到金币保底就替瓦库买一次删牌服务，
     /// 用 Remove 场景的选牌优先级挑一张删掉。**自实现**原版流程（原版入口会广播消息且读同步器
     /// 自己的 _localPlayerId，多控下不安全）。仅 shopAssist 开启时生效。
     /// </summary>
-    public bool shopAssistBuyRemoval { get; set; }
+    public bool shopAssistBuyRemoval { get; set; } = true;
 
     /// <summary>
-    /// 自有统计角标（默认关，2026-09-07 用户拍板 Phase 4 增量）：开启后在
+    /// 自有统计角标（默认开；2026-12-06 起 = 用户当前配置）：开启后在
     /// 「奖励选牌卡 / 商店卡 / 事件选项按钮」右下角显示个人记录器算出的总抓取率/总选择率（XX%），
     /// 鼠标悬停时在 hover tip 下方追加一块自绘弹窗（分幕首抓/重复抓取率或分幕选择率 + 整体胜率）。
     /// 只显示本地个人统计，与皮皮军师/SkadaHelper 社区统计 UI 完全分开；无社区数据参与。
     /// </summary>
-    public bool statBadge { get; set; }
+    public bool statBadge { get; set; } = true;
 
     /// <summary>
     /// 自有统计角标在目标（卡/事件选项）内的位置：bottomRight / bottomLeft / topRight / topLeft。
-    /// 默认 **bottomLeft**——皮皮军师（SkadaHelper）自己会把社区统计标签画在卡的右侧，
+    /// 默认 **bottomRight**（2026-12-06 起 = 用户当前配置）。旧默认 bottomLeft 的理由：皮皮军师（SkadaHelper）自己会把社区统计标签画在卡的右侧，
     /// 放右下会与它重叠并被我们的顶层 overlay 盖住。
     /// </summary>
-    public string statBadgeCorner { get; set; } = WakuuStatBadgeCorner.BottomLeft;
+    public string statBadgeCorner { get; set; } = WakuuStatBadgeCorner.Default;
 
     /// <summary>
-    /// 统计角标的数据来源档位（默认 `personalOnly` 仅个人）：
+    /// 统计角标的数据来源档位（默认 `personalThenCommunity` = 个人优先 + 社区兜底；2026-12-06 起 = 用户当前配置）：
     /// - `personalOnly`：只用自己打出来的个人统计；
     /// - `personalThenCommunity`：个人优先，该卡**没有个人记录**时才用社区抓取率补足；
     /// - `blended`：个人与社区按伪计数加权**融合成一个**抓取率（个人样本越多越主导）。
     /// 始终只显示一个百分比；社区数据来自皮皮军师（SkadaHelper）数据接口。
     /// </summary>
-    public string statBadgeSource { get; set; } = WakuuStatBadgeSource.PersonalOnly;
+    public string statBadgeSource { get; set; } = WakuuStatBadgeSource.Default;
 
     /// <summary>
     /// 召唤物血量显示（r86，默认开）：本地多控顶部的「玩家状态条」上，给每个拥有召唤物的玩家
@@ -387,19 +389,19 @@ internal sealed class WakuuConfigData
     public bool switchArrows { get; set; } = true;
 
     /// <summary>
-    /// **背景角色血条/格挡条条件常显**（r410，默认开）：原版对"非本地玩家"的血条是**悬停才显示**，
+    /// **背景角色血条/格挡条条件常显**（r410，默认关；2026-12-06 起 = 用户当前配置）：原版对"非本地玩家"的血条是**悬停才显示**，
     /// 所以队友挨打掉了多少血、有多少格挡基本看不见。开启后，只要该席「血量不满**或**格挡 &gt; 0」
     /// 就把它的原版状态条常显；满血无格挡时照旧隐藏（12 席不挤屏）。
     /// 判据见 <see cref="PartyStatusVisibilityPolicy"/>；关掉 = 完全回到原版悬停显示。
     /// </summary>
-    public bool alwaysShowPartyStatus { get; set; } = true;
+    public bool alwaysShowPartyStatus { get; set; } = false;
 
     // r419：「progressParseNoiseFilter」已随该功能拆到独立的本地 mod
     // （D:\Download\pain\ProgressParseNoiseFilter\，不进 git / 不发布）。
     // 这里刻意保留这个键的**说明**但不读取：旧 json 里残留的该键会被 JSON 反序列化直接忽略。
 
     /// <summary>
-    /// **极速模式（Blitz）商店自动购买**（**默认关**，2026-11-23 用户口径）。
+    /// **极速模式（Blitz）商店自动购买**（**默认开**；2026-12-06 起 = 用户当前配置）。
     ///
     /// <para>极速商店与原版不同：6 个格子（5 个非诅咒档 + 1 个诅咒档）、**每次进店 3 次购买机会**、
     /// 条目全部 <c>Cost = 0</c>（不花金币，代价只有诅咒 / 牌组被改动）。</para>
@@ -411,10 +413,10 @@ internal sealed class WakuuConfigData
     /// <para>⚠ 前置：奖励自动领取三个开关（<c>autoClaimCards</c> / <c>autoClaimGoldRelics</c> /
     /// <c>autoClaimPotions</c>）必须全开 —— 商店条目一半靠奖励界面结算，关着会弹屏等人点。</para>
     /// </summary>
-    public bool blitzShopAutoBuy { get; set; }
+    public bool blitzShopAutoBuy { get; set; } = true;
 
     /// <summary>
-    /// 跳过「其他人」的回合开始抽牌演出（改进-1，默认关）。
+    /// 跳过「其他人」的回合开始抽牌演出（改进-1，默认开；2026-12-06 起 = 用户当前配置）。
     /// 本地多控下回合开始会依次把前台切到每个真人玩家、逐个播完自动抽牌动画再切下一个，
     /// 满员（10+ 玩家）时要等很久。开启后回合开始**只保留当前正在看的那位**的演出：
     /// 其他人的回合开始不再切前台 —— 原版对非本地玩家（<c>LocalContext.IsMe == false</c>）的
@@ -422,10 +424,10 @@ internal sealed class WakuuConfigData
     /// 所以这些人的抽牌瞬时生效、数据照常，之后切到该角色时按手牌区重建 UI 即可看到手牌。
     /// 默认关（关 = 与既有观感完全一致）。
     /// </summary>
-    public bool skipTurnStartDrawAnim { get; set; }
+    public bool skipTurnStartDrawAnim { get; set; } = true;
 
     /// <summary>
-    /// 瓦库出牌加速（改进-2 / r117，**默认开**）：瓦库自动出牌时给 <c>CardCmd.AutoPlay</c> 传
+    /// 瓦库出牌加速（改进-2 / r117，**默认关**；2026-12-06 起 = 用户当前配置）：瓦库自动出牌时给 <c>CardCmd.AutoPlay</c> 传
     /// <c>skipCardPileVisuals: true</c>，跳过「牌飞向 Play 区 + 烟雾 VFX + 各牌堆补间」与两段固定等待
     /// （`CustomScaledWait(0.25~0.35)` / `(0.15~0.3)`，见 `CardModel.OnPlayWrapper`）。
     /// r116 埋点实测瓦库每张牌约 1.0~1.4s，多瓦库又是**串行**的（每张牌耗时直接相加成总时长），
@@ -437,7 +439,7 @@ internal sealed class WakuuConfigData
     /// 自己调 <c>OnPlayWrapper</c>，没有形参可传，只能靠前缀补丁强制置 true；它只能跳过收尾固定等待与
     /// 结算堆补间（约 0.15~0.3s/张），因为 <c>isAutoPlay: false</c> 分支本来就不走前段等待。
     /// </summary>
-    public bool fastVakuuPlay { get; set; } = true;
+    public bool fastVakuuPlay { get; set; } = false;
 
     /// <summary>
     /// 瓦库出牌走原生动作队列（改进-2 / 方案 D，**默认开** —— 2026-09-26 由实验档转正）：
@@ -482,7 +484,7 @@ internal sealed class WakuuConfigData
     /// </summary>
     public string vakuuViewMode { get; set; } = WakuuViewModes.Default;
 
-    public string eventChoiceMode { get; set; } = WakuuChoiceModes.First;
+    public string eventChoiceMode { get; set; } = WakuuChoiceModes.Random;
 
     public string cardPickMode { get; set; } = WakuuChoiceModes.Last;
 
@@ -490,7 +492,7 @@ internal sealed class WakuuConfigData
     /// 战斗中决策大脑：heuristic=启发式（默认，即"最左可打牌"的原逻辑，行为零变化）/
     /// scored=启发式评分（§18.2 轻量评分 + 目标选择升级）/ auto=自动探测可用求解器。
     /// </summary>
-    public string vakuuBrain { get; set; } = WakuuBrainModes.Heuristic;
+    public string vakuuBrain { get; set; } = WakuuBrainModes.Scored;
 
     /// <summary>
     /// **联机机器人（Co-op Bots）接管席位**（POC 临时入口，默认空 = 一个都不接管）：

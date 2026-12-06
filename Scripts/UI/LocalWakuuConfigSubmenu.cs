@@ -183,8 +183,8 @@ internal sealed partial class LocalWakuuConfigSubmenu : NSubmenu
         AddToggleRow(column,
             LocalModText.Select("瓦库出牌加速（跳过卡牌堆动画）", "Fast Vakuu Plays (Skip Pile Animations)"),
             LocalModText.Select(
-                "默认开。瓦库自动出牌时跳过「牌飞向出牌区 + 烟雾特效 + 各牌堆补间」与打出/收尾的两段固定等待（约 0.4~0.65 秒/张）。多瓦库是串行出牌的，每张牌的耗时会直接相加成整回合时长（实测约 1.0~1.4 秒/张），所以这是提速最明显的一项。下方两个「走动作队列」实验档的出牌同样吃本项（队列路径能跳过的只有收尾等待与结算堆补间，约省 0.15~0.3 秒/张）。关闭后恢复完整的出牌动画（与旧版观感一致）。",
-                "On by default. Vakuu auto-plays skip the \"card flies to play area + smoke effect + pile tweens\" and two fixed waits (about 0.4-0.65s/card). Vakuu play serially, so per-card time adds up to the whole turn (about 1.0-1.4s/card measured), making this the biggest speedup. The two experimental \"action queue\" modes below also benefit (the queue path can only skip the settle wait and discard-pile tween, saving ~0.15-0.3s/card). Turning it off restores full play animations (as before)."),
+                "默认关。瓦库自动出牌时跳过「牌飞向出牌区 + 烟雾特效 + 各牌堆补间」与打出/收尾的两段固定等待（约 0.4~0.65 秒/张）。多瓦库是串行出牌的，每张牌的耗时会直接相加成整回合时长（实测约 1.0~1.4 秒/张），所以这是提速最明显的一项。下方两个「走动作队列」实验档的出牌同样吃本项（队列路径能跳过的只有收尾等待与结算堆补间，约省 0.15~0.3 秒/张）。关闭后恢复完整的出牌动画（与旧版观感一致）。",
+                "Off by default. Vakuu auto-plays skip the \"card flies to play area + smoke effect + pile tweens\" and two fixed waits (about 0.4-0.65s/card). Vakuu play serially, so per-card time adds up to the whole turn (about 1.0-1.4s/card measured), making this the biggest speedup. The two experimental \"action queue\" modes below also benefit (the queue path can only skip the settle wait and discard-pile tween, saving ~0.15-0.3s/card). Turning it off restores full play animations (as before)."),
             () => LocalWakuuAutopilotConfig.FastWakuuPlay,
             value => LocalWakuuAutopilotConfig.TrySetAndSave("fastVakuuPlay", value));
         AddToggleRow(column,
@@ -216,8 +216,8 @@ internal sealed partial class LocalWakuuConfigSubmenu : NSubmenu
         column.AddChild(CreateBrainModeRow(
             LocalModText.Select("战斗决策大脑", "Combat Decision Brain"),
             LocalModText.Select(
-                "瓦库战斗里「打哪张牌 / 打谁」怎么决定，默认启发式。启发式：取手牌最左的那张可打牌（模组一直以来的行为，最稳、可预期）。评分：给每张可打牌打分再挑最高的一张——能力牌/0 费/能击杀敌人/该补格挡的牌会被优先；手牌里有牌可打时最后才打 X 费牌（把 X 值攒到最大）；需要指定敌人时优先能击杀的目标，否则打有效血量最低的敌人（集火），队友增益优先给真人。⚠ 评分用的是「卡面数值 + 力量/敏捷」的粗估（不含易伤/虚弱等额外修正），且本期没有跨回合计划；体感不对随时切回「启发式」。自动探测：留给将来的外部求解器（现在未装时等同启发式）。三者都不影响选牌/事件/商店等其它决策链。",
-                "How Vakuu decides \"which card to play / at whom\" in combat. Default is Heuristic. Heuristic: play the leftmost playable card (the mod's long-standing behavior; most stable and predictable). Scored: score every playable card and take the best — Powers / 0-cost / lethal-on-an-enemy / needed-block cards rank higher; X-cost cards are played last while any other playable card remains (to maximize X); for single-enemy cards it prefers a killable target, otherwise the enemy with the lowest effective HP (focus fire) and gives ally buffs to human players first. ⚠ Scoring uses a rough estimate (card values + Strength/Dexterity, no Vulnerable/Weak modifiers) and has no cross-turn planning; switch back to Heuristic anytime if it feels off. Auto: reserved for a future external solver (currently identical to Heuristic). None of these affect card picks / events / shops.")));
+                "瓦库战斗里「打哪张牌 / 打谁」怎么决定，默认评分（2026-12-06 起 = 用户当前配置）。启发式：取手牌最左的那张可打牌（模组一直以来的行为，最稳、可预期）。评分：给每张可打牌打分再挑最高的一张——能力牌/0 费/能击杀敌人/该补格挡的牌会被优先；手牌里有牌可打时最后才打 X 费牌（把 X 值攒到最大）；需要指定敌人时优先能击杀的目标，否则打有效血量最低的敌人（集火），队友增益优先给真人。⚠ 评分用的是「卡面数值 + 力量/敏捷」的粗估（不含易伤/虚弱等额外修正），且本期没有跨回合计划；体感不对随时切回「启发式」。自动探测：留给将来的外部求解器（现在未装时等同启发式）。三者都不影响选牌/事件/商店等其它决策链。",
+                "How Vakuu decides \"which card to play / at whom\" in combat. Default is Scored (2026-12-06 onward = the user's current config). Heuristic: play the leftmost playable card (the mod's long-standing behavior; most stable and predictable). Scored: score every playable card and take the best — Powers / 0-cost / lethal-on-an-enemy / needed-block cards rank higher; X-cost cards are played last while any other playable card remains (to maximize X); for single-enemy cards it prefers a killable target, otherwise the enemy with the lowest effective HP (focus fire) and gives ally buffs to human players first. ⚠ Scoring uses a rough estimate (card values + Strength/Dexterity, no Vulnerable/Weak modifiers) and has no cross-turn planning; switch back to Heuristic anytime if it feels off. Auto: reserved for a future external solver (currently identical to Heuristic). None of these affect card picks / events / shops.")));
         AddToggleRow(column,
             LocalModText.Select("压制原版低语耳环", "Suppress Vanilla Earring"),
             LocalModText.Select(
@@ -245,8 +245,8 @@ internal sealed partial class LocalWakuuConfigSubmenu : NSubmenu
         AddToggleRow(column,
             LocalModText.Select("火堆净化（瓦库四功能）", "Purify at Rest Sites (Wakuu Feature)"),
             LocalModText.Select(
-                "默认关。开启后休息处会给你（真人）多出一条「净化」选项：选中后先选一个瓦库，再删它卡组里最多 5 张牌（走原版删牌界面，可取消）。",
-                "Off by default. When on, rest sites give you an extra \"Purify\" option: pick a Vakuu, then remove up to 5 cards from its deck (the vanilla removal screen, cancelable)."),
+                "默认开。开启后休息处会给你（真人）多出一条「净化」选项：选中后先选一个瓦库，再删它卡组里最多 5 张牌（走原版删牌界面，可取消）。",
+                "On by default. When on, rest sites give you an extra \"Purify\" option: pick a Vakuu, then remove up to 5 cards from its deck (the vanilla removal screen, cancelable)."),
             () => LocalWakuuAutopilotConfig.PurifyWakuu,
             value => LocalWakuuAutopilotConfig.TrySetAndSave("purifyVakuu", value));
         AddToggleRow(column,
@@ -266,8 +266,8 @@ internal sealed partial class LocalWakuuConfigSubmenu : NSubmenu
         column.AddChild(CreateCycleRow(
             LocalModText.Select("炼化 · 收编血量比例", "Refine · Absorbed HP Ratio"),
             LocalModText.Select(
-                "炼化时从目标瓦库身上收编多少血量与血上限（基数是它的血上限）。三档循环：全部（100%）→ 一半（50%）→ 四分之一（25%）。默认全部。仅影响已开启的「火堆炼化」。",
-                "How much HP and Max HP to absorb from the target Vakuu when refining (based on its Max HP). Cycles: All (100%) → Half (50%) → Quarter (25%). Default All. Only affects \"Refine at Rest Sites\" when enabled."),
+                "炼化时从目标瓦库身上收编多少血量与血上限（基数是它的血上限）。三档循环：全部（100%）→ 一半（50%）→ 四分之一（25%）。默认四分之一。仅影响已开启的「火堆炼化」。",
+                "How much HP and Max HP to absorb from the target Vakuu when refining (based on its Max HP). Cycles: All (100%) → Half (50%) → Quarter (25%). Default Quarter. Only affects \"Refine at Rest Sites\" when enabled."),
             "refineHpRatio",
             () => LocalWakuuAutopilotConfig.RefineHpRatio,
             NextRefineHpRatio,
@@ -275,8 +275,8 @@ internal sealed partial class LocalWakuuConfigSubmenu : NSubmenu
         column.AddChild(CreateCycleRow(
             LocalModText.Select("炼化 · 卡牌张数上限", "Refine · Card Limit"),
             LocalModText.Select(
-                "炼化时最多能从目标瓦库卡组里拿走几张牌。三档循环：不限（可拿全部）→ 20 张 → 5 张。默认不限。可以一张都不选（直接确认即继续；想中止炼化请在「选目标 / 选遗物 / 选药水」三步里取消）。仅影响已开启的「火堆炼化」。",
-                "How many cards you may take from the target Vakuu's deck when refining. Cycles: Unlimited (all) → 20 → 5. Default Unlimited. You may take none (just confirm to continue; to abort the refine, cancel one of the target / relic / potion steps). Only affects \"Refine at Rest Sites\" when enabled."),
+                "炼化时最多能从目标瓦库卡组里拿走几张牌。三档循环：不限（可拿全部）→ 20 张 → 5 张。默认 5 张。可以一张都不选（直接确认即继续；想中止炼化请在「选目标 / 选遗物 / 选药水」三步里取消）。仅影响已开启的「火堆炼化」。",
+                "How many cards you may take from the target Vakuu's deck when refining. Cycles: Unlimited (all) → 20 → 5. Default 5. You may take none (just confirm to continue; to abort the refine, cancel one of the target / relic / potion steps). Only affects \"Refine at Rest Sites\" when enabled."),
             "refineCardLimit",
             () => LocalWakuuAutopilotConfig.RefineCardLimit,
             NextRefineCardLimit,
@@ -284,8 +284,8 @@ internal sealed partial class LocalWakuuConfigSubmenu : NSubmenu
         column.AddChild(CreateCycleRow(
             LocalModText.Select("炼化 · 遗物件数上限", "Refine · Relic Limit"),
             LocalModText.Select(
-                "炼化时最多能从目标瓦库身上拿走几件遗物。四档循环：不限（可全拿）→ 5 件 → 3 件 → 1 件。默认不限 —— 只让拿 1 件的话炼化收益太低（不如让瓦库活着）。仅影响已开启的「火堆炼化」；关掉上面的「收编瓦库的牌与遗物」则根本不碰遗物。",
-                "How many relics you may take from the target Vakuu when refining. Cycles: Unlimited (all) → 5 → 3 → 1. Unlimited by default — capping it at 1 makes refining too weak to be worth it (you'd rather keep the Vakuu alive). Only affects \"Refine at Rest Sites\" when enabled; turning off \"Take the Vakuu's Cards & Relics\" above leaves relics untouched entirely."),
+                "炼化时最多能从目标瓦库身上拿走几件遗物。四档循环：不限（可全拿）→ 5 件 → 3 件 → 1 件。默认 3 件 —— 只让拿 1 件的话炼化收益太低（不如让瓦库活着）。仅影响已开启的「火堆炼化」；关掉上面的「收编瓦库的牌与遗物」则根本不碰遗物。",
+                "How many relics you may take from the target Vakuu when refining. Cycles: Unlimited (all) → 5 → 3 → 1. 3 by default — capping it at 1 makes refining too weak to be worth it (you'd rather keep the Vakuu alive). Only affects \"Refine at Rest Sites\" when enabled; turning off \"Take the Vakuu's Cards & Relics\" above leaves relics untouched entirely."),
             "refineRelicLimit",
             () => LocalWakuuAutopilotConfig.RefineRelicLimit,
             NextRefineRelicLimit,
@@ -307,8 +307,8 @@ internal sealed partial class LocalWakuuConfigSubmenu : NSubmenu
         AddToggleRow(column,
             LocalModText.Select("瓦库的爹（瓦库四功能）", "Vakuu's Daddy (Wakuu Feature)"),
             LocalModText.Select(
-                "默认关。开启后开局给你的真人席位发一件遗物【瓦库的爹】：每场战斗开始时获得【我挡】【你攻】【合体】各一张（0 费技能牌）。【我挡】选一个队友，本回合它受到的攻击伤害改由你承受、但你只承受一半（你的格挡照常生效）；【你攻】选一个敌人，本回合瓦库优先攻击它；【合体】选一个瓦库，它的手牌与能量归你，本回合你抽牌/弃牌在双方的抽牌堆与弃牌堆之间随机。三张牌都抽 1 张牌、升级加「保留」；不会通过任何奖励/商店入口出现。瓦库席位不发这件遗物。开关在下一局开局时生效。",
-                "Off by default. When on, your human seats begin the run with the relic Vakuu's Daddy: each combat starts with one 【I Block】, 【You Attack】 and 【Merge】 in hand (0-cost skills). 【I Block】: choose an ally — attack damage it takes this turn is redirected to you, halved (your own Block still applies). 【You Attack】: choose an enemy — every Vakuu prioritizes attacking it this turn. 【Merge】: choose a Vakuu — its hand and energy become yours, and this turn your draws/discards randomly use either side's draw/discard piles. All three draw 1 card and gain Retain when upgraded; they never appear in rewards or shops. Vakuu seats don't get this relic. Takes effect at the start of the next run."),
+                "默认开。开启后开局给你的真人席位发一件遗物【瓦库的爹】：每场战斗开始时获得【我挡】【你攻】【合体】各一张（0 费技能牌）。【我挡】选一个队友，本回合它受到的攻击伤害改由你承受、但你只承受一半（你的格挡照常生效）；【你攻】选一个敌人，本回合瓦库优先攻击它；【合体】选一个瓦库，它的手牌与能量归你，本回合你抽牌/弃牌在双方的抽牌堆与弃牌堆之间随机。三张牌都抽 1 张牌、升级加「保留」；不会通过任何奖励/商店入口出现。瓦库席位不发这件遗物。开关在下一局开局时生效。",
+                "On by default. When on, your human seats begin the run with the relic Vakuu's Daddy: each combat starts with one 【I Block】, 【You Attack】 and 【Merge】 in hand (0-cost skills). 【I Block】: choose an ally — attack damage it takes this turn is redirected to you, halved (your own Block still applies). 【You Attack】: choose an enemy — every Vakuu prioritizes attacking it this turn. 【Merge】: choose a Vakuu — its hand and energy become yours, and this turn your draws/discards randomly use either side's draw/discard piles. All three draw 1 card and gain Retain when upgraded; they never appear in rewards or shops. Vakuu seats don't get this relic. Takes effect at the start of the next run."),
             () => LocalWakuuAutopilotConfig.VakuuDaddy,
             value => LocalWakuuAutopilotConfig.TrySetAndSave("vakuuDaddy", value));
         AddToggleRow(column,
@@ -347,8 +347,8 @@ internal sealed partial class LocalWakuuConfigSubmenu : NSubmenu
         column.AddChild(CreateCycleRow(
             LocalModText.Select("地狱战神 · 【分裂精神】扣血档位", "War God Summon · Split Spirit HP Cost"),
             LocalModText.Select(
-                "【分裂精神】每次消耗当前血量的百分比（基数是当前血量，向下取整，且不会把人扣死——最低留 1 点）。四档循环：不扣血（0%） → 10% → 15%（默认）→ 20%。仅影响已开启的「地狱战神」。",
-                "How much of your current HP Split Spirit spends each use (based on current HP, rounded down, and it never kills you — at least 1 HP is left). Cycles: No cost (0%) → 10% → 15% (default) → 20%. Only affects \"War God Summon\" when enabled."),
+                "【分裂精神】每次消耗当前血量的百分比（基数是当前血量，向下取整，且不会把人扣死——最低留 1 点）。四档循环：不扣血（0%） → 10% → 15% → 20%（默认）。仅影响已开启的「地狱战神」。",
+                "How much of your current HP Split Spirit spends each use (based on current HP, rounded down, and it never kills you — at least 1 HP is left). Cycles: No cost (0%) → 10% → 15% → 20% (default). Only affects \"War God Summon\" when enabled."),
             "hellwarSplitHpRatio",
             () => LocalWakuuAutopilotConfig.HellwarSplitHpRatio,
             NextHellwarSplitHpRatio,
@@ -361,17 +361,17 @@ internal sealed partial class LocalWakuuConfigSubmenu : NSubmenu
             () => LocalWakuuAutopilotConfig.HellwarSplitFree,
             value => LocalWakuuAutopilotConfig.TrySetAndSave("hellwarSplitFree", value));
         AddToggleRow(column,
-            LocalModText.Select("地狱战神 · 每进入新的一幕自动获得计数（默认关）", "War God Summon · Gain Charges Each New Act (default OFF)"),
+            LocalModText.Select("地狱战神 · 每进入新的一幕自动获得计数（默认开）", "War God Summon · Gain Charges Each New Act (default ON)"),
             LocalModText.Select(
-                "默认关。开启后每进入新的一幕（含第 1 幕）自动给【地狱耳环】加一次计数（数量见下方档位）。用途：只靠休息处【分裂精神】攒不出后续大招的量。同一幕只会发一次（存档里记了已发到哪一幕 ⇒ 读档续局不会补发、也不会重复发）。仅影响已开启的「地狱战神」。",
-                "Off by default. When on, entering each new act (including act 1) automatically adds charges to the Hell Earring (amount below). Purpose: Split Spirit alone can't fund the later big summons. Each act grants only once (the save records the last act rewarded, so reloading mid-act never re-grants or double-grants). Only affects \"War God Summon\" when enabled."),
+                "默认开。开启后每进入新的一幕（含第 1 幕）自动给【地狱耳环】加一次计数（数量见下方档位）。用途：只靠休息处【分裂精神】攒不出后续大招的量。同一幕只会发一次（存档里记了已发到哪一幕 ⇒ 读档续局不会补发、也不会重复发）。仅影响已开启的「地狱战神」。",
+                "On by default. When on, entering each new act (including act 1) automatically adds charges to the Hell Earring (amount below). Purpose: Split Spirit alone can't fund the later big summons. Each act grants only once (the save records the last act rewarded, so reloading mid-act never re-grants or double-grants). Only affects \"War God Summon\" when enabled."),
             () => LocalWakuuAutopilotConfig.HellwarActGain,
             value => LocalWakuuAutopilotConfig.TrySetAndSave("hellwarActGain", value));
         column.AddChild(CreateCycleRow(
             LocalModText.Select("地狱战神 · 每幕自动获得的计数数量", "War God Summon · Charges per Act"),
             LocalModText.Select(
-                "进入每一幕时自动获得几个计数。三档循环：1 个 → 2 个（默认） → 3 个。仅影响已开启的「地狱战神 · 每进入新的一幕自动获得计数」。",
-                "How many charges each new act grants. Cycles: 1 → 2 (default) → 3. Only affects \"War God Summon · Gain Charges Each New Act\" when enabled."),
+                "进入每一幕时自动获得几个计数。三档循环：1 个 → 2 个 → 3 个（默认）。仅影响已开启的「地狱战神 · 每进入新的一幕自动获得计数」。",
+                "How many charges each new act grants. Cycles: 1 → 2 → 3 (default). Only affects \"War God Summon · Gain Charges Each New Act\" when enabled."),
             "hellwarActGainAmount",
             () => LocalWakuuAutopilotConfig.HellwarActGainAmount,
             NextHellwarActGainAmount,
@@ -434,8 +434,8 @@ internal sealed partial class LocalWakuuConfigSubmenu : NSubmenu
         AddToggleRow(column,
             LocalModText.Select("战斗中自动用药水", "Auto-Use Potions in Combat"),
             LocalModText.Select(
-                "默认关。按药水规则表逐药自动使用：血液/再生低血自用；果汁到手即喝；混沌药水填空位；力量等增益与火焰等攻击类精英/Boss战首回合；格挡/免伤类回合结束前按敌方意图伤害兜底；能量/迅捷/异蛇剩能量补牌；灰水/赌徒等定向消耗坏牌；故障机器人/储君/亡灵契约师/铁甲战士专属药水自动给对应队友，复制/超巨化优先给真人；污浊药水只在商人投掷；mod 药水普通战斗随机回合消耗。\n\n另外，身上有【白兽雕像】/【娇嫩蕨草】/【石化蟾蜍】时，会忽略条件、按稀有度从低到高额外用掉药水来腾空药水栏：白兽雕像=留出 1 个空栏（战斗结束必定掉药水）；娇嫩蕨草=尽量清空 uncommon/common（战斗开始会填满空栏）；石化蟾蜍=只用 common 留出 1 个空栏（战斗开始发一瓶药水石头）。Event / 药水石头 / 瓶中精灵等自动生效药水不参与。",
-                "Off by default. Uses the potion rule table per potion: Blood/Regrowth self-use at low HP; Juice drank as soon as acquired; Chaos fills an empty slot; Strength-type buffs and Fire-type attacks on elite/boss fight first turns; Block/mitigation as a turn-end fallback based on enemy intent damage; Energy/Celerity/Isonade draw cards with leftover energy; Greywater/Gambler discard bad cards on purpose; class potions for Defect/Haveankh/Necrobinder/Ironclad auto-given to the matching teammate, Duplication/Gigantification to humans first; Dirty Water only thrown at the merchant; mod potions consumed on random turns in normal combat.\n\nWith White Beast Statue / Delicate Frond / Petrified Toad, extra potions are used regardless of their conditions, lowest rarity first, to free up potion slots: Statue = keep 1 slot open (guaranteed potion drop after combat); Frond = dump as many uncommon/common as possible (it refills empty slots at combat start); Toad = common only, keep 1 slot open (it grants a potion-shaped rock at combat start). Event-rarity, the rock, and auto-trigger potions (e.g. Fairy in a Bottle) are never dumped."),
+                "默认开。按药水规则表逐药自动使用：血液/再生低血自用；果汁到手即喝；混沌药水填空位；力量等增益与火焰等攻击类精英/Boss战首回合；格挡/免伤类回合结束前按敌方意图伤害兜底；能量/迅捷/异蛇剩能量补牌；灰水/赌徒等定向消耗坏牌；故障机器人/储君/亡灵契约师/铁甲战士专属药水自动给对应队友，复制/超巨化优先给真人；污浊药水只在商人投掷；mod 药水普通战斗随机回合消耗。\n\n另外，身上有【白兽雕像】/【娇嫩蕨草】/【石化蟾蜍】时，会忽略条件、按稀有度从低到高额外用掉药水来腾空药水栏：白兽雕像=留出 1 个空栏（战斗结束必定掉药水）；娇嫩蕨草=尽量清空 uncommon/common（战斗开始会填满空栏）；石化蟾蜍=只用 common 留出 1 个空栏（战斗开始发一瓶药水石头）。Event / 药水石头 / 瓶中精灵等自动生效药水不参与。",
+                "On by default. Uses the potion rule table per potion: Blood/Regrowth self-use at low HP; Juice drank as soon as acquired; Chaos fills an empty slot; Strength-type buffs and Fire-type attacks on elite/boss fight first turns; Block/mitigation as a turn-end fallback based on enemy intent damage; Energy/Celerity/Isonade draw cards with leftover energy; Greywater/Gambler discard bad cards on purpose; class potions for Defect/Haveankh/Necrobinder/Ironclad auto-given to the matching teammate, Duplication/Gigantification to humans first; Dirty Water only thrown at the merchant; mod potions consumed on random turns in normal combat.\n\nWith White Beast Statue / Delicate Frond / Petrified Toad, extra potions are used regardless of their conditions, lowest rarity first, to free up potion slots: Statue = keep 1 slot open (guaranteed potion drop after combat); Frond = dump as many uncommon/common as possible (it refills empty slots at combat start); Toad = common only, keep 1 slot open (it grants a potion-shaped rock at combat start). Event-rarity, the rock, and auto-trigger potions (e.g. Fairy in a Bottle) are never dumped."),
             () => LocalWakuuAutopilotConfig.AutoUsePotions,
             value => LocalWakuuAutopilotConfig.TrySetAndSave("autoUsePotions", value));
         AddToggleRow(column,
@@ -478,15 +478,15 @@ internal sealed partial class LocalWakuuConfigSubmenu : NSubmenu
         AddToggleRow(column,
             LocalModText.Select("社区统计辅助（需装 SkadaHelper）", "Community Stats Assist (Requires SkadaHelper)"),
             LocalModText.Select(
-                "默认关。开启后瓦库的卡牌奖励与事件选项优先参考「皮皮军师: SkadaHelper」的社区大数据（卡牌：选取率 + 拿了之后的胜率增益；事件选项：胜率最高）。未装该 mod、查无数据或样本量不足时，静默回退到原来的最左 / 事件选项策略，行为与关闭时完全一致。",
-                "Off by default. When on, Vakuu's card rewards and event options prefer \"Pipsi Strategist: SkadaHelper\" community data (cards: pick rate + win-rate gain when taken; events: highest win-rate option). If the mod isn't installed, no data, or the sample is too small, it silently falls back to the leftmost / event strategy — identical to being off."),
+                "默认开。开启后瓦库的卡牌奖励与事件选项优先参考「皮皮军师: SkadaHelper」的社区大数据（卡牌：选取率 + 拿了之后的胜率增益；事件选项：胜率最高）。未装该 mod、查无数据或样本量不足时，静默回退到原来的最左 / 事件选项策略，行为与关闭时完全一致。",
+                "On by default. When on, Vakuu's card rewards and event options prefer \"Pipsi Strategist: SkadaHelper\" community data (cards: pick rate + win-rate gain when taken; events: highest win-rate option). If the mod isn't installed, no data, or the sample is too small, it silently falls back to the leftmost / event strategy — identical to being off."),
             () => LocalWakuuAutopilotConfig.SkadaAssist,
             value => LocalWakuuAutopilotConfig.TrySetAndSave("skadaAssist", value));
         AddToggleRow(column,
             LocalModText.Select("智能选牌优先级", "Smart Card Pick Priority"),
             LocalModText.Select(
-                "默认关。开启后事件里的牌库删除 / 变化选牌按优先级表自动选取：删除优先 诅咒→状态→打击→基础防御→其余→任务牌最后（唯一例外【愧疚】：它在 5 场战斗后自己从牌组消失，删它等于白删一次，排在打击/防御之后）；变化优先变掉打击/防御并避开诅咒/状态/任务。关闭或场景未知时维持原选牌策略，行为与关闭时完全一致。",
-                "Off by default. In events, deck-removal / transform picks follow a priority table: removal prefers Curse > Status > Strike > basic Defend > rest > Quest last (with one exception: \"Guilty\" removes itself after 5 combats, so deleting it wastes the removal — it ranks after Strikes/Defends); transform prefers Strikes/Defends and avoids Curses/Status/Quests. Off or unknown scenario keeps the existing pick strategy — identical to being off."),
+                "默认开。开启后事件里的牌库删除 / 变化选牌按优先级表自动选取：删除优先 诅咒→状态→打击→基础防御→其余→任务牌最后（唯一例外【愧疚】：它在 5 场战斗后自己从牌组消失，删它等于白删一次，排在打击/防御之后）；变化优先变掉打击/防御并避开诅咒/状态/任务。关闭或场景未知时维持原选牌策略，行为与关闭时完全一致。",
+                "On by default. In events, deck-removal / transform picks follow a priority table: removal prefers Curse > Status > Strike > basic Defend > rest > Quest last (with one exception: \"Guilty\" removes itself after 5 combats, so deleting it wastes the removal — it ranks after Strikes/Defends); transform prefers Strikes/Defends and avoids Curses/Status/Quests. Off or unknown scenario keeps the existing pick strategy — identical to being off."),
             () => LocalWakuuAutopilotConfig.SmartPick,
             value => LocalWakuuAutopilotConfig.TrySetAndSave("smartPick", value));
         AddToggleRow(column,
@@ -506,8 +506,8 @@ internal sealed partial class LocalWakuuConfigSubmenu : NSubmenu
         AddToggleRow(column,
             LocalModText.Select("个人统计决策辅助", "Personal Stats Assist"),
             LocalModText.Select(
-                "默认关。开启后瓦库选牌/选事件优先参考你自己打出的个人统计（多人局优先参考多人局数据）：事件选项按你的「选择率」（遇到这个事件时你多选哪个）+ 胜率综合选取，用稳定 loc key 查表、不受界面语言影响；选牌按抓取率 + 拿了之后的胜率增益。个人样本不足或无倾向时回退社区统计与默认策略。样本越多越贴合你的打法（含 mod 卡）。",
-                "Off by default. Vakuu card/event picks prefer your own statistics (multiplayer-run data first in multiplayer): events by your \"choose rate\" + win rate, matched via stable loc keys (language-independent); cards by take-rate + win-rate gain. Falls back to community stats and the default strategy when your sample is short or inconclusive. More samples fit your play better (incl. mod cards)."),
+                "默认开。开启后瓦库选牌/选事件优先参考你自己打出的个人统计（多人局优先参考多人局数据）：事件选项按你的「选择率」（遇到这个事件时你多选哪个）+ 胜率综合选取，用稳定 loc key 查表、不受界面语言影响；选牌按抓取率 + 拿了之后的胜率增益。个人样本不足或无倾向时回退社区统计与默认策略。样本越多越贴合你的打法（含 mod 卡）。",
+                "On by default. Vakuu card/event picks prefer your own statistics (multiplayer-run data first in multiplayer): events by your \"choose rate\" + win rate, matched via stable loc keys (language-independent); cards by take-rate + win-rate gain. Falls back to community stats and the default strategy when your sample is short or inconclusive. More samples fit your play better (incl. mod cards)."),
             () => LocalWakuuAutopilotConfig.PersonalAssist,
             value => LocalWakuuAutopilotConfig.TrySetAndSave("personalAssist", value));
         column.AddChild(CreatePersonalTierRow(
@@ -518,45 +518,45 @@ internal sealed partial class LocalWakuuConfigSubmenu : NSubmenu
         AddToggleRow(column,
             LocalModText.Select("商店自动买卡", "Auto-Buy at Shop"),
             LocalModText.Select(
-                "默认关（Phase 4 实验）。开启后瓦库角色的商店视图打开时，自动买「社区统计胜率 ≥ 20% 且付完仍保留 ≥ 50 金币」的卡。这是下面三个子开关的总开关。",
-                "Off by default (Phase 4 experimental). When a Vakuu character's shop view opens, auto-buys cards with community win rate >= 20% that keep >= 50 gold after purchase. This is the master switch for the three sub-options below."),
+                "默认开（Phase 4 实验）。开启后瓦库角色的商店视图打开时，自动买「社区统计胜率 ≥ 20% 且付完仍保留 ≥ 50 金币」的卡。这是下面三个子开关的总开关。",
+                "On by default (Phase 4 experimental). When a Vakuu character's shop view opens, auto-buys cards with community win rate >= 20% that keep >= 50 gold after purchase. This is the master switch for the three sub-options below."),
             () => LocalWakuuAutopilotConfig.ShopAssist,
             value => LocalWakuuAutopilotConfig.TrySetAndSave("shopAssist", value));
         AddToggleRow(column,
             LocalModText.Select("商店买卡·无统计数据也买", "Shop: Buy Without Stats Too"),
             LocalModText.Select(
-                "默认关。需「商店自动买卡」开启。商店里查不到社区统计胜率的卡（多为 mod 卡，皮皮军师未收录）也会按「付完仍保留 ≥ 50 金币」买入，否则无数据的卡静默跳过。",
-                "Off by default; requires \"Auto-Buy at Shop\". Cards with no community win-rate data (mostly mod cards, not indexed by SkadaHelper) are also bought under the \"keep >= 50 gold\" rule; otherwise data-less cards are silently skipped."),
+                "默认开。需「商店自动买卡」开启。商店里查不到社区统计胜率的卡（多为 mod 卡，皮皮军师未收录）也会按「付完仍保留 ≥ 50 金币」买入，否则无数据的卡静默跳过。",
+                "On by default; requires \"Auto-Buy at Shop\". Cards with no community win-rate data (mostly mod cards, not indexed by SkadaHelper) are also bought under the \"keep >= 50 gold\" rule; otherwise data-less cards are silently skipped."),
             () => LocalWakuuAutopilotConfig.ShopAssistBuyNoData,
             value => LocalWakuuAutopilotConfig.TrySetAndSave("shopAssistBuyNoData", value));
         AddToggleRow(column,
             LocalModText.Select("商店自动买遗物", "Auto-Buy Relics at Shop"),
             LocalModText.Select(
-                "默认关。需「商店自动买卡（总开关）」开启。遗物没有社区统计可查，只按「买得起且付完仍保留 ≥ 50 金币」买入（不会挑稀有度）。遗物获得时若触发选牌，由瓦库托管的自动作答处理。",
-                "Off by default; requires the \"Auto-Buy at Shop\" master switch. Relics have no community stats, so they're bought purely by \"affordable and still >= 50 gold after paying\" (no rarity bias). If obtaining a relic triggers a card pick, the Vakuu auto-answer chain handles it."),
+                "默认开。需「商店自动买卡（总开关）」开启。遗物没有社区统计可查，只按「买得起且付完仍保留 ≥ 50 金币」买入（不会挑稀有度）。遗物获得时若触发选牌，由瓦库托管的自动作答处理。",
+                "On by default; requires the \"Auto-Buy at Shop\" master switch. Relics have no community stats, so they're bought purely by \"affordable and still >= 50 gold after paying\" (no rarity bias). If obtaining a relic triggers a card pick, the Vakuu auto-answer chain handles it."),
             () => LocalWakuuAutopilotConfig.ShopAssistBuyRelics,
             value => LocalWakuuAutopilotConfig.TrySetAndSave("shopAssistBuyRelics", value));
         AddToggleRow(column,
             LocalModText.Select("商店自动买药水", "Auto-Buy Potions at Shop"),
             LocalModText.Select(
-                "默认关。需「商店自动买卡（总开关）」开启。与遗物同一口径（按价格 + 付完保留 ≥ 50 金币），额外要求药水栏还有空位；栏位满了就停手。",
-                "Off by default; requires the \"Auto-Buy at Shop\" master switch. Same rule as relics (price + keep >= 50 gold), plus a free potion slot is required; stops once the bar is full."),
+                "默认开。需「商店自动买卡（总开关）」开启。与遗物同一口径（按价格 + 付完保留 ≥ 50 金币），额外要求药水栏还有空位；栏位满了就停手。",
+                "On by default; requires the \"Auto-Buy at Shop\" master switch. Same rule as relics (price + keep >= 50 gold), plus a free potion slot is required; stops once the bar is full."),
             () => LocalWakuuAutopilotConfig.ShopAssistBuyPotions,
             value => LocalWakuuAutopilotConfig.TrySetAndSave("shopAssistBuyPotions", value));
         AddToggleRow(column,
             LocalModText.Select("商店自动删牌", "Auto Card Removal at Shop"),
             LocalModText.Select(
-                "默认关。需「商店自动买卡（总开关）」开启。金币保底允许时就替瓦库买一次删牌服务并自动挑一张删掉：开「智能选牌优先级」时按删牌优先级挑（诅咒 > 状态 > 打击 > 基础防御 > 【愧疚】 > 其余 > 任务牌；【愧疚】会在 5 场战斗后自己消失，所以排在打击/防御之后），否则按「战斗内选牌策略」。",
-                "Off by default; requires the \"Auto-Buy at Shop\" master switch. Buys the card-removal service once (when the gold floor allows) and auto-picks a card: with \"Smart Pick Priority\" on it follows the removal priority (Curse > Status > Strike > Defend > \"Guilty\" > rest > Quest; \"Guilty\" removes itself after 5 combats, so it ranks after Strikes/Defends), otherwise the in-combat card-pick strategy."),
+                "默认开。需「商店自动买卡（总开关）」开启。金币保底允许时就替瓦库买一次删牌服务并自动挑一张删掉：开「智能选牌优先级」时按删牌优先级挑（诅咒 > 状态 > 打击 > 基础防御 > 【愧疚】 > 其余 > 任务牌；【愧疚】会在 5 场战斗后自己消失，所以排在打击/防御之后），否则按「战斗内选牌策略」。",
+                "On by default; requires the \"Auto-Buy at Shop\" master switch. Buys the card-removal service once (when the gold floor allows) and auto-picks a card: with \"Smart Pick Priority\" on it follows the removal priority (Curse > Status > Strike > Defend > \"Guilty\" > rest > Quest; \"Guilty\" removes itself after 5 combats, so it ranks after Strikes/Defends), otherwise the in-combat card-pick strategy."),
             () => LocalWakuuAutopilotConfig.ShopAssistBuyRemoval,
             value => LocalWakuuAutopilotConfig.TrySetAndSave("shopAssistBuyRemoval", value));
         AddToggleRow(column,
             LocalModText.Select("极速模式商店自动购买", "Blitz Shop Auto-Buy"),
             LocalModText.Select(
-                "默认关。极速模式（Blitz）商店与原版不同：6 个格子、每次进店只有 3 次购买机会、条目都不花钱（代价是诅咒/牌组变化）。"
+                "默认开。极速模式（Blitz）商店与原版不同：6 个格子、每次进店只有 3 次购买机会、条目都不花钱（代价是诅咒/牌组变化）。"
                 + "开启后进店即替所有瓦库形态席位按填好的规则表买满次数：低血先回满（商店后面必是精英）→ 次数不够时用「诅咒选择」补 → 卡牌奖励类 → 遗物 → 升级稀有卡 → 删牌 → 升级/附魔/变化 → 药水；"
                 + "次数用不完时允许用非诅咒档填满。需要「奖励自动领取」的三个开关保持开启（否则会弹奖励屏等人点）。",
-                "Off by default. The Blitz shop works differently: 6 slots, only 3 purchases per shop, and every entry costs no gold (the price is curses / deck changes). When on, all Vakuu seats buy on entering the shop following the user-filled rule table: heal to full when low (an elite always follows the shop) -> more choices via the cursed choice entry when picks are short -> card rewards -> relics -> upgraded rare card -> card removal -> upgrade/enchant/transform -> potions; leftover picks are spent on non-cursed entries. Requires the three reward auto-claim switches to stay on (otherwise reward screens pop up and wait for a click)."),
+                "On by default. The Blitz shop works differently: 6 slots, only 3 purchases per shop, and every entry costs no gold (the price is curses / deck changes). When on, all Vakuu seats buy on entering the shop following the user-filled rule table: heal to full when low (an elite always follows the shop) -> more choices via the cursed choice entry when picks are short -> card rewards -> relics -> upgraded rare card -> card removal -> upgrade/enchant/transform -> potions; leftover picks are spent on non-cursed entries. Requires the three reward auto-claim switches to stay on (otherwise reward screens pop up and wait for a click)."),
             () => LocalWakuuAutopilotConfig.BlitzShopAutoBuy,
             value => LocalWakuuAutopilotConfig.TrySetAndSave("blitzShopAutoBuy", value));
         column.AddChild(CreateStrategyRow(
@@ -687,8 +687,8 @@ internal sealed partial class LocalWakuuConfigSubmenu : NSubmenu
         AddToggleRow(column,
             LocalModText.Select("队友血条/格挡条常显", "Always Show Party HP / Block"),
             LocalModText.Select(
-                "默认开。原版对「不是本机玩家」的立绘血条是「悬停才显示」，所以队友掉了多少血、身上有多少格挡基本看不见。开启后只要该席位「血量不满 或 格挡 > 0」就把它的血条常显；满血且没格挡时照旧隐藏，12 席不挤屏。只改显示，不改变玩法。",
-                "On by default. Vanilla only shows a non-local player's creature HP bar while hovered, so you can barely see how hurt a teammate is or how much block they have. When on, that bar stays visible whenever the seat is below full HP OR has block > 0; at full HP with no block it stays hidden (no clutter with 12 seats). Display only."),
+                "默认关。原版对「不是本机玩家」的立绘血条是「悬停才显示」，所以队友掉了多少血、身上有多少格挡基本看不见。开启后只要该席位「血量不满 或 格挡 > 0」就把它的血条常显；满血且没格挡时照旧隐藏，12 席不挤屏。只改显示，不改变玩法。",
+                "Off by default. Vanilla only shows a non-local player's creature HP bar while hovered, so you can barely see how hurt a teammate is or how much block they have. When on, that bar stays visible whenever the seat is below full HP OR has block > 0; at full HP with no block it stays hidden (no clutter with 12 seats). Display only."),
             () => LocalWakuuAutopilotConfig.AlwaysShowPartyStatus,
             value => LocalWakuuAutopilotConfig.TrySetAndSave("alwaysShowPartyStatus", value));
         AddToggleRow(column,
@@ -703,15 +703,15 @@ internal sealed partial class LocalWakuuConfigSubmenu : NSubmenu
         AddToggleRow(column,
             LocalModText.Select("跳过他人回合开始抽牌演出", "Skip Other Players' Turn-Start Draw Animations"),
             LocalModText.Select(
-                "默认关。本地多控下每回合开始会依次把前台切到每个真人玩家、逐个播完自动抽牌动画才轮到下一个，10 人以上时要等很久。开启后回合开始只保留「当前正在看的那位」的抽牌演出，其他人的回合开始不再切前台——原版对非本地玩家的抽牌本来就不做动画（只走数据），所以他们的抽牌瞬时生效，之后切到该角色时会立刻看到完整手牌。",
-                "Off by default. In local multi-control each turn start switches the camera to every human player in turn and plays the auto-draw animation, which takes a while with 10+ players. When on, only the currently-watched player's draw animation plays; other players' turn starts no longer switch the camera — vanilla already draws no animation for non-local players (data-only), so their draws complete instantly and you see the full hand when you switch to them."),
+                "默认开。本地多控下每回合开始会依次把前台切到每个真人玩家、逐个播完自动抽牌动画才轮到下一个，10 人以上时要等很久。开启后回合开始只保留「当前正在看的那位」的抽牌演出，其他人的回合开始不再切前台——原版对非本地玩家的抽牌本来就不做动画（只走数据），所以他们的抽牌瞬时生效，之后切到该角色时会立刻看到完整手牌。",
+                "On by default. In local multi-control each turn start switches the camera to every human player in turn and plays the auto-draw animation, which takes a while with 10+ players. When on, only the currently-watched player's draw animation plays; other players' turn starts no longer switch the camera — vanilla already draws no animation for non-local players (data-only), so their draws complete instantly and you see the full hand when you switch to them."),
             () => LocalWakuuAutopilotConfig.SkipTurnStartDrawAnim,
             value => LocalWakuuAutopilotConfig.TrySetAndSave("skipTurnStartDrawAnim", value));
         AddToggleRow(column,
             LocalModText.Select("自有统计角标", "Own Stats Badge"),
             LocalModText.Select(
-                "默认关。开启后在「奖励选牌卡/商店卡/事件选项按钮」的角标位置（见下方「自有统计角标位置」）显示你自己记录的总抓取率/总选择率（XX%），鼠标悬停弹出分幕首抓/重复抓取率、胜率的详情。只显示本地个人统计，与皮皮军师（SkadaHelper）社区统计 UI 分开、互不覆盖。",
-                "Off by default. Shows your own recorded take-rate / choose-rate (XX%) in the badge corner of reward-pick cards / shop cards / event-option buttons (see \"Own Stats Badge Corner\" below); hovering pops up act-split first-take / repeat rates and win-rate details. Personal local stats only, kept separate from SkadaHelper's community UI."),
+                "默认开。开启后在「奖励选牌卡/商店卡/事件选项按钮」的角标位置（见下方「自有统计角标位置」）显示你自己记录的总抓取率/总选择率（XX%），鼠标悬停弹出分幕首抓/重复抓取率、胜率的详情。只显示本地个人统计，与皮皮军师（SkadaHelper）社区统计 UI 分开、互不覆盖。",
+                "On by default. Shows your own recorded take-rate / choose-rate (XX%) in the badge corner of reward-pick cards / shop cards / event-option buttons (see \"Own Stats Badge Corner\" below); hovering pops up act-split first-take / repeat rates and win-rate details. Personal local stats only, kept separate from SkadaHelper's community UI."),
             () => LocalWakuuAutopilotConfig.StatBadge,
             value => LocalWakuuAutopilotConfig.TrySetAndSave("statBadge", value));
         column.AddChild(CreateStatBadgeSourceRow(
@@ -722,8 +722,8 @@ internal sealed partial class LocalWakuuConfigSubmenu : NSubmenu
         column.AddChild(CreateStatBadgeCornerRow(
             LocalModText.Select("自有统计角标位置", "Own Stats Badge Corner"),
             LocalModText.Select(
-                "角标挂在目标（卡/事件选项）的哪个角，点右侧按钮在 左下 → 右下 → 右上 → 左上 之间循环。默认 左下——皮皮军师（SkadaHelper）会自己把社区统计标签画在卡的右侧，放右下会与它重叠并被本 mod 的顶层叠加盖住；若你想让两者挨在一起显示，可切到「右上/左上」自行比较。",
-                "Which corner the badge sits on (cards / event options); click the button on the right to cycle Bottom-Left → Bottom-Right → Top-Right → Top-Left. Default Bottom-Left — SkadaHelper draws its own community label on the card's right side, so Bottom-Right would overlap and be covered by this mod's top-layer overlay; if you want them side by side, try \"Top-Right / Top-Left\".")));
+                "角标挂在目标（卡/事件选项）的哪个角，点右侧按钮在 左下 → 右下 → 右上 → 左上 之间循环。默认 右下（2026-12-06 起 = 用户当前配置）；左下曾是默认，因为皮皮军师（SkadaHelper）会把社区统计标签画在卡的右侧；若右下与它重叠，可切回左下。",
+                "Which corner the badge sits on (cards / event options); click the button on the right to cycle Bottom-Left → Bottom-Right → Top-Right → Top-Left. Default Bottom-Right (2026-12-06 onward = the user's current config). Bottom-Left used to be the default because SkadaHelper draws its own community label on the card's right side; switch back to Bottom-Left if they overlap.")));
     }
 
     /// <summary>

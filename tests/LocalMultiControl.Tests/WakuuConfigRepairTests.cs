@@ -19,7 +19,7 @@ public class WakuuConfigRepairTests
         Assert.Multiple(() =>
         {
             Assert.That(LocalWakuuAutopilotConfig.TryRepairHistoricalValues(data), Is.True);
-            Assert.That(data.vakuuBrain, Is.EqualTo(LocalWakuuAutopilotConfig.HeuristicBrainMode));
+            Assert.That(data.vakuuBrain, Is.EqualTo(LocalWakuuAutopilotConfig.ScoredBrainMode));
         });
     }
 
@@ -59,12 +59,12 @@ public class WakuuConfigRepairTests
         Assert.That(LocalWakuuAutopilotConfig.TryRepairHistoricalValues(data), Is.True);
         Assert.Multiple(() =>
         {
-            Assert.That(data.vakuuBrain, Is.EqualTo(LocalWakuuAutopilotConfig.HeuristicBrainMode));
-            Assert.That(data.eventChoiceMode, Is.EqualTo(LocalWakuuAutopilotConfig.FirstChoiceMode));
+            Assert.That(data.vakuuBrain, Is.EqualTo(LocalWakuuAutopilotConfig.ScoredBrainMode));
+            Assert.That(data.eventChoiceMode, Is.EqualTo(LocalWakuuAutopilotConfig.RandomChoiceMode));
             Assert.That(data.cardPickMode, Is.EqualTo(LocalWakuuAutopilotConfig.LastChoiceMode));
             Assert.That(data.personalTier, Is.EqualTo(LocalWakuuAutopilotConfig.CharacterFirstTier));
-            Assert.That(data.statBadgeCorner, Is.EqualTo(WakuuStatBadgeCorner.BottomLeft));
-            Assert.That(data.statBadgeSource, Is.EqualTo(WakuuStatBadgeSource.PersonalOnly));
+            Assert.That(data.statBadgeCorner, Is.EqualTo(WakuuStatBadgeCorner.BottomRight));
+            Assert.That(data.statBadgeSource, Is.EqualTo(WakuuStatBadgeSource.PersonalThenCommunity));
             Assert.That(data.vakuuViewMode, Is.EqualTo(WakuuViewModes.Never));
         });
     }

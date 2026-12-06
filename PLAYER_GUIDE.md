@@ -76,7 +76,7 @@ Any character can be handed to the built-in autoplayer ("Vakuu"):
 - Controller: `Y` toggles the highlighted character, `LT + Y` toggles everyone.
 - Vakuu characters play their turns automatically; when no Vakuu character can act, control returns to you.
 
-### Vakuu Form (off by default)
+### Vakuu Form (on by default)
 
 Optional upgraded hosting mode. When enabled, checked characters receive a separate relic
 【瓦库形态 / Vakuu Form】("Letting Vakuu play counts as you winning") instead of the
@@ -89,7 +89,7 @@ Configure via `%APPDATA%\SlayTheSpire2\vakuu_autopilot.json`
 
 | Key | Default | Effect |
 |---|---|---|
-| `useVakuuForm` | `false` | Master switch. `false` = classic permanent-earring behavior |
+| `useVakuuForm` | `true` | Master switch (on by default since 2026-12-06 = the user's current config) |
 | `playAllCards` | `true` | Play the whole hand (hard cap 60 cards as a safety fuse) |
 | `backgroundMode` | `true` | Never switch foreground to Vakuu; a safety net hands control back if a dialog stalls >12s (combat) / >8s (event) |
 | `suppressVanillaEarring` | `true` | Suppress the vanilla Whispering Earring auto-play hook for Form holders (+1 energy kept) |
@@ -97,11 +97,11 @@ Configure via `%APPDATA%\SlayTheSpire2\vakuu_autopilot.json`
 | `autoClaimGoldRelics` | `true` | Auto-claim gold & relic rewards |
 | `autoClaimPotions` | `true` | Auto-claim potion rewards. If the belt is full: drink a Blood Potion first to free a slot; otherwise take the reward only if its rarity beats the lowest potion on the belt (discarding it) |
 | `autoChooseEvents` | `true` | Auto-pick options for non-shared events (first/last/random via `eventChoiceMode`). Lethal options are rejected; combat/minigame/unknown situations stop and wait for you |
-| `eventChoiceMode` | `first` | Event option strategy: `first` / `last` / `random` |
+| `eventChoiceMode` | `random` | Event option strategy: `first` / `last` / `random` |
 | `cardPickMode` | `last` | In-combat effect card picks (synthesis, choose-N, …): `first` / `last` / `random`. Card rewards always claim leftmost |
 | `autoRestChoice` | `true` | Auto-pick rest sites: below 50% HP heal the lowest (self rest / mend ally); otherwise Evolve > Clone (demoted as more Clone cards pile up) > Hatch > Kindle > Lift > Cook (2+ junk) > Dig > Restore pet > Smith; sleep/mend last; Smith checks whether a card can still be upgraded (repeatable-upgrade cards like Dingy Dagger keep counting); tents pick everything |
 | `neowAutoChoose` | `false` | Also auto-pick Neow bonuses |
-| `autoUsePotions` | `false` | Auto-use potions in combat by a per-potion rule table: heals at <50% HP, Fruit Juice on pickup, buffs/debuffs/card potions on round 1 of Elite/Boss fights, defensive potions before end turn when enemy intent damage is high, character-specific potions thrown to the matching teammate, Duplicator/Gigantification to the human player first, targeted picks for Ashwater/Gambler's Brew/etc., Foul Potion only thrown at merchants for gold, mod potions consumed at a random round in normal fights. With White Beast Statue / Delicate Frond / Petrified Toad, extra potions are used (lowest rarity first) to free potion slots: Statue = keep 1 slot open (guaranteed potion drop after combat); Frond = dump as many common/uncommon as possible (it refills empty slots at combat start); Toad = common only, keep 1 slot open (it grants a potion-shaped rock at combat start). Common potions are used directly; uncommon/rare ones still have to pass their own usage conditions (only the "elite/boss only" restriction is relaxed to normal combats). Event-rarity, the rock, and auto-trigger potions (e.g. Fairy in a Bottle) are never dumped |
+| `autoUsePotions` | `true` | Auto-use potions in combat by a per-potion rule table: heals at <50% HP, Fruit Juice on pickup, buffs/debuffs/card potions on round 1 of Elite/Boss fights, defensive potions before end turn when enemy intent damage is high, character-specific potions thrown to the matching teammate, Duplicator/Gigantification to the human player first, targeted picks for Ashwater/Gambler's Brew/etc., Foul Potion only thrown at merchants for gold, mod potions consumed at a random round in normal fights. With White Beast Statue / Delicate Frond / Petrified Toad, extra potions are used (lowest rarity first) to free potion slots: Statue = keep 1 slot open (guaranteed potion drop after combat); Frond = dump as many common/uncommon as possible (it refills empty slots at combat start); Toad = common only, keep 1 slot open (it grants a potion-shaped rock at combat start). Common potions are used directly; uncommon/rare ones still have to pass their own usage conditions (only the "elite/boss only" restriction is relaxed to normal combats). Event-rarity, the rock, and auto-trigger potions (e.g. Fairy in a Bottle) are never dumped |
 
 ### What Vakuu handles automatically
 
@@ -120,9 +120,9 @@ via the configured Vakuu players and re-grants the relic. Turning this off resto
 
 ### In combat: which card, at whom, how fast
 
-- **"Combat Decision Brain"** (inside "Vakuu autopilot", config key `vakuuBrain`, default **Heuristic**)
+- **"Combat Decision Brain"** (inside "Vakuu autopilot", config key `vakuuBrain`, default **Scored**)
   decides **which card Vakuu plays and at whom** in combat.
-  - **Heuristic (default)**: plays the leftmost playable card — the mod's long-standing behavior, most
+  - **Heuristic**: plays the leftmost playable card — the mod's long-standing behavior, most
     stable and predictable.
   - **Scored**: scores every playable card and takes the best — Powers / 0-cost / "this one kills an
     enemy" cards rank higher; when below half HP or **facing a lethal hit this turn** it prioritizes
@@ -145,7 +145,7 @@ via the configured Vakuu players and re-grants the relic. Turning this off resto
   - ⚠ Scoring uses a **rough estimate** (card values + Strength/Dexterity, no Vulnerable/Weak modifiers)
     and has **no cross-turn planning**; switch back to Heuristic anytime if it feels off. All three modes
     only affect in-combat plays — never card picks, events or shops.
-- **Faster Vakuu card plays** (on by default): skips the card-pile animations during Vakuu's automatic
+- **Faster Vakuu card plays** (off by default): skips the card-pile animations during Vakuu's automatic
   plays — measured roughly 3x faster per card, data unchanged. The queue mode and concurrent mode below
   also benefit (queue-mode plays skip the card's travel animation into its pile).
 - **Vakuu plays via action queue** (on by default): Vakuu's plays enter the game's multiplayer action
@@ -164,13 +164,13 @@ via the configured Vakuu players and re-grants the relic. Turning this off resto
 
 - **Personal preference recorder** (on by default): records your own card-reward/event choices to
   `personal_stats.json` (only human decisions; Vakuu's automated picks are excluded; only finished runs count).
-- **Personal-stats decision assist** (off by default): Vakuu prefers your own stats when picking cards/events,
+- **Personal-stats decision assist** (on by default): Vakuu prefers your own stats when picking cards/events,
   falling back to community stats when samples are thin. The "preference tier" cycles
   Character-first / Volume-first / Character-only. With it enabled, Vakuu also picks event options by your
   own option pick-rate + win-rate (same policy as card picks) instead of first/last/random.
-- **Personal stat badge** (off by default): shows your own pick/win percentages (XX%) with hover details on
+- **Personal stat badge** (on by default): shows your own pick/win percentages (XX%) with hover details on
   card rewards / shop / event buttons; data source has three modes (personal only / personal+community fallback /
-  blended) and the badge corner is selectable (default bottom-left to avoid overlapping community-stat labels).
+  blended) and the badge corner is selectable (default bottom-right; since 2026-12-06).
 
 ### Shop automation
 
@@ -181,16 +181,16 @@ via the configured Vakuu players and re-grants the relic. Turning this off resto
 > **The fake merchant (Merchant ???) works the same way**: it is a custom shop inside a shared event, so you
 > still switch to that seat, and each seat buys once per shop; categories it does not stock are skipped.
 
-- **Auto-buy cards in shops** (experimental, off): buys cards with ≥20% community win rate while keeping
+- **Auto-buy cards in shops** (experimental, on): buys cards with ≥20% community win rate while keeping
   ≥50 gold; "also buy without data" lets mod cards buy on the gold floor alone.
-- **Auto-buy relics** / **auto-buy potions** (off by default, requiring the "Auto-buy cards" master switch):
+- **Auto-buy relics** / **auto-buy potions** (on by default, requiring the "Auto-buy cards" master switch):
   relics/potions have no community ratings, so these only check "affordable + still ≥ 50 gold afterwards";
   potions additionally require a free potion slot.
 - **Serpent's Eye rule**: before buying / taking **Serpent's Eye** or **Serpent's Eye ???**, Vakuu checks the
   deck's average cost (playable non-X cards only, including upgrade discounts): only considers it when the
   average is **> 1.5** — Confusion randomizes non-X costs to 0–3 (expected 1.5), so low-cost decks lose out.
   Applies to Ancient event relic options, shop relics and relic rewards; your own manual picks are never blocked.
-- **Auto card removal** (off by default, same master switch): when the gold floor allows it, Vakuu buys the
+- **Auto card removal** (on by default, same master switch): when the gold floor allows it, Vakuu buys the
   shop's card-removal service once and removes one card by pick priority (with "smart pick priority" on:
   Curse > Status > Strike > basic Defend > Guilty > the rest > Quest cards last). Only **removable** curses
   make removal jump to the front of the shopping order — unremovable ones (Eternal keyword, e.g.
@@ -204,7 +204,7 @@ via the configured Vakuu players and re-grants the relic. Turning this off resto
 
 Blitz shops are **not** the normal shop: 6 slots (5 regular + 1 cursed), **only 3 purchases per visit**, and
 entries **cost no gold** — the price is curses or changes to your deck. So they get their own switch,
-**"Blitz Shop Auto-Buy"** (off by default).
+**"Blitz Shop Auto-Buy"** (on by default).
 
 - When on, all Vakuu seats buy **on entering the shop** (no need to switch seats first): heal to full when HP is
   low (the map always puts an **elite right after** a Blitz shop) → use the cursed choice entry to top up picks
@@ -217,7 +217,7 @@ entries **cost no gold** — the price is curses or changes to your deck. So the
 - Log anchors: `极速商店自动购买启动` / `极速商店决定购买` / `极速商店购买结果` / `极速商店不买: …` /
   `极速商店自动购买完成`.
 
-### The four Vakuu features (inside "Vakuu autopilot"; **all off by default**, and they need "Vakuu Form Autopilot (Master Toggle)" on)
+### The four Vakuu features (inside "Vakuu autopilot"; they need "Vakuu Form Autopilot (Master Toggle)" on; **Purify / Vakuu's Daddy are on by default, Unite / Refine off**)
 
 - **Purify at rest sites** (`purifyVakuu`): rest sites give you (the human) an extra "Purify" option —
   pick a Vakuu in a small "choose player" panel, then the **vanilla card-removal screen** opens to remove up
@@ -235,8 +235,8 @@ entries **cost no gold** — the price is curses or changes to your deck. So the
   you leave are removed too) → ④ absorb a share of its HP and Max HP (All / Half / Quarter) →
   ⑤ **melt it down** (HP and Max HP zeroed, it leaves the fight). The seat stays in the roster and the party
   isn't shrunk (if its Max HP is ever restored it can come back). ⚠ **Refining is irreversible.**
-  Four extra settings: HP ratio (default All), card limit (default Unlimited), relic limit (default
-  Unlimited), and whether to take its cards & relics / potions (both on by default).
+  Four extra settings: HP ratio (default Quarter), card limit (default 5), relic limit (default 3),
+  and whether to take its cards & relics / potions (both on by default).
 - **Vakuu's Daddy** (`vakuuDaddy`): **your human seats start the run with the relic Vakuu's Daddy** — each
   combat starts with one【I Block】【You Attack】【Merge】in hand (0-cost skills; upgraded versions gain
   Retain; they never show up in rewards or shops):
@@ -255,9 +255,9 @@ entries **cost no gold** — the price is curses or changes to your deck. So the
 Turn on **"War God Summon"** (`hellwarGod`; takes effect at the **start of the next run**):
 
 - **Relic Hell Earring**: granted to **human seats only** (Vakuu seats don't get it). The number on the relic = your current **charges** (the summon budget).
-- **Rest site option "Split Spirit"**: spends a share of your **current HP** (No cost / 10% / 15% (default) / 20%, never below 1 HP) for **+1 charge**;
+- **Rest site option "Split Spirit"**: spends a share of your **current HP** (No cost / 10% / 15% / 20% (default), never below 1 HP) for **+1 charge**;
   by default it **doesn't use up the whole rest** (you can still rest / smith afterwards).
-- **"Gain charges each new act" (off by default)**: +1~3 charges (default 2) per act; granted once per act, never re-granted on reload.
+- **"Gain charges each new act" (on by default)**: +1~3 charges (default 3) per act; granted once per act, never re-granted on reload.
 - **Summoning in combat**: at the **start of every combat turn**, if you can afford it, the summon panel appears:
   - **four single tiers**: **Common 1 / Rare 2 / Epic 3 / Ancient 4** charges — each brings its own **preset deck + preset relics**
     (Ancient also gets +25 max HP); you then **pick a "character preset"** ("Auto / Random / a specific preset";
@@ -322,7 +322,7 @@ The "Other settings" section at the end of the settings page (applies even witho
   for this turn and end their turns — useful when you cannot switch into them. Human-controlled seats are never
   touched (they still use the vanilla end-turn button). While a card is being played or picked, the click only
   shows a hint and does nothing (so it cannot cut a selection chain in half).
-- **Turn-start animations:** with many players, "Other settings" offers **"Skip other players' turn-start draw animations"** (off by default) —
+- **Turn-start animations:** with many players, "Other settings" offers **"Skip other players' turn-start draw animations"** (on by default) —
   only the character you are viewing plays its draw animation, the rest resolve instantly (data is unaffected).
 - **Rewards:** loot is generated per character and shown as one combined list, each entry prefixed with its owner (e.g. `Player 2` / `Bot 3`). Claim with the matching character. **Clicking another seat's card/potion reward switches the foreground to that seat first**, so cards and potions cannot land in the wrong deck/slot (Vakuu's auto-claim does not switch).
 - **Events:** by default each character resolves the event independently — the mod walks you through them one by one. Shared-event votes are auto-completed where the game requires everyone to vote.
