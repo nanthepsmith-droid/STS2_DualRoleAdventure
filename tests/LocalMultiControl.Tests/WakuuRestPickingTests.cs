@@ -58,6 +58,19 @@ public class WakuuRestPickingTests
     }
 
     [Test]
+    public void 可升级判定按等级上限而不是已升级标记()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(WakuuRestPicking.CanUpgrade(0, 1), Is.True);
+            Assert.That(WakuuRestPicking.CanUpgrade(1, 1), Is.False);
+            // 【黯淡匕首 DingyDagger】MaxUpgradeLevel = 999999999：+6（已升级）仍可继续升
+            Assert.That(WakuuRestPicking.CanUpgrade(6, 999999999), Is.True, "升过仍算可锻造目标");
+            Assert.That(WakuuRestPicking.CanUpgrade(999999999, 999999999), Is.False);
+        });
+    }
+
+    [Test]
     public void 选项来源判定_只有与游戏程序集同名才算游戏本体()
     {
         Assert.Multiple(() =>

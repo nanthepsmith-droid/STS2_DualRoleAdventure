@@ -43,6 +43,16 @@ internal static class WakuuRestPicking
     }
 
     /// <summary>
+    /// 锻造候选判定：**等级没到上限就还能升**。不要用 <c>IsUpgraded</c>（升过一次就算"已升级"）当判据 ——
+    /// 【黯淡匕首 DingyDagger】的 <c>MaxUpgradeLevel</c> 是 999999999，升到 +6 之后 <c>IsUpgraded</c> 仍为 true，
+    /// 但还能继续升；用本函数（current &lt; max）才能把它继续算作可锻造目标。
+    /// </summary>
+    public static bool CanUpgrade(int currentUpgradeLevel, int maxUpgradeLevel)
+    {
+        return currentUpgradeLevel < maxUpgradeLevel;
+    }
+
+    /// <summary>
     /// 该休息区选项是否由**游戏本体**提供（判据 = 选项运行期类型所在程序集名 == 游戏程序集名）。
     ///
     /// 为什么要判"来源"：识别"遗物提供的额外选项"旧实现用的是**补集式**判据

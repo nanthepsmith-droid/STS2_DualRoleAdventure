@@ -238,8 +238,8 @@ internal sealed partial class LocalWakuuConfigSubmenu : NSubmenu
         AddToggleRow(column,
             LocalModText.Select("火堆自动选择", "Auto-Choose at Rest Sites"),
             LocalModText.Select(
-                "低血(<50%)优先睡觉；高血无遗物选项时升级非打击/防御的最后一张牌；全员满血时打击/防御也照升（全升完则睡觉）；有遗物选项（举重/挖掘等）则在睡觉以外随机；未满血且没得锻时愈合队友；帐篷多选时全拿。",
-                "Sleep first at low HP (<50%); upgrade the last non-Strike/Defend card when high HP has no relic option; at full HP also upgrade Strikes/Defends (sleep once all are upgraded); with a relic option (Lift/Dig etc.) pick randomly among non-sleep options; heal teammates when unfit and no smithing; take all options at multi-choice tents."),
+                "低血(<50%)先救比例最低的人（自己睡觉 / 队友愈合）；否则依次拿 进化 > 克隆(牌库里带克隆的牌越多越降档) > 孵化 > 点燃 > 举重 > 烹饪(有≥2张垃圾) > 挖掘 > 恢复宠物 > 锻造，睡觉/愈合放最后；帐篷多选时按同一顺序全拿。锻造按“还能不能再升”判断（黯淡匕首这类可重复升级的牌，升过也仍会继续锻造）。",
+                "Below 50% HP, heal whoever is lowest (sleep for self / mend for a teammate); otherwise prefer Evolve > Clone (demoted as more Clone-enchanted cards pile up) > Hatch > Kindle > Lift > Cook (with 2+ junk cards) > Dig > Restore pet > Smith, with sleep/mend last; take all options in that order at multi-choice tents. Smith checks whether a card can still be upgraded, so repeatable-upgrade cards (e.g. Dingy Dagger) keep counting after they are upgraded."),
             () => LocalWakuuAutopilotConfig.AutoRestChoice,
             value => LocalWakuuAutopilotConfig.TrySetAndSave("autoRestChoice", value));
         AddToggleRow(column,
@@ -312,7 +312,7 @@ internal sealed partial class LocalWakuuConfigSubmenu : NSubmenu
             () => LocalWakuuAutopilotConfig.VakuuDaddy,
             value => LocalWakuuAutopilotConfig.TrySetAndSave("vakuuDaddy", value));
         AddToggleRow(column,
-            LocalModText.Select("战灵召唤（原「地狱战神」，瓦库四功能）", "War God Summon (formerly Hell God)"),
+            LocalModText.Select("地狱战神（瓦库四功能）", "War God Summon"),
             LocalModText.Select(
                 "默认关。开启后开局给你的真人席位发一件遗物【地狱耳环】：休息处多出一条【分裂精神】选项（按下方档位扣当前血量）为它 +1 计数。每场战斗的每个回合开始可以花计数召唤「战神」（临时玩家）：四档单点（普通 1 / 罕见 2 / 稀有 3 / 先古 4 计数，各带自己的预设卡组与遗物）+ 两个大招 ——【无尽战神】（12 计数，一次把空位补满、逐位随机开档）与【终极九连环】（上限满 12 才能开，固定 9 个先古，永久扣计数上限）。战神会自己出牌（托管）、有独立立绘与血条，战死会留场、绑主可在自己回合开始花同档计数复活；它们不占队伍席位、也不拿战斗奖励。已消耗的计数在本场战斗结束后自动补满。瓦库席位不发这件遗物。开关在下一局开局时生效。",
                 "Off by default. When on, your human seats begin the run with the relic Hell Earring and rest sites gain a Split Spirit option (HP cost per the option below) that adds 1 charge to it. At the start of every combat turn you may spend charges to summon a \"war god\" (a temporary player): four single tiers (Common 1 / Rare 2 / Epic 3 / Ancient 4 charges, each with its own preset deck and relics) plus two ultimates — 【Endless War Gods】 (12 charges, fills every free seat, rolls a tier per seat) and 【Ultimate Nine-Chain】 (needs a cap of 12, summons 9 Ancients, and permanently lowers your charge cap). War gods play their own cards (autopilot), have their own portrait and HP bar, stay on the field when they die, and their owner can revive them for the same tier's cost at the start of their turn; they don't take a party slot and get no combat rewards. Spent charges refill after combat. Vakuu seats don't get this relic. Takes effect at the start of the next run."),
@@ -345,32 +345,32 @@ internal sealed partial class LocalWakuuConfigSubmenu : NSubmenu
             () => LocalWakuuAutopilotConfig.FourElements,
             value => LocalWakuuAutopilotConfig.TrySetAndSave("fourElements", value));
         column.AddChild(CreateCycleRow(
-            LocalModText.Select("战灵召唤 · 【分裂精神】扣血档位", "War God Summon · Split Spirit HP Cost"),
+            LocalModText.Select("地狱战神 · 【分裂精神】扣血档位", "War God Summon · Split Spirit HP Cost"),
             LocalModText.Select(
-                "【分裂精神】每次消耗当前血量的百分比（基数是当前血量，向下取整，且不会把人扣死——最低留 1 点）。四档循环：不扣血（0%） → 10% → 15%（默认）→ 20%。仅影响已开启的「战灵召唤」。",
+                "【分裂精神】每次消耗当前血量的百分比（基数是当前血量，向下取整，且不会把人扣死——最低留 1 点）。四档循环：不扣血（0%） → 10% → 15%（默认）→ 20%。仅影响已开启的「地狱战神」。",
                 "How much of your current HP Split Spirit spends each use (based on current HP, rounded down, and it never kills you — at least 1 HP is left). Cycles: No cost (0%) → 10% → 15% (default) → 20%. Only affects \"War God Summon\" when enabled."),
             "hellwarSplitHpRatio",
             () => LocalWakuuAutopilotConfig.HellwarSplitHpRatio,
             NextHellwarSplitHpRatio,
             GetHellwarSplitHpRatioDisplayText));
         AddToggleRow(column,
-            LocalModText.Select("战灵召唤 · 【分裂精神】不占用整次休息（默认开）", "War God Summon · Split Spirit Doesn't Use the Whole Rest (default ON)"),
+            LocalModText.Select("地狱战神 · 【分裂精神】不占用整次休息（默认开）", "War God Summon · Split Spirit Doesn't Use the Whole Rest (default ON)"),
             LocalModText.Select(
-                "默认开。开启后用完【分裂精神】还能继续休息 / 锻造（等同原版【迷你帐篷】的「多选一次」）。关掉则它按原版规则占用整次休息（用完就离店）。仅影响已开启的「战灵召唤」。",
+                "默认开。开启后用完【分裂精神】还能继续休息 / 锻造（等同原版【迷你帐篷】的「多选一次」）。关掉则它按原版规则占用整次休息（用完就离店）。仅影响已开启的「地狱战神」。",
                 "On by default. When on, using Split Spirit still lets you rest / smith afterwards (like the vanilla Miniature Tent's extra pick). When off, it follows the vanilla rule and uses up the whole rest (you leave right after). Only affects \"War God Summon\" when enabled."),
             () => LocalWakuuAutopilotConfig.HellwarSplitFree,
             value => LocalWakuuAutopilotConfig.TrySetAndSave("hellwarSplitFree", value));
         AddToggleRow(column,
-            LocalModText.Select("战灵召唤 · 每进入新的一幕自动获得计数（默认关）", "War God Summon · Gain Charges Each New Act (default OFF)"),
+            LocalModText.Select("地狱战神 · 每进入新的一幕自动获得计数（默认关）", "War God Summon · Gain Charges Each New Act (default OFF)"),
             LocalModText.Select(
-                "默认关。开启后每进入新的一幕（含第 1 幕）自动给【地狱耳环】加一次计数（数量见下方档位）。用途：只靠休息处【分裂精神】攒不出后续大招的量。同一幕只会发一次（存档里记了已发到哪一幕 ⇒ 读档续局不会补发、也不会重复发）。仅影响已开启的「战灵召唤」。",
+                "默认关。开启后每进入新的一幕（含第 1 幕）自动给【地狱耳环】加一次计数（数量见下方档位）。用途：只靠休息处【分裂精神】攒不出后续大招的量。同一幕只会发一次（存档里记了已发到哪一幕 ⇒ 读档续局不会补发、也不会重复发）。仅影响已开启的「地狱战神」。",
                 "Off by default. When on, entering each new act (including act 1) automatically adds charges to the Hell Earring (amount below). Purpose: Split Spirit alone can't fund the later big summons. Each act grants only once (the save records the last act rewarded, so reloading mid-act never re-grants or double-grants). Only affects \"War God Summon\" when enabled."),
             () => LocalWakuuAutopilotConfig.HellwarActGain,
             value => LocalWakuuAutopilotConfig.TrySetAndSave("hellwarActGain", value));
         column.AddChild(CreateCycleRow(
-            LocalModText.Select("战灵召唤 · 每幕自动获得的计数数量", "War God Summon · Charges per Act"),
+            LocalModText.Select("地狱战神 · 每幕自动获得的计数数量", "War God Summon · Charges per Act"),
             LocalModText.Select(
-                "进入每一幕时自动获得几个计数。三档循环：1 个 → 2 个（默认） → 3 个。仅影响已开启的「战灵召唤 · 每进入新的一幕自动获得计数」。",
+                "进入每一幕时自动获得几个计数。三档循环：1 个 → 2 个（默认） → 3 个。仅影响已开启的「地狱战神 · 每进入新的一幕自动获得计数」。",
                 "How many charges each new act grants. Cycles: 1 → 2 (default) → 3. Only affects \"War God Summon · Gain Charges Each New Act\" when enabled."),
             "hellwarActGainAmount",
             () => LocalWakuuAutopilotConfig.HellwarActGainAmount,
@@ -378,7 +378,7 @@ internal sealed partial class LocalWakuuConfigSubmenu : NSubmenu
             GetHellwarActGainDisplayText));
         AddToggleRow(column,
             LocalModText.Select(
-                "战灵召唤 · 【无尽战神】可能开出先古（默认关）",
+                "地狱战神 · 【无尽战神】可能开出先古（默认关）",
                 "War God Summon · Endless War Gods may roll Ancient (default OFF)"),
             LocalModText.Select(
                 "默认关。开启后【无尽战神】的随机池加入【先古】档 —— 原本只有 普通 / 罕见 / 稀有（先古是【终极九连环】的专属）。只影响【无尽战神】；四档单点召唤与【九连环】不变。",
@@ -386,7 +386,7 @@ internal sealed partial class LocalWakuuConfigSubmenu : NSubmenu
             () => LocalWakuuAutopilotConfig.HellwarEndlessAncient,
             value => LocalWakuuAutopilotConfig.TrySetAndSave("hellwarEndlessAncient", value));
         AddInfoRow(column,
-            LocalModText.Select("战灵召唤 · 战神的预设卡组（改配置文件）", "War God Summon · War God Preset Decks (edit the config file)"),
+            LocalModText.Select("地狱战神 · 战神的预设卡组（改配置文件）", "War God Summon · War God Preset Decks (edit the config file)"),
             LocalModText.Select(
                 "只在配置文件里改（设置页不做输入框）：%APPDATA%\\SlayTheSpire2\\vakuu_autopilot.json 的四个键 —— "
                 + "hellwarDeckCommon（普通档：默认空 = 用你本人角色的初始卡组）/ hellwarDeckRare（罕见=静默猎手皮）/ "
@@ -411,7 +411,7 @@ internal sealed partial class LocalWakuuConfigSubmenu : NSubmenu
                 + "The log line ①a 预设卡组已替换 prints the built-in deck as ready-to-copy config text."));
         column.AddChild(CreateExportContentCatalogRow(
             LocalModText.Select(
-                "战灵召唤 · 导出内容目录（给预设构筑器用）",
+                "地狱战神 · 导出内容目录（给预设构筑器用）",
                 "War God Summon · Export Content Catalog (for the preset builder)"),
             LocalModText.Select(
                 "点一下把本机的全部卡牌 / 遗物 / 角色导出成 "
@@ -448,7 +448,7 @@ internal sealed partial class LocalWakuuConfigSubmenu : NSubmenu
         column.AddChild(CreateCycleRow(
             LocalModText.Select("抓牌形态档位", "Card Pick Tier"),
             LocalModText.Select(
-                "默认中卡组。**中卡组**：三张的抓取率都不达标就不替瓦库抓（奖励留在奖励屏上给你自己点），卡组 ≥40 张时要求再抬一档，**前三次卡牌奖励一律抓**（开局牌太少，不许它自己跳过）。**小卡组**：同样的规则，但牌组到 30 张就开始收紧（更薄的卡组），**抓取率门槛比中卡组更严**。**大卡组**（原版大盘）：永不跳过卡牌奖励，且删牌只删 诅咒/状态/打击/防御。\n\n二、三层会自动提高抓取率要求 —— **中卡组 20% / 30% / 40%**，**小卡组 30% / 40% / 50%**（过渡牌在后两幕本来就不该抓，不用单独识别）。另外：有【浮木】时三张都不达标就**先重掷**再看，重掷完还是烂、且有【佩尔之翼】才献祭。",
+                "默认中卡组。中卡组：三张的抓取率都不达标就不替瓦库抓（奖励留在奖励屏上给你自己点），卡组 ≥40 张时要求再抬一档，前三次卡牌奖励一律抓（开局牌太少，不许它自己跳过）。小卡组：同样的规则，但牌组到 30 张就开始收紧（更薄的卡组），抓取率门槛比中卡组更严。大卡组（原版大盘）：永不跳过卡牌奖励，且删牌只删 诅咒/状态/打击/防御。\n\n二、三层会自动提高抓取率要求 —— 中卡组 20% / 30% / 40%，小卡组 30% / 40% / 50%（过渡牌在后两幕本来就不该抓，不用单独识别）。另外：有【浮木】时三张都不达标就先重掷再看，重掷完还是烂、且有【佩尔之翼】才献祭。",
                 "Default: Normal. Normal: if none of the three cards reaches the pick-rate bar, Vakuu does not take the reward (it stays on the rewards screen for you to click); the bar rises once the deck reaches 40 cards; the first three card rewards are always taken. Small: same rules but the deck bar kicks in at 30 cards, and its pick-rate bar is stricter than Normal. Big (vanilla-style): never skip a card reward, and card removal only removes Curses / Status / Strike / Defend.\n\nThe bar rises by act: Normal 20% / 30% / 40%, Small 30% / 40% / 50% — transition cards naturally lose pick rate later, so no separate detection is needed. With Driftwood, a below-bar reward is rerolled first; if the rerolled cards are still below the bar and you have Pael's Wing, the reward is then sacrificed."),
             "vakuuCardPickTier",
             () => LocalWakuuAutopilotConfig.CardPickTier,
@@ -645,7 +645,7 @@ internal sealed partial class LocalWakuuConfigSubmenu : NSubmenu
         AddToggleRow(column,
             LocalModText.Select("小键盘快速切人（默认开）", "Numpad Quick Switch (default ON)"),
             LocalModText.Select(
-                "默认开。局内按**小键盘**1~9、/、*、- 直接切到第 1~12 号本地席位（号位 = 与 Tab 循环相同的会话席位序，不是立绘左右顺序）。⚠ 刻意不用大键盘数字键 —— 原版把大键盘 1~0 绑成「选第 N 张手牌」，会撞车。只在本地多角色的局里响应，且只在局内：局外的大键盘 - / = 仍是「本地人数增减」热键，不受本开关影响。按到不存在的号位、或该号位这一场不在战斗里（逃跑/阵亡）时会弹一行提示，不会硬切。关掉 = 完全回到只有 Tab 循环切人的旧行为。",
+                "默认开。局内按小键盘 1~9、/、*、- 直接切到第 1~12 号本地席位（号位 = 与 Tab 循环相同的会话席位序，不是立绘左右顺序）。⚠ 刻意不用大键盘数字键 —— 原版把大键盘 1~0 绑成「选第 N 张手牌」，会撞车。只在本地多角色的局里响应，且只在局内：局外的大键盘 - / = 仍是「本地人数增减」热键，不受本开关影响。按到不存在的号位、或该号位这一场不在战斗里（逃跑/阵亡）时会弹一行提示，不会硬切。关掉 = 完全回到只有 Tab 循环切人的旧行为。",
                 "On by default. In a run, press NUMPAD 1-9, /, *, - to jump straight to local seats 1-12 (seat order is the same session order used by Tab cycling, not the left-to-right portrait order). ⚠ Main-keyboard digits are deliberately NOT used — vanilla binds 1-0 to \"select the Nth hand card\", which would collide. Only responds in local multi-control runs, and only in-run: outside a run the main-keyboard - / = stay bound to \"change local player count\" and are unaffected by this switch. Pressing a nonexistent seat, or a seat that is not in this combat (escaped/dead), shows a one-line notice instead of switching. Off = exactly the old behavior (Tab cycling only)."),
             () => LocalWakuuAutopilotConfig.SeatHotkeySwitch,
             value => LocalWakuuAutopilotConfig.TrySetAndSave("seatHotkeySwitch", value));
@@ -1461,7 +1461,7 @@ internal sealed partial class LocalWakuuConfigSubmenu : NSubmenu
 
     /// <summary>
     /// 「只有说明、右侧不放控件」的信息行（排版抄 <see cref="AddToggleRow"/>）：
-    /// 用于**只能在配置文件里改**的项 —— 当前 = 战灵召唤的预设卡组（`hellwarDeck*` 四个键），
+    /// 用于**只能在配置文件里改**的项 —— 当前 = 地狱战神的预设卡组（`hellwarDeck*` 四个键），
     /// 设置页负责把"改哪个键 / 什么格式 / 去哪改"讲清楚，不做输入框。
     /// </summary>
     private static void AddInfoRow(VBoxContainer column, string title, string description)

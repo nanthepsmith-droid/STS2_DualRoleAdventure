@@ -7,11 +7,14 @@ using HarmonyLib;
 using MegaCrit.Sts2.Core.CardSelection;
 using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Entities.Cards;
+using MegaCrit.Sts2.Core.Entities.Creatures;
 using MegaCrit.Sts2.Core.Entities.CardRewardAlternatives;
 using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Entities.RestSite;
 using MegaCrit.Sts2.Core.Helpers;
 using MegaCrit.Sts2.Core.Models;
+using MegaCrit.Sts2.Core.Models.Enchantments;
+using MegaCrit.Sts2.Core.Models.Relics;
 using MegaCrit.Sts2.Core.Multiplayer.Game;
 using MegaCrit.Sts2.Core.Nodes.RestSite;
 using MegaCrit.Sts2.Core.Nodes.Rooms;
@@ -22,13 +25,11 @@ using MegaCrit.Sts2.Core.TestSupport;
 namespace LocalMultiControl.Scripts.Runtime;
 
 /// <summary>
-/// 瓦库火堆自动选择（可开关 autoRestChoice）。决策规则（用户拍板）：
-/// - 血量 &lt; 50%：优先睡觉（HEAL）；
-/// - 血量 ≥ 50%：
-///   · 有遗物提供的其他选项（举重/挖掘等，**由游戏本体提供**的非 HEAL/SMITH/MEND 项）→ 在睡觉以外的选项里随机；
-///   · 无遗物选项 → 锻造升级"除打击/防御外"的最后一张牌；
-///     若除打击/防御外都已升级（无可升级候选）→ 睡觉；
-/// - 帐篷类效果允许多选时：循环把所有选项按上述规则逐一选完。
+/// 瓦库火堆自动选择（可开关 autoRestChoice）。决策规则见
+/// <see cref="WakuuRestPriorityPolicy"/>（2026-12-05 拍板）：
+/// - 自己/队友 &lt; 50%：救比例最低者（自己 HEAL / 队友 MEND）；
+/// - 否则按 进化 &gt; 克隆(按张数降档) &gt; 孵化 &gt; 点燃 &gt; 举重 &gt; 烹饪 &gt; 挖掘 &gt; 恢复宠物 &gt; 锻造；
+/// - 睡觉/愈合压到最后；帐篷多选时循环套用同一张表。
 ///
 /// ⚠ **"遗物选项"必须按来源判**（BUG-27，2026-09-30）：旧实现只写"OptionId 不等于 SMITH/MEND"，
 /// 于是第三方 mod 加的休息区选项（如 CalypsosHappyHour 的 `CHH_MUTUAL_AID`）被当成遗物项 ⇒
@@ -42,12 +43,28 @@ namespace LocalMultiControl.Scripts.Runtime;
 /// - 锻造的选牌子流程（FromDeckForUpgrade，支持一次升 2 张）通过压入
 ///   LocalWakuuSmithSelector 自动作答：过滤打击/防御后取最后 SmithCount 张，
 ///   RequireManualConfirmation 会被选择器分支绕过（游戏测试模式同款机制）。
+/// - MEND 的目标由 <see cref="GetPreferredTeammateNetId"/> 决定：存活队友里**血量最低**者。
 /// </summary>
 internal static class LocalWakuuRestAutoChoice
 {
     private const string HealOptionId = "HEAL";
     private const string SmithOptionId = "SMITH";
     private const string MendOptionId = "MEND";
+    private const string CloneOptionId = "CLONE";
+    private const string CookOptionId = "COOK";
+    private const string DigOptionId = "DIG";
+    private const string EvolveOptionId = "EVOLVE";
+    private const string HatchOptionId = "HATCH";
+    private const string KindleOptionId = "KINDLE";
+    private const string LiftOptionId = "LIFT";
+    private const string RestoreOptionId = "RESTORE";
+
+    /// <summary>原版 11 个休息区选项 id（用于"游戏本体但本表没列出的选项"判定）。</summary>
+    private static readonly HashSet<string> KnownOptionIds = new(StringComparer.OrdinalIgnoreCase)
+    {
+        HealOptionId, SmithOptionId, MendOptionId, CloneOptionId, CookOptionId, DigOptionId,
+        EvolveOptionId, HatchOptionId, KindleOptionId, LiftOptionId, RestoreOptionId,
+    };
 
     private const int OptionsReadyTimeoutMs = 5000;
     private const int MaxPicksPerRest = 10;
@@ -59,9 +76,6 @@ internal static class LocalWakuuRestAutoChoice
     private static readonly MethodInfo? _chooseOptionMethod = AccessTools.Method(
         AccessTools.TypeByName("MegaCrit.Sts2.Core.Multiplayer.Game.RestSiteSynchronizer"),
         "ChooseOption", new[] { typeof(Player), typeof(int) });
-
-    private static readonly Random _random = new();
-    private static readonly object _randomLock = new();
 
     /// <summary>
     /// 游戏本体程序集名（`sts2`）—— 用于判定某个休息区选项是不是**游戏本体**提供的。
@@ -251,7 +265,8 @@ internal static class LocalWakuuRestAutoChoice
     }
 
     /// <summary>
-    /// 决策规则：返回要选的选项；null 表示交还真人。brokenOptionIds 为本次已证实不可用的选项。
+    /// 决策：收集快照 → 交给 <see cref="WakuuRestPriorityPolicy"/> → 映射回选项。
+    /// null 只在"同屏一个能用的都没有"时返回；正常情况下总会兜底点一个，避免火堆卡住。
     /// <paramref name="reason"/> 出参 = 走了哪条分支（打进日志供实机核对，不含玩家数据）。
     /// </summary>
     private static RestSiteOption? Decide(
@@ -261,105 +276,194 @@ internal static class LocalWakuuRestAutoChoice
             .Where((o) => o.IsEnabled && !brokenOptionIds.Contains(o.OptionId))
             .ToList();
 
-        RestSiteOption? heal = enabled.FirstOrDefault((o) => o.OptionId == HealOptionId);
-        List<RestSiteOption> others = enabled.Where((o) => o.OptionId != HealOptionId).ToList();
-        List<RestSiteOption> extras = others
-            .Where((o) => o.OptionId != SmithOptionId && o.OptionId != MendOptionId)
-            .ToList();
-        // ⚠ 补集式判据的反面（BUG-27 / 坑 P）：**必须同时要求"由游戏本体提供"**，
-        // 否则第三方 mod 每加一个休息区选项都会被当成"遗物选项"⇒ 一进房就走随机分支
-        // （旧的 `relicExtras = extras` 就是这个 bug）。
-        List<RestSiteOption> relicExtras = extras.Where(IsGameProvidedOption).ToList();
-        List<RestSiteOption> thirdPartyExtras = extras.Where((o) => !IsGameProvidedOption(o)).ToList();
+        WakuuRestSnapshot snapshot = BuildSnapshot(player, enabled);
+        WakuuRestDecision decision = WakuuRestPriorityPolicy.Decide(snapshot);
+        reason = decision.Reason;
 
-        decimal maxHp = player.Creature?.MaxHp ?? 1m;
-        decimal currentHp = player.Creature?.CurrentHp ?? 0m;
-        bool lowHp = currentHp * 2m < maxHp; // 血量 < 50%
+        int preferredUpgradeCount = player.Deck.Cards.Count(IsPreferredUpgradeCandidate);
+        int repeatableUpgradeCount = player.Deck.Cards.Count(IsRepeatableUpgradeCandidate);
 
-        if (lowHp && heal != null)
+        // 实机验收锚点：每轮决策一行，直接看 option/reason 与五个关键量（r389 口径：闸门要带原因）
+        LocalMultiControlLogger.Info(
+            $"瓦库火堆决策: player={player.NetId}, option={decision.Pick}, reason={decision.Reason}, "
+            + $"selfHp={Pct(snapshot.SelfHpRatio)}, allyLow={Pct(snapshot.AllyLowestHpRatio)}, "
+            + $"full={snapshot.EveryoneFull}, junk={snapshot.RemovableJunkCount}, "
+            + $"upg={preferredUpgradeCount}, repeat={repeatableUpgradeCount}, "
+            + $"clone={snapshot.CloneCount}, wuppy={Pct(snapshot.WuppyHpRatio)}");
+
+        return ResolveOption(decision.Pick, enabled);
+    }
+
+    private static string Pct(decimal ratio)
+    {
+        return (ratio * 100m).ToString("0.#") + "%";
+    }
+
+    /// <summary>把"可用选项 + 玩家/宠物/牌库状态"压成纯逻辑快照。</summary>
+    private static WakuuRestSnapshot BuildSnapshot(Player player, List<RestSiteOption> enabled)
+    {
+        (Player? _, decimal allyRatio, bool hasLivingAlly) = FindLowestAliveTeammate(player);
+
+        int cloneCount = 0;
+        bool allCloneBasic = true;
+        int removableJunk = 0;
+        foreach (CardModel card in player.Deck.Cards)
         {
-            reason = "低血优先睡觉";
-            return heal; // 低血优先睡觉
-        }
-
-        if (relicExtras.Count > 0)
-        {
-            lock (_randomLock)
+            if (card.Enchantment is Clone)
             {
-                reason = $"遗物选项随机(池={others.Count})"; // 有遗物选项：睡觉以外随机
-                return others[_random.Next(others.Count)];
+                cloneCount++;
+                allCloneBasic &= IsBasicStrikeOrDefend(card);
+            }
+
+            if (card.IsRemovable && IsRemovalJunk(card))
+            {
+                removableJunk++;
             }
         }
 
-        RestSiteOption? smith = others.FirstOrDefault((o) => o.OptionId == SmithOptionId);
+        bool Has(string optionId) => enabled.Any(
+            (o) => string.Equals(o.OptionId, optionId, StringComparison.OrdinalIgnoreCase) && IsGameProvidedOption(o));
 
-        // 全员满血判定：满血时升级打击/防御也纳入锻造候选（反正没别的可做）；
-        // 同时愈合失去意义（队友满血）直接跳过
-        bool everyoneFull = IsEveryoneFull();
+        return new WakuuRestSnapshot(
+            HasHeal: Has(HealOptionId),
+            HasSmith: Has(SmithOptionId),
+            HasMend: Has(MendOptionId),
+            HasClone: Has(CloneOptionId),
+            HasCook: Has(CookOptionId),
+            HasDig: Has(DigOptionId),
+            HasEvolve: Has(EvolveOptionId),
+            HasHatch: Has(HatchOptionId),
+            HasKindle: Has(KindleOptionId),
+            HasLift: Has(LiftOptionId),
+            HasRestore: Has(RestoreOptionId),
+            HasOtherGameProvided: enabled.Any(
+                (o) => IsGameProvidedOption(o) && !KnownOptionIds.Contains(o.OptionId)),
+            HasThirdParty: enabled.Any((o) => !IsGameProvidedOption(o)),
+            SelfHpRatio: GetHpRatio(player),
+            AllyLowestHpRatio: allyRatio,
+            HasLivingAlly: hasLivingAlly,
+            EveryoneFull: IsEveryoneFull(),
+            HasPreferredUpgrade: player.Deck.Cards.Any(IsPreferredUpgradeCandidate),
+            HasAnyUpgrade: player.Deck.Cards.Any(IsAnyUpgradeCandidate),
+            RemovableJunkCount: removableJunk,
+            CloneCount: cloneCount,
+            CloneOnBasicOnly: cloneCount > 0 && allCloneBasic,
+            WuppyHpRatio: GetWuppyHpRatio(player));
+    }
 
-        // 全员血量都 ≥50%（用户拍板 2026-09-07）：此时给队友"愈合"意义不大，
-        // 把 MEND 的优先级压到睡觉（HEAL）之后——先按正常顺序锻/睡，没得睡了才愈合。
-        bool everyoneHealthy = IsEveryoneAboveHpRatio(WakuuRestPicking.DefaultHealthyHpRatio);
-
-        if (smith != null)
+    /// <summary>把纯逻辑的选择映射回同屏选项；找不到已知 id 时退回第一个可用项（避免空转卡房）。</summary>
+    private static RestSiteOption? ResolveOption(WakuuRestPick pick, List<RestSiteOption> enabled)
+    {
+        if (enabled.Count == 0)
         {
-            if (everyoneFull)
+            return null;
+        }
+
+        string? knownId = pick switch
+        {
+            WakuuRestPick.Heal => HealOptionId,
+            WakuuRestPick.Smith => SmithOptionId,
+            WakuuRestPick.Mend => MendOptionId,
+            WakuuRestPick.Clone => CloneOptionId,
+            WakuuRestPick.Cook => CookOptionId,
+            WakuuRestPick.Dig => DigOptionId,
+            WakuuRestPick.Evolve => EvolveOptionId,
+            WakuuRestPick.Hatch => HatchOptionId,
+            WakuuRestPick.Kindle => KindleOptionId,
+            WakuuRestPick.Lift => LiftOptionId,
+            WakuuRestPick.Restore => RestoreOptionId,
+            _ => null,
+        };
+
+        if (knownId != null)
+        {
+            return enabled.FirstOrDefault(
+                    (o) => string.Equals(o.OptionId, knownId, StringComparison.OrdinalIgnoreCase))
+                ?? enabled[0];
+        }
+
+        return pick switch
+        {
+            WakuuRestPick.OtherGameProvided => enabled.FirstOrDefault(
+                    (o) => IsGameProvidedOption(o) && !KnownOptionIds.Contains(o.OptionId))
+                ?? enabled[0],
+            WakuuRestPick.ThirdParty => enabled.FirstOrDefault((o) => !IsGameProvidedOption(o)) ?? enabled[0],
+            WakuuRestPick.AnyEnabled => enabled[0],
+            _ => null,
+        };
+    }
+
+    /// <summary>删除场景的"垃圾牌"口径：可删 + 诅咒/状态/打击/防御/会自己消失的诅咒（r401）。</summary>
+    private static bool IsRemovalJunk(CardModel card)
+    {
+        WakuuCardKind kind = WakuuPriorityPicking.ClassifyCard(
+            card.Id.Entry, (int)card.Type, isSly: false, rarity: (int)card.Rarity);
+        return kind is WakuuCardKind.Curse
+            or WakuuCardKind.Status
+            or WakuuCardKind.BasicStrike
+            or WakuuCardKind.BasicDefend
+            or WakuuCardKind.SelfRemovingCurse;
+    }
+
+    /// <summary>玩家当前血量比例；拿不到生命数据按 1（不触发治疗）处理。</summary>
+    private static decimal GetHpRatio(Player player)
+    {
+        Creature? creature = player.Creature;
+        if (creature == null || creature.MaxHp <= 0m)
+        {
+            return 1m;
+        }
+
+        return Math.Clamp((decimal)creature.CurrentHp / creature.MaxHp, 0m, 1m);
+    }
+
+    /// <summary>Wuppy 血量比例；0 血也能被 RESTORE 复活，所以照实返回 0（不是 1）。</summary>
+    private static decimal GetWuppyHpRatio(Player player)
+    {
+        Wuppy? wuppy = player.Relics.OfType<Wuppy>().FirstOrDefault();
+        if (wuppy == null || wuppy.MaxHp <= 0)
+        {
+            return 1m;
+        }
+
+        return Math.Clamp((decimal)wuppy.CurrentHp / wuppy.MaxHp, 0m, 1m);
+    }
+
+    /// <summary>
+    /// 存活队友里血量比例最低的一个（平手取 NetId 小者）。
+    /// 无队友时返回 (null, 1, false) —— 调用方据此禁用 MEND。
+    /// </summary>
+    private static (Player? Teammate, decimal Ratio, bool HasLivingAlly) FindLowestAliveTeammate(Player owner)
+    {
+        RunState? runState = RunManager.Instance.DebugOnlyGetState();
+        if (runState?.Players == null)
+        {
+            return (null, 1m, false);
+        }
+
+        Player? best = null;
+        decimal bestRatio = decimal.MaxValue;
+        foreach (Player candidate in runState.Players)
+        {
+            if (candidate == null
+                || candidate.NetId == owner.NetId
+                || candidate.Creature == null
+                || candidate.Creature.IsDead)
             {
-                // 满血：任何可升级牌（含打击/防御）都值得升；全升完则睡觉（拍板：即使满血）
-                if (player.Deck.Cards.Any((c) => c.IsUpgradable))
-                {
-                    reason = "满血锻造(含打击防御)";
-                    return smith;
-                }
+                continue;
             }
-            else if (HasPreferredUpgradeCandidate(player))
+
+            decimal ratio = GetHpRatio(candidate);
+            if (best == null
+                || ratio < bestRatio
+                || (ratio == bestRatio && candidate.NetId < best.NetId))
             {
-                reason = "锻造(优先非打击防御)"; // 高血且还有"非打击/防御"的可升级牌
-                return smith;
+                best = candidate;
+                bestRatio = ratio;
             }
         }
 
-        // 愈合（原版多选项）：给存活队友回血。
-        // 有人血量 <50% 时它优先于睡觉（回血比无意义的睡觉更有价值）；
-        // 全员血量都 ≥50% 时按用户拍板把优先级压到睡觉之后（见下方兜底分支）。
-        if (!everyoneFull && !everyoneHealthy)
-        {
-            RestSiteOption? mend = TryGetMend(others);
-            if (mend != null)
-            {
-                reason = "愈合(有人<50%)";
-                return mend;
-            }
-        }
-
-        if (heal != null)
-        {
-            reason = "睡觉";
-            return heal; // 没得升了、也没法愈合队友 → 睡觉（满血时也睡，按拍板）
-        }
-
-        // 睡觉兜底之后才轮到愈合：全员血量 ≥50% 但有人不满血的场景
-        // （此时睡觉对自己意义有限，愈合优先级最后）
-        if (!everyoneFull)
-        {
-            RestSiteOption? mend = TryGetMend(others);
-            if (mend != null)
-            {
-                reason = "愈合兜底";
-                return mend;
-            }
-        }
-
-        if (others.Count > 0)
-        {
-            // 兜底按原实现取第一个；池里是否混着"第三方/来源不明的额外选项"在 reason 里点名
-            // —— 它们已不再参与"遗物选项随机"（BUG-27 / 坑 P），落到这里只是兜底。
-            reason = thirdPartyExtras.Count > 0 ? "兜底(池内含第三方选项)" : "兜底其它选项";
-            return others[0];
-        }
-
-        reason = "无可用选项";
-        return null;
+        return best == null ? (null, 1m, false) : (best, bestRatio, true);
     }
 
     /// <summary>
@@ -383,15 +487,9 @@ internal static class LocalWakuuRestAutoChoice
         }
     }
 
-    /// <summary>取出愈合选项（没有可治疗对象时原版会返回 false，由重试逻辑排除）。</summary>
-    private static RestSiteOption? TryGetMend(List<RestSiteOption> others)
-    {
-        return others.FirstOrDefault((o) => o.OptionId == MendOptionId);
-    }
-
     /// <summary>
     /// 全员血量比例判定：所有存活玩家（含瓦库自己与队友）当前生命占上限的比例都 ≥ ratio。
-    /// 拿不到运行状态（如刚进房）时返回 false，保持既有优先级不变。
+    /// 拿不到运行状态（如刚进房）时返回 false，保持既有日志状态不变。
     /// </summary>
     private static bool IsEveryoneAboveHpRatio(decimal ratio)
     {
@@ -415,10 +513,26 @@ internal static class LocalWakuuRestAutoChoice
         return WakuuRestPicking.IsAllAboveHpRatio(hpPairs, ratio);
     }
 
-    /// <summary>牌库里是否存在"打击/防御以外"的可升级牌。</summary>
-    private static bool HasPreferredUpgradeCandidate(Player player)
+    /// <summary>
+    /// "打击/防御以外"的可升级牌（优先锻造目标）。
+    /// ⚠ 用 <see cref="WakuuRestPicking.CanUpgrade"/>（current &lt; max），**不要**用 <c>IsUpgraded</c>：
+    /// 【黯淡匕首】这类 <c>MaxUpgradeLevel</c> 很大的牌升过之后仍能继续升。
+    /// </summary>
+    private static bool IsPreferredUpgradeCandidate(CardModel card)
     {
-        return player.Deck.Cards.Any((c) => c.IsUpgradable && !IsBasicStrikeOrDefend(c));
+        return IsAnyUpgradeCandidate(card) && !IsBasicStrikeOrDefend(card);
+    }
+
+    /// <summary>还能再升的牌（含打击/防御；满血时的兜底锻造用）。</summary>
+    private static bool IsAnyUpgradeCandidate(CardModel card)
+    {
+        return WakuuRestPicking.CanUpgrade(card.CurrentUpgradeLevel, card.MaxUpgradeLevel);
+    }
+
+    /// <summary>可重复升级的牌（<c>MaxUpgradeLevel &gt; 1</c>，如黯淡匕首）：只用于日志核对。</summary>
+    private static bool IsRepeatableUpgradeCandidate(CardModel card)
+    {
+        return card.MaxUpgradeLevel > 1 && IsAnyUpgradeCandidate(card);
     }
 
     /// <summary>
@@ -565,18 +679,18 @@ internal static class LocalWakuuRestAutoChoice
     internal static bool IsAwaitingOptionExecution { get; private set; }
 
     /// <summary>
-    /// 为瓦库的"选一个队友"类等待指定目标：优先另一个存活玩家（即真人）。
+    /// 为瓦库的"选一个队友"类等待指定目标：**存活队友里血量比例最低者**（平手取 NetId 小者）。
     /// 返回 null 表示没有可用队友（调用方可回退为无目标结果）。
+    ///
+    /// 2026-12-05：原来是"第一个存活队友" ⇒ 多席位时奶不到最危险的那个；改成最低比例后
+    /// 与 <see cref="WakuuRestPriorityPolicy"/> 的 T0"救比例最低者"同源。
     ///
     /// ⚠ R3 B2 复核：`p.NetId != owner.NetId` 是**两两比较**（owner 是入参），不是身份判定
     /// ⇒ 不走席位唯一入口。
     /// </summary>
     internal static ulong? GetPreferredTeammateNetId(Player owner)
     {
-        RunState? runState = RunManager.Instance.DebugOnlyGetState();
-        Player? teammate = runState?.Players.FirstOrDefault((p) =>
-            p != null && p.NetId != owner.NetId && p.Creature?.IsDead != true);
-        return teammate?.NetId;
+        return FindLowestAliveTeammate(owner).Teammate?.NetId;
     }
 }
 

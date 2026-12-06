@@ -99,7 +99,7 @@ Configure via `%APPDATA%\SlayTheSpire2\vakuu_autopilot.json`
 | `autoChooseEvents` | `true` | Auto-pick options for non-shared events (first/last/random via `eventChoiceMode`). Lethal options are rejected; combat/minigame/unknown situations stop and wait for you |
 | `eventChoiceMode` | `first` | Event option strategy: `first` / `last` / `random` |
 | `cardPickMode` | `last` | In-combat effect card picks (synthesis, choose-N, …): `first` / `last` / `random`. Card rewards always claim leftmost |
-| `autoRestChoice` | `true` | Auto-pick rest sites: low HP → rest; relic options → random among non-rest; otherwise smith the last non-Strike/Defend upgradable card (all done → rest; not full HP and nothing to smith → heal ally); tents pick everything |
+| `autoRestChoice` | `true` | Auto-pick rest sites: below 50% HP heal the lowest (self rest / mend ally); otherwise Evolve > Clone (demoted as more Clone cards pile up) > Hatch > Kindle > Lift > Cook (2+ junk) > Dig > Restore pet > Smith; sleep/mend last; Smith checks whether a card can still be upgraded (repeatable-upgrade cards like Dingy Dagger keep counting); tents pick everything |
 | `neowAutoChoose` | `false` | Also auto-pick Neow bonuses |
 | `autoUsePotions` | `false` | Auto-use potions in combat by a per-potion rule table: heals at <50% HP, Fruit Juice on pickup, buffs/debuffs/card potions on round 1 of Elite/Boss fights, defensive potions before end turn when enemy intent damage is high, character-specific potions thrown to the matching teammate, Duplicator/Gigantification to the human player first, targeted picks for Ashwater/Gambler's Brew/etc., Foul Potion only thrown at merchants for gold, mod potions consumed at a random round in normal fights. With White Beast Statue / Delicate Frond / Petrified Toad, extra potions are used (lowest rarity first) to free potion slots: Statue = keep 1 slot open (guaranteed potion drop after combat); Frond = dump as many common/uncommon as possible (it refills empty slots at combat start); Toad = common only, keep 1 slot open (it grants a potion-shaped rock at combat start). Common potions are used directly; uncommon/rare ones still have to pass their own usage conditions (only the "elite/boss only" restriction is relaxed to normal combats). Event-rarity, the rock, and auto-trigger potions (e.g. Fairy in a Bottle) are never dumped |
 
@@ -250,7 +250,7 @@ entries **cost no gold** — the price is curses or changes to your deck. So the
   - All three draw 1 card; the toggle takes effect at the **start of the next run**; Vakuu seats never get
     this relic.
 
-### War God Summon (inside "Vakuu autopilot", **off by default**; formerly "Hell God")
+### War God Summon (inside "Vakuu autopilot", **off by default**)
 
 Turn on **"War God Summon"** (`hellwarGod`; takes effect at the **start of the next run**):
 
