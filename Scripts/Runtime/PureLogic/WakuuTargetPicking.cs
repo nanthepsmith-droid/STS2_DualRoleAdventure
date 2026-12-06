@@ -47,4 +47,40 @@ internal static class WakuuTargetPicking
 
         return best;
     }
+
+    /// <summary>
+    /// 同上，但**每个敌人各自一份伤害估值**（r453 方案 A1：目标带易伤时这张牌对它的伤害 ×1.5，
+    /// 同一个伤害数字套所有敌人会漏掉"现在其实能斩杀"的目标）。
+    /// <paramref name="estimatedDamages"/> 与 <paramref name="enemyEffectiveHp"/> 同序；
+    /// 长度不足的敌人按 0 伤害处理（不可能击杀）。
+    /// </summary>
+    public static int PickEnemyIndex(IReadOnlyList<int> enemyEffectiveHp, IReadOnlyList<int> estimatedDamages)
+    {
+        if (enemyEffectiveHp == null || enemyEffectiveHp.Count == 0)
+        {
+            return -1;
+        }
+
+        // ① 可击杀优先（按战斗顺序取第一个能打死的）。
+        for (int i = 0; i < enemyEffectiveHp.Count; i++)
+        {
+            int damage = estimatedDamages != null && i < estimatedDamages.Count ? estimatedDamages[i] : 0;
+            if (enemyEffectiveHp[i] <= damage)
+            {
+                return i;
+            }
+        }
+
+        // ② 集火：有效血量最低（并列取最左）。
+        int best = 0;
+        for (int i = 1; i < enemyEffectiveHp.Count; i++)
+        {
+            if (enemyEffectiveHp[i] < enemyEffectiveHp[best])
+            {
+                best = i;
+            }
+        }
+
+        return best;
+    }
 }

@@ -30,6 +30,9 @@ namespace LocalMultiControl.Scripts.Runtime;
 /// </summary>
 internal sealed class ScoredWakuuBrain : IWakuuCombatBrain
 {
+    /// <summary>群攻未选锚点的去重键（`席位:回合:敌人数`），战斗结束清空。</summary>
+    private static readonly HashSet<string> _aoeChoiceLogged = new(StringComparer.Ordinal);
+
     public string Id => "scored";
 
     public bool IsAvailable => true;
@@ -114,10 +117,15 @@ internal sealed class ScoredWakuuBrain : IWakuuCombatBrain
                 }
             }
 
+            // r453 方案 A1：**先给每张牌选目标，再按该目标身上的易伤估伤害** ——
+            // 同一张牌打"有易伤的目标"实际伤害 ×1.5，用同一个数字套所有目标会漏掉"现在其实能斩杀"的机会。
             List<WakuuScoreInput> inputs = new(playable.Count);
+            List<Creature?> targets = new(playable.Count);
             foreach (CardModel card in playable)
             {
-                inputs.Add(Describe(card, ctx, situation.AllEnemiesIntangible, situation.BlockAmplified));
+                Creature? cardTarget = ResolveTarget(card, ctx);
+                targets.Add(cardTarget);
+                inputs.Add(Describe(card, ctx, situation.AllEnemiesIntangible, situation.BlockAmplified, cardTarget));
             }
             int index = WakuuCardScoring.PickBestIndex(inputs, situation);
             if (index >= 0 && index < playable.Count)
@@ -126,20 +134,30 @@ internal sealed class ScoredWakuuBrain : IWakuuCombatBrain
                 int score = WakuuCardScoring.Score(inputs[index], situation);
                 // 无实体时在锚点尾标 `:intangible` —— 判读"这轮为什么优先格挡/能力"时不用再猜
                 string intangibleTag = situation.AllEnemiesIntangible ? ":intangible" : string.Empty;
-                Creature? target = ResolveTarget(card, ctx);
+                Creature? target = targets[index];
                 // r421：攻击牌没有可伤害目标（全是无限血/护壳耗尽）⇒ 出牌循环会放弃这张；
                 // 在 reason 里点名，日志上不必再猜"为什么 target 是空"。
                 string noTargetTag = target == null && card.Type == CardType.Attack && card.TargetType == TargetType.AnyEnemy
                     ? ":no-damageable-target"
                     : string.Empty;
+                // r453 方案 A1：把"这轮伤害/格挡为什么和卡面值不一样"写进锚点 ——
+                // 实机验收直接看 `:vuln` / `:weak` / `:frail` 有没有在预期回合出现。
+                bool isAttackCard = card.Type == CardType.Attack;
+                string vulnerableTag = isAttackCard && WakuuCardValue.IsVulnerable(target) ? ":vuln" : string.Empty;
+                string weakTag = isAttackCard && WakuuCardValue.IsAttackerWeak(ctx.Wakuu) ? ":weak" : string.Empty;
+                string frailTag = card.GainsBlock && WakuuCardValue.IsFrail(ctx.Wakuu) ? ":frail" : string.Empty;
                 action = new WakuuPlannedAction(
                     WakuuActionKind.PlayCard,
                     card,
                     target,
                     null,
                     0,
-                    $"scored:score={score}:{card.Id}{intangibleTag}{noTargetTag}",
+                    $"scored:score={score}:{card.Id}{intangibleTag}{noTargetTag}{vulnerableTag}{weakTag}{frailTag}",
                     confident: true);
+
+                // 2026-12-06 用户口径（群攻 vs 单体）：手上有群攻却没选它时留一条锚点，
+                // 实机判读"群攻评分是不是还不够高"时直接看两边的分数（每席位/每回合/每个敌人数一条）。
+                MaybeLogAoEChoice(ctx, playable, inputs, index, situation);
                 return true;
             }
         }
@@ -215,6 +233,69 @@ internal sealed class ScoredWakuuBrain : IWakuuCombatBrain
 
     public void OnCombatEnd()
     {
+        _aoeChoiceLogged.Clear();
+    }
+
+    /// <summary>
+    /// 群攻牌没被选中时的自证锚点（2026-12-06 用户口径）：把"最高分群攻"与"实际选中"的分数并排打出来，
+    /// 供实机判断"群怪时群攻为什么输给单体牌"（是斩杀窗口 / 格挡翻倍 / 基础牌惩罚，还是群攻加分不够）。
+    /// 每 `席位:回合:敌人数` 只打一条，避免每张牌刷屏。
+    /// </summary>
+    private static void MaybeLogAoEChoice(
+        in WakuuDecisionContext ctx,
+        List<CardModel> playable,
+        List<WakuuScoreInput> inputs,
+        int chosenIndex,
+        WakuuScoreSituation situation)
+    {
+        if (situation.EnemyCount < 2
+            || chosenIndex < 0
+            || chosenIndex >= inputs.Count
+            || inputs[chosenIndex].TargetKind == WakuuScoreTargetKind.AllEnemies)
+        {
+            return;
+        }
+
+        int bestAoEIndex = -1;
+        int bestAoEScore = int.MinValue;
+        for (int i = 0; i < inputs.Count; i++)
+        {
+            if (inputs[i].TargetKind != WakuuScoreTargetKind.AllEnemies)
+            {
+                continue;
+            }
+
+            int score = WakuuCardScoring.Score(inputs[i], situation);
+            if (score > bestAoEScore)
+            {
+                bestAoEScore = score;
+                bestAoEIndex = i;
+            }
+        }
+
+        if (bestAoEIndex < 0)
+        {
+            return;
+        }
+
+        // 键里带战斗实例：跨战斗同回合/同敌人数不会互相压制（本 HashSet 只在进程内存在，
+        // 加个上限兜住长会话的内存）。
+        if (_aoeChoiceLogged.Count > 512)
+        {
+            _aoeChoiceLogged.Clear();
+        }
+
+        string key = $"{ctx.Combat.GetHashCode()}:{ctx.Wakuu.NetId}:{ctx.TurnNumber}:{situation.EnemyCount}";
+        if (!_aoeChoiceLogged.Add(key))
+        {
+            return;
+        }
+
+        string xCostTag = inputs[bestAoEIndex].IsXCost ? "(X费)" : string.Empty;
+        LocalMultiControlLogger.Info(
+            $"瓦库群攻未选（群攻分数低于当前选择，供调参）: player={ctx.Wakuu.NetId}, round={ctx.TurnNumber}, "
+            + $"敌人={situation.EnemyCount}, 群攻=[{playable[bestAoEIndex].Id.Entry}{xCostTag}:{bestAoEScore}], "
+            + $"选中=[{playable[chosenIndex].Id.Entry}:{WakuuCardScoring.Score(inputs[chosenIndex], situation)}]");
     }
 
     private static WakuuPlannedAction EndTurn()
@@ -282,10 +363,13 @@ internal sealed class ScoredWakuuBrain : IWakuuCombatBrain
             allEnemiesDamageImmune: allDamageImmune,
             // 格挡翻倍时按格挡量排序（用户口径：别把翻倍浪费在小格挡上）。
             blockAmplified: WakuuCardValue.IsBlockAmplified(ctx.Wakuu),
-            killBonusTargetEffectiveHp: killBonusTargetHp);
+            killBonusTargetEffectiveHp: killBonusTargetHp,
+            // 2026-12-06 用户口径：有活力时优先多段攻击；钢笔尖蓄满时把这下交给伤害最高的攻击牌。
+            vigorAmount: WakuuCardValue.GetVigorAmount(ctx.Wakuu),
+            penNibPrimed: WakuuCardValue.IsPenNibPrimed(ctx.Wakuu));
     }
 
-    private static WakuuScoreInput Describe(CardModel card, in WakuuDecisionContext ctx, bool enemiesIntangible, bool blockAmplified)
+    private static WakuuScoreInput Describe(CardModel card, in WakuuDecisionContext ctx, bool enemiesIntangible, bool blockAmplified, Creature? target)
     {
         WakuuScoreKeywords keywords = WakuuScoreKeywords.None;
         IReadOnlySet<CardKeyword> applied = card.Keywords;
@@ -327,14 +411,19 @@ internal sealed class ScoredWakuuBrain : IWakuuCombatBrain
             gainsBlock: card.GainsBlock,
             keywords: keywords,
             targetKind: MapTargetKind(card.TargetType),
-            estimatedDamage: WakuuCardValue.EstimateDamage(card, ctx.Wakuu, enemiesIntangible),
+            // r453：伤害按**打算打的目标**算（目标带易伤 ⇒ ×1.5；自己带虚弱 ⇒ ×0.75）。
+            estimatedDamage: WakuuCardValue.EstimateDamage(card, ctx.Wakuu, enemiesIntangible, target),
             estimatedBlock: estimatedBlock,
             rarity: MapRarity(card.Rarity),
             // r423：攻击牌是否带"伤害以外的效果"（抽牌 / 上状态 / 格挡 / 资源）——
             // 决定免伤敌人面前的降分档位：纯伤害几乎清零，带特效只降一部分。
             hasNonDamageEffect: card.Type == CardType.Attack && !WakuuEnemyTargeting.IsPureDamageAttack(card),
             // 2026-12-01：狂宴 / 狩猎 / 贪婪之手这类"斩杀有额外收益"的牌，能斩杀主敌人时优先。
-            hasKillBonus: WakuuCardValue.HasKillBonus(card));
+            hasKillBonus: WakuuCardValue.HasKillBonus(card),
+            // 2026-12-06：段数（`Repeat`，没有按 1 段）—— 有活力时多段牌吃多份，见 WakuuCardScoring。
+            hitCount: WakuuVarMath.RepeatOrDefault(
+                WakuuCardVarReader.TryReadInt(card, "Repeat", out int repeatForScoring),
+                repeatForScoring));
     }
 
     private static WakuuScoreCardKind MapKind(CardType type)
@@ -464,8 +553,15 @@ internal sealed class ScoredWakuuBrain : IWakuuCombatBrain
             }
         }
 
-        // 无实体时"能击杀"的判断也要按 1 点/段算，否则会把打不死的目标当补刀目标
-        int index = WakuuTargetPicking.PickEnemyIndex(effective, WakuuCardValue.EstimateDamage(card, ctx.Wakuu, allIntangible));
+        // 无实体时"能击杀"的判断也要按 1 点/段算，否则会把打不死的目标当补刀目标。
+        // r453：**每个敌人一份伤害**（目标带易伤时 ×1.5）—— 同一个数字套所有敌人会漏掉"现在其实能斩杀"的目标。
+        List<int> damages = new(enemies.Count);
+        foreach (Creature enemy in enemies)
+        {
+            damages.Add(WakuuCardValue.EstimateDamage(card, ctx.Wakuu, allIntangible, enemy));
+        }
+
+        int index = WakuuTargetPicking.PickEnemyIndex(effective, damages);
         return index >= 0 && index < enemies.Count ? enemies[index] : enemies[0];
     }
 

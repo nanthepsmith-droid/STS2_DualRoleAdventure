@@ -980,7 +980,9 @@ public partial class Entry
     //   （读 `card.Keywords` 而不是卡名：附魔【灵魂之力】去掉消耗后照打）。
     //   判据 `WakuuKillBonusHoldPolicy` + `WakuuCardValue.ShouldHoldKillBonusCard`，与
     //   `HasHostedPlayableCards` 同源；锚点 `托管口径留牌等斩杀` / `托管口径未留斩杀牌`。
-    private const string BuildMarker = "Revival v1.47.39 (game v0.111.0, marker=2026-12-06-r452-stable)";
+    // r454（2026-12-06 实机反馈）：群攻按额外目标伤害加分 / 活力每段加成 + 钢笔尖 ×2 /
+    //   零 X 攻击牌不打 / 【虚空形态】强制结束回合后不再挡住全瓦库收口 / 进火堆不强制切到瓦库主玩家。
+    private const string BuildMarker = "Revival v1.47.42 (game v0.111.0, marker=2026-12-06-r455-stable)";
 
     private static Harmony? _harmony;
 
