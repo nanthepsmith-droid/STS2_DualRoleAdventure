@@ -30,6 +30,7 @@
     { "name": "EnchantTargetRandomFix", "enabled": true, "note": "显式登记 2026-10-05（此前靠自动发现）" },
     { "name": "NinjaSlayerBossGreetingFix", "enabled": true, "note": "主仓库 compat-mods/ 托管（2026-10-07 迁入）；本地回环 Host-无-NetHost 致第三方 Boss 问候 NRE 的补丁" },
     { "name": "PreloadStallGuard", "enabled": true, "note": "主仓库 compat-mods/ 托管（2026-10-07 迁入）；第三方预加载未完成致战斗卡 NotPlayPhase 的兜底" },
+    { "name": "DualRoleArtPack", "enabled": true, "note": "主仓库 compat-mods/ 托管（2026-12-06 新建）；主 mod 的美术素材补丁 mod（卡面/遗物图标/火堆选项换自备贴图，需与主 mod 同时启用；素材为空时不做任何事）" },
     { "name": "YuiVfxSceneFix", "enabled": true, "note": "显式登记 2026-10-05（此前靠自动发现）" },
     { "name": "HextechRunesLocalCoopFix", "enabled": true, "note": "主仓库 compat-mods/ 托管（2026-10-05 迁入）；同仓托管、独立 csproj/dll/槽位" },
     { "name": "YuWanCardLocalCoopFix", "enabled": true, "note": "主仓库 compat-mods/ 托管（2026-10-24 新建）；猪猪 mod【队友帮付】在本地多控下无法结算（定向回环消息无对端）⇒ 接管为本地扣款 + ignoreCost 结算" },

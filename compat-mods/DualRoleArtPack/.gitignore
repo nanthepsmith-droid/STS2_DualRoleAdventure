@@ -1,0 +1,19 @@
+# Godot generated
+.godot/
+.import/
+
+# .NET build outputs
+bin/
+obj/
+
+# Build artifact: repo-root <AssemblyName>.dll 由 build_all_mods.ps1 构建后部署到游戏槽位
+# 与其它 compat-mods 保持一致：这里不提交，源码可重建
+DualRoleArtPack.dll
+*.pdb
+
+# IDE / user files
+.vs/
+.idea/
+*.user
+*.suo
+*.tmp

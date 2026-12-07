@@ -1,0 +1,11 @@
+{
+    "id": "DualRoleArtPack",
+    "name": "DualRole Adventure Art Pack",
+    "author": "nanthepsmith-droid",
+    "description": "主 mod DualRoleAdventure 的【素材补丁 mod】：给主 mod 新建的卡面 / 遗物图标 / 火堆选项图标换上自己准备的图，不再借原版贴图。主 mod 是 dll-only、没有 pck，图片只能借原版；本补丁 mod 把 png 编进 dll，在运行期替换对应模型的贴图（原版同模型不受影响）。素材以 manifest.json + assets/ 提供，缺哪个就回退原版，不会出现白图。需要与主 mod 同时启用；没有素材时本 mod 什么都不做。",
+    "version": "0.1.0",
+    "has_pck": false,
+    "has_dll": true,
+    "dependencies": [],
+    "affects_gameplay": false
+}

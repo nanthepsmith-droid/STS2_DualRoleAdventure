@@ -1,0 +1,43 @@
+<Project Sdk="Godot.NET.Sdk/4.5.1">
+  <PropertyGroup>
+    <TargetFramework>net9.0</TargetFramework>
+    <ImplicitUsings>true</ImplicitUsings>
+    <LangVersion>12.0</LangVersion>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <AssemblyName>DualRoleArtPack</AssemblyName>
+    <RootNamespace>DualRoleArtPack</RootNamespace>
+
+    <Sts2Dir>D:\SteamLibrary\steamapps\common\Slay the Spire 2</Sts2Dir>
+    <Sts2DataDir>$(Sts2Dir)\data_sts2_windows_x86_64</Sts2DataDir>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Reference Include="sts2">
+      <HintPath>$(Sts2DataDir)\sts2.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+
+    <Reference Include="0Harmony">
+      <HintPath>$(Sts2DataDir)\0Harmony.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+
+  <!--
+    美术素材以「嵌入资源」随 dll 走：本项目没有 pck，运行期也无法往 res:// 里塞文件，
+    所以 png 直接编进程序集，由 ArtPackRegistry 在 Init 时解码成 ImageTexture。
+    LogicalName 前缀固定 artpack/，文件名保持 assets\ 下的相对路径（运行期把 '\' 归一成 '/'）。
+  -->
+  <ItemGroup>
+    <EmbeddedResource Include="manifest.json" LogicalName="artpack/manifest.json" />
+    <EmbeddedResource Include="assets\**\*.png">
+      <LogicalName>artpack/%(RecursiveDir)%(Filename)%(Extension)</LogicalName>
+    </EmbeddedResource>
+  </ItemGroup>
+
+  <Target Name="CopyDllToProjectRoot" AfterTargets="Build">
+    <Message Text="Copying DLL to project root..." Importance="high" />
+    <Copy SourceFiles="$(TargetPath)" DestinationFiles="$(MSBuildProjectDirectory)\$(AssemblyName).dll" />
+  </Target>
+</Project>

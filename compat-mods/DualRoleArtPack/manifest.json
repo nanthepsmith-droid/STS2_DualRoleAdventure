@@ -1,0 +1,126 @@
+{
+  "schema": 1,
+  "readme": [
+    "主 mod DualRoleAdventure 的素材清单。运行期按这里的 id / path 替换贴图，缺文件就回退原版（不会白图）。",
+    "files 相对 assets/ 目录；卡面 250x190、检视大图 1000x760、遗物 256x256、火堆选项 256x169。",
+    "裁剪工具：Scripts/Tools/asset_crop/index.html（可加载本文件得到槽位列表与目标文件名）。",
+    "改本文件后，记得同步 Scripts/Tools/asset_crop/index.html 里的 FALLBACK_MANIFEST 内置副本（双击打开时浏览器禁 fetch）。",
+    "新增素材 = assets/ 放 png + 这里加条目 + 重新 build（png 以嵌入资源编进 dll）。"
+  ],
+  "cards": [
+    {
+      "id": "local_wakuu_daddy_shield_card",
+      "name": "我挡",
+      "note": "瓦库的爹三张牌之一；原版借 Ironclad【防御】的卡面",
+      "file": "cards/wakuu_daddy_shield.png",
+      "width": 250,
+      "height": 190,
+      "bigFile": "cards/wakuu_daddy_shield_big.png",
+      "bigWidth": 1000,
+      "bigHeight": 760
+    },
+    {
+      "id": "local_wakuu_daddy_focus_card",
+      "name": "你攻",
+      "note": "瓦库的爹三张牌之一；原版借 Ironclad【打击】的卡面",
+      "file": "cards/wakuu_daddy_focus.png",
+      "width": 250,
+      "height": 190,
+      "bigFile": "cards/wakuu_daddy_focus_big.png",
+      "bigWidth": 1000,
+      "bigHeight": 760
+    },
+    {
+      "id": "local_wakuu_daddy_merge_card",
+      "name": "合体",
+      "note": "瓦库的爹三张牌之一；原版借 Defect【堆栈 Stack】的卡面",
+      "file": "cards/wakuu_daddy_merge.png",
+      "width": 250,
+      "height": 190,
+      "bigFile": "cards/wakuu_daddy_merge_big.png",
+      "bigWidth": 1000,
+      "bigHeight": 760
+    }
+  ],
+  "relics": [
+    {
+      "id": "local_wakuu_starter_relic",
+      "name": "永久的呢喃耳环",
+      "note": "原版借【呢喃耳环 whispering_earring】的图标",
+      "file": "relics/wakuu_starter.png",
+      "width": 256,
+      "height": 256,
+      "outlineFile": "relics/wakuu_starter_outline.png"
+    },
+    {
+      "id": "local_wakuu_daddy_relic",
+      "name": "瓦库的爹",
+      "note": "原版借【呢喃耳环 whispering_earring】的图标",
+      "file": "relics/wakuu_daddy.png",
+      "width": 256,
+      "height": 256,
+      "outlineFile": "relics/wakuu_daddy_outline.png"
+    },
+    {
+      "id": "local_wakuu_form_relic",
+      "name": "瓦库形态",
+      "note": "原版借【呢喃耳环 whispering_earring】的图标",
+      "file": "relics/wakuu_form.png",
+      "width": 256,
+      "height": 256,
+      "outlineFile": "relics/wakuu_form_outline.png"
+    },
+    {
+      "id": "local_wakuu_hellwar_earring",
+      "name": "地狱耳环",
+      "note": "原版借【呢喃耳环 whispering_earring】的图标",
+      "file": "relics/hellwar_earring.png",
+      "width": 256,
+      "height": 256,
+      "outlineFile": "relics/hellwar_earring_outline.png"
+    },
+    {
+      "id": "local_wakuu_four_elements_relic",
+      "name": "至今犹存的四权之神",
+      "note": "原版借【呢喃耳环 whispering_earring】的图标",
+      "file": "relics/four_elements.png",
+      "width": 256,
+      "height": 256,
+      "outlineFile": "relics/four_elements_outline.png"
+    }
+  ],
+  "paths": [
+    {
+      "path": "res://images/ui/rest_site/option_lmc_purify.png",
+      "name": "休息处·净化",
+      "note": "主 mod 硬拼出来的选项图标路径；不准备素材时主 mod 会借原版【烹饪】图标",
+      "file": "rest/option_lmc_purify.png",
+      "width": 256,
+      "height": 169
+    },
+    {
+      "path": "res://images/ui/rest_site/option_lmc_refine.png",
+      "name": "休息处·炼化",
+      "note": "主 mod 硬拼出来的选项图标路径；不准备素材时主 mod 会借原版【点燃】图标",
+      "file": "rest/option_lmc_refine.png",
+      "width": 256,
+      "height": 169
+    },
+    {
+      "path": "res://images/ui/rest_site/option_lmc_four_elements.png",
+      "name": "休息处·逆光（四权）",
+      "note": "主 mod 硬拼出来的选项图标路径；不准备素材时主 mod 会借原版【克隆】图标",
+      "file": "rest/option_lmc_four_elements.png",
+      "width": 256,
+      "height": 169
+    },
+    {
+      "path": "res://images/ui/rest_site/option_lmc_split_spirit.png",
+      "name": "休息处·分裂精神",
+      "note": "主 mod 硬拼出来的选项图标路径；不准备素材时主 mod 会借原版图标",
+      "file": "rest/option_lmc_split_spirit.png",
+      "width": 256,
+      "height": 169
+    }
+  ]
+}

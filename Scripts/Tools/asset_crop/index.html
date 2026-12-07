@@ -1,0 +1,882 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>DualRoleArtPack 素材裁剪 / 缩放工具</title>
+<style>
+  /* 深色主题：与游戏内面板观感一致，长时间裁图不刺眼 */
+  :root {
+    --bg: #14171c;
+    --panel: #1b1f26;
+    --panel-2: #222732;
+    --line: #2e3542;
+    --text: #d8dee9;
+    --muted: #8b94a3;
+    --accent: #d9a441;
+    --accent-2: #4c9be8;
+    --ok: #5fbf7a;
+    --warn: #d98b41;
+  }
+
+  * { box-sizing: border-box; }
+
+  html, body {
+    height: 100%;
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 13px/1.5 "Microsoft YaHei", "Segoe UI", system-ui, sans-serif;
+  }
+
+  #app {
+    display: grid;
+    grid-template-columns: 320px 1fr;
+    grid-template-rows: auto 1fr auto;
+    height: 100%;
+  }
+
+  header {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 14px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--line);
+  }
+
+  header h1 {
+    font-size: 14px;
+    font-weight: 600;
+    margin: 0;
+    letter-spacing: .02em;
+  }
+
+  header .spacer { flex: 1; }
+
+  .badge {
+    font-size: 11px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    border: 1px solid var(--line);
+    color: var(--muted);
+  }
+
+  .badge.ok { color: var(--ok); border-color: #2f5c3d; }
+  .badge.warn { color: var(--warn); border-color: #5c472f; }
+
+  aside {
+    background: var(--panel);
+    border-right: 1px solid var(--line);
+    overflow-y: auto;
+    padding: 8px 0 20px;
+  }
+
+  .group-title {
+    padding: 10px 14px 6px;
+    font-size: 11px;
+    letter-spacing: .08em;
+    color: var(--muted);
+    text-transform: uppercase;
+  }
+
+  .slot {
+    display: flex;
+    gap: 8px;
+    align-items: flex-start;
+    padding: 7px 14px;
+    cursor: pointer;
+    border-left: 3px solid transparent;
+  }
+
+  .slot:hover { background: var(--panel-2); }
+  .slot.active { background: var(--panel-2); border-left-color: var(--accent); }
+
+  .slot .dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #3a4250;
+    margin-top: 6px;
+    flex: 0 0 auto;
+  }
+
+  .slot.filled .dot { background: var(--ok); }
+
+  .slot .name { font-weight: 600; }
+  .slot .meta { color: var(--muted); font-size: 11px; word-break: break-all; }
+
+  main {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+  }
+
+  #stage {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    background:
+      repeating-conic-gradient(#191d24 0% 25%, #15181e 0% 50%) 50% / 24px 24px;
+  }
+
+  #canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+    touch-action: none;
+    cursor: grab;
+  }
+
+  #canvas.dragging { cursor: grabbing; }
+
+  #empty {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    color: var(--muted);
+    text-align: center;
+    pointer-events: none;
+    padding: 24px;
+  }
+
+  #empty strong { color: var(--text); font-size: 15px; }
+
+  #drop-hint {
+    position: absolute;
+    inset: 12px;
+    border: 2px dashed var(--accent);
+    border-radius: 10px;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    background: rgba(217, 164, 65, .08);
+    color: var(--accent);
+    font-size: 15px;
+    pointer-events: none;
+  }
+
+  #stage.dropping #drop-hint { display: flex; }
+
+  footer {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 14px;
+    background: var(--panel);
+    border-top: 1px solid var(--line);
+  }
+
+  button {
+    background: var(--panel-2);
+    color: var(--text);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    padding: 6px 12px;
+    font: inherit;
+    cursor: pointer;
+  }
+
+  button:hover:not(:disabled) { border-color: #44506a; }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #1a1206; font-weight: 600; }
+
+  label.zoom {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--muted);
+  }
+
+  input[type="range"] { width: 140px; accent-color: var(--accent); }
+
+  .hint { color: var(--muted); font-size: 11px; }
+  .hint kbd {
+    background: #262c36;
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    padding: 0 4px;
+    font-size: 11px;
+  }
+
+  #log {
+    position: absolute;
+    left: 12px;
+    bottom: 12px;
+    max-width: 60%;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    pointer-events: none;
+  }
+
+  #log div {
+    background: rgba(20, 23, 28, .92);
+    border: 1px solid var(--line);
+    border-left: 3px solid var(--accent-2);
+    border-radius: 4px;
+    padding: 4px 8px;
+    font-size: 11px;
+  }
+
+  #log div.err { border-left-color: #d95757; }
+  #log div.ok { border-left-color: var(--ok); }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1>DualRoleArtPack · 素材裁剪 / 缩放</h1>
+    <span class="badge" id="manifest-badge">清单：内置</span>
+    <span class="spacer"></span>
+    <span class="hint">把清单 <code>manifest.json</code> 或图片拖进来</span>
+    <button id="btn-dir" title="选一次 compat-mods/DualRoleArtPack/assets 目录，导出时直接写进去">选择 assets 目录</button>
+  </header>
+
+  <aside id="slot-list"></aside>
+
+  <main>
+    <div id="stage">
+      <canvas id="canvas"></canvas>
+      <div id="empty">
+        <strong>把一张图拖到这里</strong>
+        <div>左侧选槽位 → 拖入图片 → 调整取景 → 导出</div>
+        <div>导出尺寸严格按槽位（卡面 250×190 / 卡面大图 1000×760 / 遗物 256×256 / 火堆选项 256×169）</div>
+      </div>
+      <div id="drop-hint">松手即以当前槽位载入</div>
+      <div id="log"></div>
+    </div>
+  </main>
+
+  <footer>
+    <label class="zoom">
+      缩放
+      <input type="range" id="zoom" min="1" max="20" step="0.01" value="1" />
+      <span id="zoom-label">1.00×</span>
+    </label>
+    <button id="btn-reset">居中重置</button>
+    <button id="btn-export" class="primary" disabled>导出到当前槽位</button>
+    <span class="spacer" style="flex:1"></span>
+    <span class="hint"><kbd>拖拽</kbd> 平移 · <kbd>滚轮</kbd> 缩放 · <kbd>方向键</kbd> 微调 · <kbd>Enter</kbd> 导出</span>
+  </footer>
+</div>
+
+<script>
+"use strict";
+
+/* ============================================================================
+ * 槽位清单
+ * ----------------------------------------------------------------------------
+ * 优先从 ../compat-mods/DualRoleArtPack/manifest.json 读（起本地 http 服务时可用），
+ * 也可以用「拖 manifest.json 进来」覆盖。file:// 下浏览器会禁 fetch，于是回落到下面
+ * 这份内置副本 —— 所以**改 manifest.json 时要同步改这里**（改完打开页面会提示槽位数不符）。
+ * ==========================================================================*/
+const FALLBACK_MANIFEST = {
+  schema: 1,
+  cards: [
+    { id: "local_wakuu_daddy_shield_card", name: "我挡", file: "cards/wakuu_daddy_shield.png", width: 250, height: 190, bigFile: "cards/wakuu_daddy_shield_big.png", bigWidth: 1000, bigHeight: 760 },
+    { id: "local_wakuu_daddy_focus_card", name: "你攻", file: "cards/wakuu_daddy_focus.png", width: 250, height: 190, bigFile: "cards/wakuu_daddy_focus_big.png", bigWidth: 1000, bigHeight: 760 },
+    { id: "local_wakuu_daddy_merge_card", name: "合体", file: "cards/wakuu_daddy_merge.png", width: 250, height: 190, bigFile: "cards/wakuu_daddy_merge_big.png", bigWidth: 1000, bigHeight: 760 }
+  ],
+  relics: [
+    { id: "local_wakuu_starter_relic", name: "永久的呢喃耳环", file: "relics/wakuu_starter.png", width: 256, height: 256, outlineFile: "relics/wakuu_starter_outline.png" },
+    { id: "local_wakuu_daddy_relic", name: "瓦库的爹", file: "relics/wakuu_daddy.png", width: 256, height: 256, outlineFile: "relics/wakuu_daddy_outline.png" },
+    { id: "local_wakuu_form_relic", name: "瓦库形态", file: "relics/wakuu_form.png", width: 256, height: 256, outlineFile: "relics/wakuu_form_outline.png" },
+    { id: "local_wakuu_hellwar_earring", name: "地狱耳环", file: "relics/hellwar_earring.png", width: 256, height: 256, outlineFile: "relics/hellwar_earring_outline.png" },
+    { id: "local_wakuu_four_elements_relic", name: "至今犹存的四权之神", file: "relics/four_elements.png", width: 256, height: 256, outlineFile: "relics/four_elements_outline.png" }
+  ],
+  paths: [
+    { path: "res://images/ui/rest_site/option_lmc_purify.png", name: "休息处·净化", file: "rest/option_lmc_purify.png", width: 256, height: 169 },
+    { path: "res://images/ui/rest_site/option_lmc_refine.png", name: "休息处·炼化", file: "rest/option_lmc_refine.png", width: 256, height: 169 },
+    { path: "res://images/ui/rest_site/option_lmc_four_elements.png", name: "休息处·逆光（四权）", file: "rest/option_lmc_four_elements.png", width: 256, height: 169 },
+    { path: "res://images/ui/rest_site/option_lmc_split_spirit.png", name: "休息处·分裂精神", file: "rest/option_lmc_split_spirit.png", width: 256, height: 169 }
+  ]
+};
+
+/* ---------------------------------------------------------------- 状态 */
+
+const state = {
+  slots: [],          // 展平后的槽位（带 group / kind）
+  current: null,      // 当前选中槽位
+  image: null,        // HTMLImageElement
+  imageName: "",
+  zoom: 1,            // 取景倍率，1 = 能盖满目标比例的最大取景框
+  cx: 0,              // 取景框中心（图片像素坐标）
+  cy: 0,
+  dirHandle: null,    // File System Access 目录句柄（可空）
+  filled: new Set(),  // 本次会话已导出过的槽位 key
+  dragging: false,
+  dragLast: { x: 0, y: 0 }
+};
+
+const els = {
+  canvas: document.getElementById("canvas"),
+  stage: document.getElementById("stage"),
+  empty: document.getElementById("empty"),
+  slots: document.getElementById("slot-list"),
+  zoom: document.getElementById("zoom"),
+  zoomLabel: document.getElementById("zoom-label"),
+  exportBtn: document.getElementById("btn-export"),
+  resetBtn: document.getElementById("btn-reset"),
+  dirBtn: document.getElementById("btn-dir"),
+  badge: document.getElementById("manifest-badge"),
+  log: document.getElementById("log")
+};
+
+const ctx = els.canvas.getContext("2d");
+
+/* ---------------------------------------------------------------- 工具函数 */
+
+function log(msg, kind) {
+  const row = document.createElement("div");
+  if (kind) row.className = kind;
+  row.textContent = msg;
+  els.log.appendChild(row);
+  while (els.log.children.length > 4) els.log.removeChild(els.log.firstChild);
+  window.setTimeout(() => row.remove(), 6000);
+}
+
+function clamp(v, lo, hi) {
+  return Math.min(Math.max(v, lo), hi);
+}
+
+function slotKey(slot) {
+  return slot.file || slot.id || slot.path || "";
+}
+
+/** 清单 → 扁平的槽位数组（顺序：卡 → 遗物 → 按路径） */
+function flattenManifest(manifest) {
+  const out = [];
+  (manifest.cards || []).forEach((e) => {
+    out.push({
+      group: "卡牌", kind: "card", id: e.id, name: e.name || e.id,
+      file: e.file, width: e.width || 250, height: e.height || 190,
+      bigFile: e.bigFile, bigWidth: e.bigWidth, bigHeight: e.bigHeight,
+      note: e.note
+    });
+  });
+  (manifest.relics || []).forEach((e) => {
+    out.push({
+      group: "遗物", kind: "relic", id: e.id, name: e.name || e.id,
+      file: e.file, width: e.width || 256, height: e.height || 256,
+      outlineFile: e.outlineFile,
+      note: e.note
+    });
+  });
+  (manifest.paths || []).forEach((e) => {
+    out.push({
+      group: "休息处选项", kind: "path", id: e.path, name: e.name || e.path,
+      file: e.file, width: e.width || 256, height: e.height || 169,
+      note: e.note
+    });
+  });
+  return out;
+}
+
+function applyManifest(manifest, source) {
+  const slots = flattenManifest(manifest).filter((s) => s.file);
+  if (slots.length === 0) {
+    log("清单里没有任何可用槽位（都缺 file 字段）", "err");
+    return;
+  }
+  state.slots = slots;
+  state.filled.clear();
+  els.badge.textContent = "清单：" + source;
+  els.badge.className = "badge ok";
+  renderSlots();
+  selectSlot(slots[0]);
+}
+
+/* ---------------------------------------------------------------- 槽位列表 */
+
+function renderSlots() {
+  els.slots.innerHTML = "";
+  let lastGroup = "";
+  for (const slot of state.slots) {
+    if (slot.group !== lastGroup) {
+      lastGroup = slot.group;
+      const title = document.createElement("div");
+      title.className = "group-title";
+      title.textContent = slot.group;
+      els.slots.appendChild(title);
+    }
+    const row = document.createElement("div");
+    row.className = "slot";
+    row.dataset.key = slotKey(slot);
+    if (state.current && slotKey(state.current) === row.dataset.key) row.classList.add("active");
+    if (state.filled.has(row.dataset.key)) row.classList.add("filled");
+
+    const dot = document.createElement("span");
+    dot.className = "dot";
+    const box = document.createElement("div");
+    const name = document.createElement("div");
+    name.className = "name";
+    name.textContent = slot.name;
+    const meta = document.createElement("div");
+    meta.className = "meta";
+    meta.textContent = `${slot.width}×${slot.height} · ${slot.file}`;
+    box.appendChild(name);
+    box.appendChild(meta);
+    row.appendChild(dot);
+    row.appendChild(box);
+
+    row.addEventListener("click", () => selectSlot(slot));
+    els.slots.appendChild(row);
+  }
+}
+
+function selectSlot(slot) {
+  state.current = slot;
+  document.querySelectorAll(".slot").forEach((el) => {
+    el.classList.toggle("active", el.dataset.key === slotKey(slot));
+  });
+  // 换槽位不改取景（同图可连续导多个槽位），只重画比例框
+  els.exportBtn.disabled = !state.image;
+  resizeCanvas();
+}
+
+/* ---------------------------------------------------------------- 画布 */
+
+function resizeCanvas() {
+  const dpr = window.devicePixelRatio || 1;
+  const rect = els.stage.getBoundingClientRect();
+  if (rect.width < 1 || rect.height < 1) return;
+  els.canvas.width = Math.round(rect.width * dpr);
+  els.canvas.height = Math.round(rect.height * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  draw();
+}
+
+/** 图片在画布上的显示比例（留 5% 边距） */
+function displayScale() {
+  const rect = els.stage.getBoundingClientRect();
+  if (!state.image) return 1;
+  return Math.min(rect.width / state.image.naturalWidth, rect.height / state.image.naturalHeight) * 0.92;
+}
+
+/** 当前取景框在图片像素坐标里的尺寸（严格等于槽位长宽比） */
+function cropSize() {
+  const slot = state.current;
+  const img = state.image;
+  if (!slot || !img) return { w: 1, h: 1 };
+  const aspect = slot.width / slot.height;
+  const coverW = Math.min(img.naturalWidth, img.naturalHeight * aspect);
+  const coverH = coverW / aspect;
+  return { w: coverW / state.zoom, h: coverH / state.zoom };
+}
+
+function clampCenter() {
+  const img = state.image;
+  if (!img) return;
+  const { w, h } = cropSize();
+  state.cx = clamp(state.cx, w / 2, Math.max(w / 2, img.naturalWidth - w / 2));
+  state.cy = clamp(state.cy, h / 2, Math.max(h / 2, img.naturalHeight - h / 2));
+}
+
+function draw() {
+  const rect = els.stage.getBoundingClientRect();
+  ctx.clearRect(0, 0, rect.width, rect.height);
+  els.empty.style.display = state.image ? "none" : "flex";
+  if (!state.image || !state.current) return;
+
+  const img = state.image;
+  const ds = displayScale();
+  const drawW = img.naturalWidth * ds;
+  const drawH = img.naturalHeight * ds;
+  const originX = (rect.width - drawW) / 2;
+  const originY = (rect.height - drawH) / 2;
+
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(img, originX, originY, drawW, drawH);
+
+  const { w, h } = cropSize();
+  const cx = originX + state.cx * ds;
+  const cy = originY + state.cy * ds;
+  const cw = w * ds;
+  const ch = h * ds;
+  const x = cx - cw / 2;
+  const y = cy - ch / 2;
+
+  // 取景框外压暗
+  ctx.fillStyle = "rgba(10, 12, 15, .62)";
+  ctx.fillRect(0, 0, rect.width, y);
+  ctx.fillRect(0, y + ch, rect.width, rect.height - y - ch);
+  ctx.fillRect(0, y, x, ch);
+  ctx.fillRect(x + cw, y, rect.width - x - cw, ch);
+
+  // 边框 + 三分线
+  ctx.strokeStyle = "rgba(217, 164, 65, .95)";
+  ctx.lineWidth = 2;
+  ctx.strokeRect(x + 1, y + 1, cw - 2, ch - 2);
+  ctx.strokeStyle = "rgba(255, 255, 255, .18)";
+  ctx.lineWidth = 1;
+  for (let i = 1; i <= 2; i++) {
+    ctx.beginPath();
+    ctx.moveTo(x + (cw * i) / 3, y);
+    ctx.lineTo(x + (cw * i) / 3, y + ch);
+    ctx.moveTo(x, y + (ch * i) / 3);
+    ctx.lineTo(x + cw, y + (ch * i) / 3);
+    ctx.stroke();
+  }
+
+  // 尺寸标注
+  const label = `${state.current.width}×${state.current.height} · ${state.imageName}`;
+  ctx.font = "12px 'Microsoft YaHei', system-ui, sans-serif";
+  const pad = 6;
+  const tw = ctx.measureText(label).width + pad * 2;
+  ctx.fillStyle = "rgba(10, 12, 15, .8)";
+  ctx.fillRect(x, Math.max(4, y - 24), tw, 20);
+  ctx.fillStyle = "#d8dee9";
+  ctx.fillText(label, x + pad, Math.max(18, y - 9));
+}
+
+/* ---------------------------------------------------------------- 载图 */
+
+function loadImageFromFile(file) {
+  if (!file) return;
+  if (!/^image\//.test(file.type) && !/\.(png|jpe?g|webp|bmp)$/i.test(file.name)) {
+    log("不是图片文件：" + file.name, "err");
+    return;
+  }
+  const url = URL.createObjectURL(file);
+  const img = new Image();
+  img.onload = () => {
+    URL.revokeObjectURL(url);
+    state.image = img;
+    state.imageName = file.name;
+    state.zoom = 1;
+    state.cx = img.naturalWidth / 2;
+    state.cy = img.naturalHeight / 2;
+    els.zoom.value = "1";
+    els.zoomLabel.textContent = "1.00×";
+    els.exportBtn.disabled = false;
+    clampCenter();
+    draw();
+    log(`已载入 ${file.name}（${img.naturalWidth}×${img.naturalHeight}）`, "ok");
+  };
+  img.onerror = () => {
+    URL.revokeObjectURL(url);
+    log("图片解码失败：" + file.name, "err");
+  };
+  img.src = url;
+}
+
+function loadManifestFromFile(file) {
+  file.text().then((text) => {
+    let data;
+    try {
+      data = JSON.parse(text);
+    } catch (err) {
+      log("manifest.json 解析失败：" + err.message, "err");
+      return;
+    }
+    applyManifest(data, "拖入文件");
+    log(`已载入清单：${state.slots.length} 个槽位`, "ok");
+  }, (err) => log("读取清单失败：" + err.message, "err"));
+}
+
+/* ---------------------------------------------------------------- 导出 */
+
+/** 分步缩小，避免一次性大比例缩放产生锯齿 */
+function renderCropToCanvas(srcCanvas, targetW, targetH) {
+  let cur = srcCanvas;
+  let cw = srcCanvas.width;
+  let ch = srcCanvas.height;
+  while (cw > targetW * 2 && ch > targetH * 2) {
+    const next = document.createElement("canvas");
+    next.width = Math.max(targetW, Math.round(cw / 2));
+    next.height = Math.max(targetH, Math.round(ch / 2));
+    const nctx = next.getContext("2d");
+    nctx.imageSmoothingEnabled = true;
+    nctx.imageSmoothingQuality = "high";
+    nctx.drawImage(cur, 0, 0, next.width, next.height);
+    cur = next;
+    cw = next.width;
+    ch = next.height;
+  }
+  const out = document.createElement("canvas");
+  out.width = targetW;
+  out.height = targetH;
+  const octx = out.getContext("2d");
+  octx.imageSmoothingEnabled = true;
+  octx.imageSmoothingQuality = "high";
+  octx.drawImage(cur, 0, 0, targetW, targetH);
+  return out;
+}
+
+/** 从图片按当前取景导出指定尺寸的 canvas */
+function exportCanvas(targetW, targetH) {
+  const { w, h } = cropSize();
+  const sx = clamp(state.cx - w / 2, 0, state.image.naturalWidth - w);
+  const sy = clamp(state.cy - h / 2, 0, state.image.naturalHeight - h);
+
+  const full = document.createElement("canvas");
+  full.width = Math.max(1, Math.round(w));
+  full.height = Math.max(1, Math.round(h));
+  const fctx = full.getContext("2d");
+  fctx.imageSmoothingEnabled = true;
+  fctx.imageSmoothingQuality = "high";
+  fctx.drawImage(state.image, sx, sy, w, h, 0, 0, full.width, full.height);
+
+  return renderCropToCanvas(full, targetW, targetH);
+}
+
+/**
+ * 遗物轮廓：把图标 alpha 涂黑后沿圆周叠加若干次 = 轻微外扩的剪影。
+ * 游戏里 Outline 是 self_modulate=黑 50% 的子节点（relic.tscn），外扩才能看到一圈投影。
+ */
+function makeOutline(sourceCanvas, radius) {
+  const w = sourceCanvas.width;
+  const h = sourceCanvas.height;
+
+  const silhouette = document.createElement("canvas");
+  silhouette.width = w;
+  silhouette.height = h;
+  const sctx = silhouette.getContext("2d");
+  sctx.drawImage(sourceCanvas, 0, 0);
+  sctx.globalCompositeOperation = "source-in";
+  sctx.fillStyle = "#000000";
+  sctx.fillRect(0, 0, w, h);
+
+  const out = document.createElement("canvas");
+  out.width = w;
+  out.height = h;
+  const octx = out.getContext("2d");
+  const steps = 16;
+  for (let i = 0; i < steps; i++) {
+    const angle = (i / steps) * Math.PI * 2;
+    octx.drawImage(silhouette, Math.cos(angle) * radius, Math.sin(angle) * radius);
+  }
+  octx.drawImage(silhouette, 0, 0);
+  return out;
+}
+
+function canvasToBlob(canvas) {
+  return new Promise((resolve, reject) => {
+    canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("toBlob 返回空"))), "image/png");
+  });
+}
+
+/** 写文件：优先直接写进选好的 assets 目录（自动建子目录），否则走浏览器下载 */
+async function writeFile(relativePath, blob) {
+  const parts = relativePath.split("/").filter(Boolean);
+  const fileName = parts.pop();
+
+  if (state.dirHandle) {
+    try {
+      let dir = state.dirHandle;
+      for (const part of parts) {
+        dir = await dir.getDirectoryHandle(part, { create: true });
+      }
+      const handle = await dir.getFileHandle(fileName, { create: true });
+      const writable = await handle.createWritable();
+      await writable.write(blob);
+      await writable.close();
+      return "写入 " + relativePath;
+    } catch (err) {
+      log("写目录失败，改走下载：" + err.message, "err");
+    }
+  }
+
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  // 下载时用 __ 代替目录分隔符，标注它该放进哪个子目录
+  a.download = parts.length > 0 ? fileName : fileName;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 4000);
+  return (parts.length > 0 ? `下载 ${fileName}（应放入 assets/${parts.join("/")}/）` : `下载 ${fileName}`);
+}
+
+async function doExport() {
+  const slot = state.current;
+  if (!slot || !state.image) return;
+  els.exportBtn.disabled = true;
+  try {
+    const main = exportCanvas(slot.width, slot.height);
+    const messages = [];
+
+    messages.push(await writeFile(slot.file, await canvasToBlob(main)));
+
+    if (slot.kind === "card" && slot.bigFile && slot.bigWidth && slot.bigHeight) {
+      const big = exportCanvas(slot.bigWidth, slot.bigHeight);
+      messages.push(await writeFile(slot.bigFile, await canvasToBlob(big)));
+    }
+
+    if (slot.kind === "relic" && slot.outlineFile) {
+      const radius = Math.max(2, Math.round(Math.min(slot.width, slot.height) * 0.012));
+      const outline = makeOutline(main, radius);
+      messages.push(await writeFile(slot.outlineFile, await canvasToBlob(outline)));
+    }
+
+    state.filled.add(slotKey(slot));
+    document.querySelectorAll(".slot").forEach((el) => {
+      if (state.filled.has(el.dataset.key)) el.classList.add("filled");
+    });
+    messages.forEach((m) => log(m, "ok"));
+  } catch (err) {
+    log("导出失败：" + err.message, "err");
+  } finally {
+    els.exportBtn.disabled = !state.image;
+  }
+}
+
+/* ---------------------------------------------------------------- 事件 */
+
+els.canvas.addEventListener("pointerdown", (ev) => {
+  if (!state.image) return;
+  state.dragging = true;
+  els.canvas.classList.add("dragging");
+  els.canvas.setPointerCapture(ev.pointerId);
+  state.dragLast = { x: ev.clientX, y: ev.clientY };
+});
+
+els.canvas.addEventListener("pointermove", (ev) => {
+  if (!state.dragging || !state.image) return;
+  const ds = displayScale();
+  state.cx -= (ev.clientX - state.dragLast.x) / ds;
+  state.cy -= (ev.clientY - state.dragLast.y) / ds;
+  state.dragLast = { x: ev.clientX, y: ev.clientY };
+  clampCenter();
+  draw();
+});
+
+function endDrag(ev) {
+  if (!state.dragging) return;
+  state.dragging = false;
+  els.canvas.classList.remove("dragging");
+  if (ev && ev.pointerId !== undefined && els.canvas.hasPointerCapture(ev.pointerId)) {
+    els.canvas.releasePointerCapture(ev.pointerId);
+  }
+}
+
+els.canvas.addEventListener("pointerup", endDrag);
+els.canvas.addEventListener("pointercancel", endDrag);
+
+els.canvas.addEventListener("wheel", (ev) => {
+  if (!state.image) return;
+  ev.preventDefault();
+  const factor = Math.exp(-ev.deltaY * 0.0015);
+  setZoom(state.zoom * factor);
+}, { passive: false });
+
+function setZoom(value) {
+  const next = clamp(value, 1, 20);
+  if (Math.abs(next - state.zoom) < 1e-6) return;
+  state.zoom = next;
+  els.zoom.value = String(next);
+  els.zoomLabel.textContent = next.toFixed(2) + "×";
+  clampCenter();
+  draw();
+}
+
+els.zoom.addEventListener("input", () => setZoom(parseFloat(els.zoom.value)));
+
+els.resetBtn.addEventListener("click", () => {
+  if (!state.image) return;
+  state.zoom = 1;
+  state.cx = state.image.naturalWidth / 2;
+  state.cy = state.image.naturalHeight / 2;
+  els.zoom.value = "1";
+  els.zoomLabel.textContent = "1.00×";
+  clampCenter();
+  draw();
+});
+
+els.exportBtn.addEventListener("click", doExport);
+
+els.dirBtn.addEventListener("click", async () => {
+  if (!window.showDirectoryPicker) {
+    log("当前浏览器不支持直接写目录（用 Chrome / Edge），导出会走下载", "err");
+    return;
+  }
+  try {
+    state.dirHandle = await window.showDirectoryPicker({ mode: "readwrite" });
+    els.dirBtn.textContent = "目录：" + state.dirHandle.name;
+    log("已选目录 " + state.dirHandle.name + "：导出会直接写入并自动建子目录", "ok");
+  } catch (err) {
+    if (err.name !== "AbortError") log("选择目录失败：" + err.message, "err");
+  }
+});
+
+window.addEventListener("keydown", (ev) => {
+  if (ev.target instanceof HTMLInputElement) return;
+  if (ev.key === "Enter") {
+    doExport();
+    return;
+  }
+  if (!state.image) return;
+  const step = (ev.shiftKey ? 10 : 1) / displayScale();
+  if (ev.key === "ArrowLeft") { state.cx -= step; }
+  else if (ev.key === "ArrowRight") { state.cx += step; }
+  else if (ev.key === "ArrowUp") { state.cy -= step; }
+  else if (ev.key === "ArrowDown") { state.cy += step; }
+  else if (ev.key === "+" || ev.key === "=") { setZoom(state.zoom * 1.1); return; }
+  else if (ev.key === "-") { setZoom(state.zoom / 1.1); return; }
+  else { return; }
+  ev.preventDefault();
+  clampCenter();
+  draw();
+});
+
+window.addEventListener("resize", resizeCanvas);
+
+/* 拖放：图片 → 当前槽位；json → 换清单 */
+["dragenter", "dragover"].forEach((type) => {
+  els.stage.addEventListener(type, (ev) => {
+    ev.preventDefault();
+    els.stage.classList.add("dropping");
+  });
+});
+["dragleave", "dragend"].forEach((type) => {
+  els.stage.addEventListener(type, () => els.stage.classList.remove("dropping"));
+});
+els.stage.addEventListener("drop", (ev) => {
+  ev.preventDefault();
+  els.stage.classList.remove("dropping");
+  const files = Array.from(ev.dataTransfer.files || []);
+  if (files.length === 0) return;
+
+  const manifest = files.find((f) => /\.json$/i.test(f.name));
+  if (manifest) {
+    loadManifestFromFile(manifest);
+    return;
+  }
+  loadImageFromFile(files[0]);
+});
+
+/* ---------------------------------------------------------------- 启动 */
+
+(function boot() {
+  applyManifest(FALLBACK_MANIFEST, "内置");
+  resizeCanvas();
+  // 起本地 http 服务（python -m http.server）时优先读真清单，避免内置副本与文件漂移
+  fetch("../../../compat-mods/DualRoleArtPack/manifest.json", { cache: "no-store" })
+    .then((res) => (res.ok ? res.json() : Promise.reject(new Error("HTTP " + res.status))))
+    .then((data) => {
+      const fileSlots = flattenManifest(data).filter((s) => s.file).length;
+      applyManifest(data, "manifest.json");
+      log(`已从仓库读取 manifest.json（${fileSlots} 个槽位）`, "ok");
+    })
+    .catch(() => {
+      els.badge.textContent = "清单：内置副本";
+      els.badge.className = "badge warn";
+    });
+})();
+</script>
+</body>
+</html>
