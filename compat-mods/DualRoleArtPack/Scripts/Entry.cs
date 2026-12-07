@@ -7,6 +7,7 @@ using MegaCrit.Sts2.Core.Assets;
 using MegaCrit.Sts2.Core.Logging;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Modding;
+using MegaCrit.Sts2.Core.Nodes.Relics;
 
 namespace DualRoleArtPack.Scripts;
 
@@ -17,10 +18,13 @@ namespace DualRoleArtPack.Scripts;
 /// 本 mod 把作者准备的 png **嵌进 dll**（csproj 的 <c>EmbeddedResource</c>），运行期解成
 /// <see cref="Godot.ImageTexture"/>，再按 <c>manifest.json</c> 的登记把对应模型的贴图换掉：
 /// <list type="bullet">
-/// <item><see cref="ModelArtPatch"/> —— 按模型 id 覆写 <c>CardModel.Portrait/BigPortrait</c>、
-///   <c>RelicModel.Icon/IconOutline/BigIcon</c> 的返回值（不影响原版同名素材）。</item>
+/// <item><see cref="ModelArtPatch"/> —— 卡面 / 检视大图按模型 id 覆写 getter；遗物走
+///   <c>PackedIconPath</c>（virtual，不会被 JIT 内联）指到虚拟资源路径
+///   <c>res://dualrole_artpack/relic/&lt;id&gt;.lmcart</c>（由 <see cref="ArtPackResourceFormatLoader"/> 返回内存贴图），
+///   再用 <c>NRelic.Reload</c> 兜住顶栏 / 图鉴这类显示节点。</item>
 /// <item><see cref="AssetCacheTexturePatch"/> —— 按完整 <c>res://</c> 路径短路
-///   <c>AssetCache.GetTexture2D</c>（只用于主 mod 自己硬拼的休息处选项图标路径）。</item>
+///   <c>AssetCache.GetAsset</c>（只用于主 mod 自己硬拼的休息处选项图标路径）。</item>
+/// <item><see cref="RestSiteIconPatch"/> —— 主 mod 注册休息处图标之后，把缓存值换成自备素材。</item>
 /// </list>
 ///
 /// 生命周期与不变量：
@@ -57,7 +61,19 @@ public static class Entry
                 "CardModel.BigPortrait",
                 postfix: AccessTools.Method(typeof(ModelArtPatch), nameof(ModelArtPatch.PostfixCardBigPortrait)));
 
-            // ── 遗物：小图标 / 投影 / 大图标 ──
+            // ── 遗物：路径（治本） / 小图标 / 投影 / 大图标 ──
+            // PackedIconPath / PackedIconOutlinePath 是 virtual，callvirt 内联不了 ⇒ 改路径最稳；
+            // Icon / IconOutline 是单行 getter，可能被内联掉，保留作「没被内联的调用点」兜底。
+            PatchOne(
+                AccessTools.PropertyGetter(typeof(RelicModel), nameof(RelicModel.PackedIconPath)),
+                "RelicModel.PackedIconPath",
+                postfix: AccessTools.Method(typeof(ModelArtPatch), nameof(ModelArtPatch.PostfixRelicPackedIconPath)));
+
+            PatchOne(
+                AccessTools.PropertyGetter(typeof(RelicModel), "PackedIconOutlinePath"),
+                "RelicModel.PackedIconOutlinePath",
+                postfix: AccessTools.Method(typeof(ModelArtPatch), nameof(ModelArtPatch.PostfixRelicPackedOutlinePath)));
+
             PatchOne(
                 AccessTools.PropertyGetter(typeof(RelicModel), nameof(RelicModel.Icon)),
                 "RelicModel.Icon",
@@ -73,11 +89,24 @@ public static class Entry
                 "RelicModel.BigIcon",
                 postfix: AccessTools.Method(typeof(ModelArtPatch), nameof(ModelArtPatch.PostfixRelicBigIcon)));
 
-            // ── 按路径（休息处选项图标等主 mod 自造路径） ──
+            // ── 遗物显示节点（顶栏 / 图鉴 / 收藏）：兜底重设贴图 ──
             PatchOne(
-                AccessTools.Method(typeof(AssetCache), nameof(AssetCache.GetTexture2D)),
-                "AssetCache.GetTexture2D",
-                prefix: AccessTools.Method(typeof(AssetCacheTexturePatch), nameof(AssetCacheTexturePatch.PrefixGetTexture2D)));
+                AccessTools.Method(typeof(NRelic), "Reload"),
+                "NRelic.Reload",
+                postfix: AccessTools.Method(typeof(ModelArtPatch), nameof(ModelArtPatch.PostfixNRelicReload)));
+
+            // ── 按路径（休息处选项图标等主 mod 自造路径） ──
+            // 打 GetAsset 而不是 GetTexture2D：后者是单行方法，会被 JIT 内联掉（见 AssetCacheTexturePatch 注释）。
+            // ⚠ 不能用 AccessTools.Method(type, name, new[]{ typeof(string) })：AssetCache 同时有
+            // `private Resource GetAsset(string)` 与 `public TS GetAsset<TS>(string)`，反射会判「重载歧义」
+            // （2026-12-07 实机 AmbiguousMatchException，把后面所有补丁一起带走）。
+            PatchOne(
+                FindMethod(typeof(AssetCache), "GetAsset", typeof(string)),
+                "AssetCache.GetAsset",
+                prefix: AccessTools.Method(typeof(AssetCacheTexturePatch), nameof(AssetCacheTexturePatch.PrefixGetAsset)));
+
+            // ── 休息处选项图标：在主 mod 注册点之后把缓存值换成自备素材（不受内联影响） ──
+            PatchRestSiteIconRegistration();
 
             if (!ArtPackRegistry.HasAnyArt)
             {
@@ -97,6 +126,27 @@ public static class Entry
         }
     }
 
+    /// <summary>
+    /// 主 mod 的休息处图标注册点（<c>LocalRestSiteOptionIcon.EnsureRegistered</c>）后缀。
+    /// 主 mod 是独立程序集、类型是 internal ⇒ 反射按类型名找；找不到只 WARN
+    /// （此时仍由 <c>AssetCache.GetAsset</c> 前缀兜底）。
+    /// </summary>
+    private static void PatchRestSiteIconRegistration()
+    {
+        Type? restIconType = AccessTools.TypeByName("LocalMultiControl.Scripts.Runtime.LocalRestSiteOptionIcon");
+        if (restIconType == null)
+        {
+            Log.Warn($"{ArtPackRegistry.LogPrefix} 没找到主 mod 的 LocalRestSiteOptionIcon（主 mod 未启用？）："
+                + "休息处图标只靠 AssetCache.GetAsset 前缀替换");
+            return;
+        }
+
+        PatchOne(
+            AccessTools.Method(restIconType, "EnsureRegistered"),
+            "LocalRestSiteOptionIcon.EnsureRegistered",
+            postfix: AccessTools.Method(typeof(RestSiteIconPatch), nameof(RestSiteIconPatch.PostfixEnsureRegistered)));
+    }
+
     private static void PatchOne(MethodInfo? target, string label, MethodInfo? prefix = null, MethodInfo? postfix = null)
     {
         if (_harmony == null || target == null || (prefix == null && postfix == null))
@@ -113,11 +163,54 @@ public static class Entry
                 prefix: prefix != null ? new HarmonyMethod(prefix) : null,
                 postfix: postfix != null ? new HarmonyMethod(postfix) : null);
             _patched++;
+            Log.Info($"{ArtPackRegistry.LogPrefix} 补丁已挂: {label}");
         }
         catch (Exception ex)
         {
             _failed++;
             Log.Warn($"{ArtPackRegistry.LogPrefix} 挂补丁失败: {label}: {ex.Message}");
         }
+    }
+
+    /// <summary>
+    /// 按「名字 + 参数类型」找**非泛型**方法。
+    ///
+    /// 不能用 <c>AccessTools.Method(type, name, parameters)</c> / <c>Type.GetMethod(name, types)</c>：
+    /// 它们不区分泛型元数，遇到 <c>GetAsset(string)</c> 与 <c>GetAsset&lt;TS&gt;(string)</c> 会抛
+    /// <c>AmbiguousMatchException</c>（2026-12-07 实机：这一抛让后半段补丁全没挂上，火堆图标始终是原版）。
+    /// </summary>
+    private static MethodInfo? FindMethod(Type type, string name, params Type[] parameters)
+    {
+        foreach (MethodInfo method in type.GetMethods(
+            BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic))
+        {
+            if (method.Name != name || method.IsGenericMethodDefinition)
+            {
+                continue;
+            }
+
+            ParameterInfo[] actual = method.GetParameters();
+            if (actual.Length != parameters.Length)
+            {
+                continue;
+            }
+
+            bool matched = true;
+            for (int i = 0; i < actual.Length; i++)
+            {
+                if (actual[i].ParameterType != parameters[i])
+                {
+                    matched = false;
+                    break;
+                }
+            }
+
+            if (matched)
+            {
+                return method;
+            }
+        }
+
+        return null;
     }
 }

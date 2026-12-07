@@ -15,13 +15,52 @@
 
 本 mod 把 png **嵌进 dll**（csproj 的 `EmbeddedResource`），启动时解成 `ImageTexture`，然后：
 
-1. **按模型 id** 覆写 `CardModel.Portrait` / `CardModel.BigPortrait` /
-   `RelicModel.Icon` / `RelicModel.IconOutline` / `RelicModel.BigIcon` 的返回值
+1. **按模型 id** 覆写 `CardModel.Portrait` / `CardModel.BigPortrait` / `RelicModel.BigIcon` 的返回值
    —— 只命中我们自己的模型，原版【防御】卡面和原版【呢喃耳环】**不受影响**；
-2. **按完整 `res://` 路径**短路 `AssetCache.GetTexture2D` —— 只用于主 mod 自己硬拼的火堆选项路径。
+2. 遗物小图标走 **`RelicModel.PackedIconPath`**（`virtual`，JIT 内联不了）：把路径改指到
+   **虚拟资源路径** `res://dualrole_artpack/relic/<id>.lmcart` —— 磁盘上不存在，由本 mod 注册的
+   `ResourceFormatLoader` 直接返回内存里的贴图（导出模板没带 png 格式加载器，`user://` 落盘那条路走不通）；
+   再用 `NRelic.Reload` 兜住顶栏 / 图鉴这类显示节点；
+3. **按完整 `res://` 路径**短路 `AssetCache.GetAsset`，并在主 mod 注册火堆图标之后把缓存值换成自备素材
+   —— 只用于主 mod 自己硬拼的火堆选项路径。
 
-刻意没做的：不打 `AssetCache.GetAsset`（泛型强转，替身类型对不上）、不打 `GetCompressedTexture2D`
-（我们的贴图是 `ImageTexture`，强转 `CompressedTexture2D` 会抛 `InvalidCastException`）。
+> ⚠ **为什么不是直接给 `RelicModel.Icon` / `AssetCache.GetTexture2D` 打补丁**（2026-12-07 实机踩到）：
+> 它们都是「单行 getter」（`=> ResourceLoader.Load(...)` / `=> (Texture2D)GetAsset(path)`），会被 RyuJIT
+> **内联**进调用方（`NRelic.Reload` / `RestSiteOption.Icon`），内联后的调用点没有方法入口，Harmony 补丁体
+> 永远不执行 —— 症状就是「卡面好了、遗物只有点开检视才是新图、火堆还是原版」。上面 2/3 两条都改在
+> **不会被内联的接缝**上（`virtual` 属性 / 缓存数据），所以能生效。`Icon` / `IconOutline` 的后缀补丁仍然保留，
+> 只为覆盖「没被内联」的调用点，不是主路径。
+>
+> ⚠ **为什么遗物不落盘到 `user://`**：游戏的导出模板**没带图片格式加载器**，实机日志
+> `No loader found for resource: user://…png`，`ResourceLoader` 根本不认 —— 所以改成注册自定义
+> `ResourceFormatLoader` 接管 `.lmcart` 虚拟路径（启动时会用 `ResourceLoader` 自检一次，失败就整条策略关闭，
+> 回退 `Icon` / `NRelic` 补丁，绝不让图标变空白）。
+>
+> ⚠ **`AssetCache.GetAsset` 有重载歧义**：`private Resource GetAsset(string)` 与
+> `public TS GetAsset<TS>(string)` 同时存在，`AccessTools.Method(type, name, new[]{typeof(string)})` 会抛
+> `AmbiguousMatchException`，把**后面所有补丁一起带走**（实机症状：火堆图标始终原版）。本 mod 用
+> `FindMethod` 显式排除泛型方法。
+
+刻意没做的：不打 `GetCompressedTexture2D`（我们的贴图是 `ImageTexture`，强转 `CompressedTexture2D`
+会抛 `InvalidCastException`）。
+
+## 贴图生命周期口径（2026-12-07 定稿，⭐ 待实机复测）
+
+之前交给 UI 的是登记表里的**长生命周期共享 `ImageTexture`**，进局后被游戏回收 ⇒
+`NRelic.Reload` → `TextureRect.SetTexture` 抛
+`ObjectDisposedException: Cannot access a disposed object. Object name: 'Godot.ImageTexture'`（一局 30 次刷屏）。
+
+- **根因**：原版遗物图标是 `AtlasTexture`，`AssetCache` **永不 Dispose 它**（`AssetCache.cs:94-103`）；
+  普通 `ImageTexture` 没有这层豁免。
+- **现在的口径**：遗物母版只留 **`Image` 像素**（绝不交给引擎）；`RelicIcon` / `RelicOutline` /
+  虚拟资源加载器 `_Load` / `CreateFreshPathTexture` **每次交付都现造独立 `ImageTexture`**；
+  `AssetCache.GetAsset` 短路也改成现造，不再把共享实例塞进缓存。
+- **兜底**：`NRelic.Reload` 后缀赋值前判 `GodotObject.IsInstanceValid`，整段包 `catch`，
+  失效只 WARN 一次（锚点 `遗物贴图已失效，已跳过本次替换`），不刷屏、不抛给原版 UI。
+- **复测契约**：进局后日志 `ObjectDisposedException` 计数 **0**；顶栏 / 背包 / 图鉴 / 角色选择 /
+  事件遗物的图标都是自备素材。
+- 若仍被回收：再给 `AssetCache.UnloadAssets` 加「我们的贴图不 Dispose」守卫
+  （判 `ImageTexture` + 路径前缀 `res://dualrole_artpack/`）。
 
 ## 作者工作流（三步）
 
@@ -77,14 +116,23 @@
 启动后 grep `[DualRoleArtPack]`：
 
 ```
+[DualRoleArtPack] 已注册虚拟资源加载器: res://dualrole_artpack/*.lmcart
 [DualRoleArtPack] 素材清单加载完成: 卡面=3, 检视大图=3, 遗物=5, 按路径=4, 贴图总数=20
-[DualRoleArtPack] INIT_OK: patched=6, failed=0, textures=20, cards=3, relics=5, paths=4, mode=replace
+[DualRoleArtPack] 遗物虚拟资源路径已就绪（5 组，自检 256×256），PackedIconPath 走 res://dualrole_artpack/relic/*.lmcart
+[DualRoleArtPack] 补丁已挂: CardModel.Portrait
+...（每个目标一行）
+[DualRoleArtPack] INIT_OK: patched=10, failed=0, textures=20, cards=3, relics=5, paths=4, mode=replace
+[DualRoleArtPack] 休息处选项图标已换成自备素材: LMC_PURIFY -> res://images/ui/rest_site/option_lmc_purify.png
 ```
 
 | 行 | 含义 |
 |---|---|
 | `mode=replace` | 至少有一条素材生效 |
 | `mode=vanilla-fallback` + `素材为空` WARN | 一个 png 都没放，本 mod 不替换任何贴图（正常状态） |
+| `遗物虚拟资源路径已就绪（… 自检 …）` | 遗物走「改 `PackedIconPath`」策略成功（顶栏 / 图鉴 / 角色选择都会生效） |
+| `虚拟资源加载器自检失败 → 放弃 …` | 自定义 `ResourceFormatLoader` 没被引擎采用；遗物回退 `Icon` / `NRelic` 补丁 |
+| `注册虚拟资源加载器失败` | 同上，通常是游戏大版本改了 API |
+| `休息处选项图标已换成自备素材` | 火堆选项图标替换成功 |
 | `缺少素材文件 X（Y）→ 该槽位回退原版贴图` | 清单登记了但文件没编进去 |
 | `尺寸 W×H 与清单标注 … 不一致` | 比例多半不对，用裁剪工具重导 |
 | `挂补丁失败: <目标>` | 游戏更新改名，需要跟着改（不影响其它目标） |
@@ -100,6 +148,7 @@ ACTION:     1. 进一局带瓦库的队伍  2. 看手牌里的【我挡】/【�
             3. 打开遗物栏看 5 个瓦库遗物  4. 走到火堆看 4 个自定义选项
 OBSERVE:    卡面 / 图标是不是自己的图；再确认原版 Ironclad【防御】卡面与【呢喃耳环】图标仍是原版
 PASS:       自定义模型显示新图 + 原版模型不变 + 日志 `[DualRoleArtPack] INIT_OK: ... mode=replace`
+            + 日志 `ObjectDisposedException` 计数 0
 FAIL:       自定义模型仍是原版图（看 `缺少素材文件` / `尺寸` WARN）或原版模型被一起改掉
 LOG ANCHORS: [DualRoleArtPack] 素材清单加载完成 / INIT_OK / INIT_ERROR / 缺少素材文件
 ```

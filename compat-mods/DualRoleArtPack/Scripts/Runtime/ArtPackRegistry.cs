@@ -9,7 +9,7 @@ using MegaCrit.Sts2.Core.Logging;
 namespace DualRoleArtPack.Scripts.Runtime;
 
 /// <summary>
-/// 素材登记表 —— 启动时把 <c>manifest.json</c> 与**嵌进 dll 的 png** 解成 <see cref="Texture2D"/>，
+/// 素材登记表 —— 启动时把 <c>manifest.json</c> 与**嵌进 dll 的 png** 解码，
 /// 之后由补丁按「模型 id」或「完整 <c>res://</c> 路径」查表替换。
 ///
 /// 两条替换口径（为什么不直接改原版资源路径）：
@@ -21,8 +21,14 @@ namespace DualRoleArtPack.Scripts.Runtime;
 ///   <c>res://images/ui/rest_site/option_lmc_*.png</c>，原版根本不存在，按路径替换不会伤到别人。</item>
 /// </list>
 ///
-/// 所有 png 在 <see cref="Entry"/> 初始化时（主线程）一次性解码：Godot 的纹理创建必须留在主线程，
-/// 而 <c>CardModel.Portrait</c> / <c>RelicModel.Icon</c> 可能被资源加载线程读到 —— 先建好再共享最稳。
+/// 交付口径分两种（2026-12-07 实机教训）：
+/// <list type="bullet">
+/// <item><b>卡面</b>：启动时（主线程）一次性建好 <see cref="Texture2D"/> 并共享 —— 只在 getter 里返回，
+///   游戏不会 Dispose 它，实测稳定。</item>
+/// <item><b>遗物 / 按路径</b>：母版只留像素（<see cref="Image"/> / <c>byte[]</c>），**每次交付现造独立实例**。
+///   这些贴图会进 <c>ResourceLoader</c> / <c>AssetCache</c>，被游戏回收后共享实例会变悬空
+///   （<c>ObjectDisposedException</c>）；现造就不会连累别人。</item>
+/// </list>
 /// 缺哪个文件就跳哪个槽位并打 WARN，运行期回退原版贴图（**不会白图**）。
 /// </summary>
 internal static class ArtPackRegistry
@@ -41,14 +47,53 @@ internal static class ArtPackRegistry
     /// <summary>模型 id → 检视大图（1000×760）；没配就回退到卡面。</summary>
     private static readonly Dictionary<string, Texture2D> _cardBigPortraits = new(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>模型 id → 遗物图标（256×256）；大图标也用同一张。</summary>
-    private static readonly Dictionary<string, Texture2D> _relicIcons = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>
+    /// 模型 id → 遗物图标母版（<see cref="Image"/>，**绝不交给引擎**）。
+    ///
+    /// 为什么母版只留像素（2026-12-07 实机）：共享的 <see cref="ImageTexture"/> 一旦经
+    /// <c>ResourceLoader</c> / <c>AssetCache</c> 交给游戏，进局后会被 Dispose，之后任何
+    /// <c>TextureRect.SetTexture</c> 都抛 <c>ObjectDisposedException</c>（一局 30 次刷屏、顶栏图标不显示）。
+    /// 原版遗物图标是 <c>AtlasTexture</c>，<c>AssetCache</c> 对它永不 Dispose（<c>AssetCache.cs:94-103</c>），
+    /// 普通 <c>ImageTexture</c> 没有这层豁免。所以交付时现造独立实例，被回收了下次再造。
+    /// </summary>
+    private static readonly Dictionary<string, Image> _relicIconImages = new(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>模型 id → 遗物轮廓/投影；没配就用图标本身（见 <c>relic.tscn</c> 的 Outline 是 50% 黑的自调制）。</summary>
-    private static readonly Dictionary<string, Texture2D> _relicOutlines = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>模型 id → 遗物轮廓母版；没配就用图标本身（<c>relic.tscn</c> 的 Outline 是 50% 黑的自调制）。</summary>
+    private static readonly Dictionary<string, Image> _relicOutlineImages = new(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>完整 <c>res://</c> 路径 → 贴图（区分大小写，路径是代码里拼出来的固定串）。</summary>
+    /// <summary>完整 <c>res://</c> 路径 → 贴图母版（区分大小写，路径是代码里拼出来的固定串）。</summary>
     private static readonly Dictionary<string, Texture2D> _pathTextures = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// 完整 <c>res://</c> 路径 → 原始 png 字节。
+    /// 主 mod 的 <c>AssetCache</c> 在换房间时会 <c>Dispose</c> 它自己那份纹理，所以补缓存时要**现造一份新的**
+    /// （不能复用登记表里的实例，也不能指望 <c>Resource.Duplicate()</c> 会复制 ImageTexture 的像素）。
+    /// </summary>
+    private static readonly Dictionary<string, byte[]> _pathBytes = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// 模型 id → 虚拟资源路径（<c>res://dualrole_artpack/relic/&lt;id&gt;.lmcart</c>）。
+    /// 为什么需要它：<c>RelicModel.Icon</c> 是单行 getter
+    /// （<c>ResourceLoader.Load&lt;Texture2D&gt;(PackedIconPath, …)</c>），会被 JIT 内联进 <c>NRelic.Reload</c>，
+    /// Harmony 补丁打不上；但 <c>PackedIconPath</c> 是 <c>virtual</c>（callvirt 内联不了）⇒ 改这条路径才治本。
+    /// 路径本身不存在，由 <see cref="ArtPackResourceFormatLoader"/> 接管加载、返回登记表里的贴图。
+    /// </summary>
+    private static readonly Dictionary<string, string> _relicVirtualPaths = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>模型 id → 遗物轮廓的虚拟资源路径（没准备轮廓图时，用图标像素克隆出的独立实例）。</summary>
+    private static readonly Dictionary<string, string> _relicVirtualOutlinePaths = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>虚拟资源路径 → 贴图母版（给自定义 <c>ResourceFormatLoader</c> 现造实例用）。</summary>
+    private static readonly Dictionary<string, Image> _virtualImages = new(StringComparer.Ordinal);
+
+    /// <summary>虚拟资源路径的前缀（自定义加载器只认这个前缀）。</summary>
+    internal const string VirtualPathPrefix = "res://dualrole_artpack/";
+
+    /// <summary>虚拟资源路径的扩展名（自定义加载器凭它被引擎选中）。</summary>
+    internal const string VirtualExtension = "lmcart";
+
+    /// <summary>虚拟路径替换是否已通过启动自检（自检失败就整条策略关闭，回退 getter / NRelic 补丁）。</summary>
+    private static bool _relicVirtualPathsEnabled;
 
     /// <summary>解出来的贴图总数（统计口径：一张 png 算一张）。</summary>
     internal static int LoadedTextureCount { get; private set; }
@@ -57,7 +102,7 @@ internal static class ArtPackRegistry
     internal static int CardCount => _cardPortraits.Count;
 
     /// <summary>成功登记的遗物条目数。</summary>
-    internal static int RelicCount => _relicIcons.Count;
+    internal static int RelicCount => _relicIconImages.Count;
 
     /// <summary>成功登记的按路径条目数。</summary>
     internal static int PathCount => _pathTextures.Count;
@@ -88,6 +133,7 @@ internal static class ArtPackRegistry
         LoadCards(assembly, resources, manifest.Cards);
         LoadRelics(assembly, resources, manifest.Relics);
         LoadPaths(assembly, resources, manifest.Paths);
+        PrepareRelicVirtualPaths(manifest.Relics);
 
         Log.Info($"{LogPrefix} 素材清单加载完成: 卡面={CardCount}, 检视大图={_cardBigPortraits.Count}, "
             + $"遗物={RelicCount}, 按路径={PathCount}, 贴图总数={LoadedTextureCount}");
@@ -116,43 +162,114 @@ internal static class ArtPackRegistry
         return _cardBigPortraits.TryGetValue(modelEntry, out Texture2D? texture) ? texture : null;
     }
 
-    /// <summary>取某个遗物的图标替换贴图（小图标与大图标共用）。</summary>
+    /// <summary>
+    /// 取某个遗物的图标替换贴图（小图标与大图标共用）。
+    ///
+    /// **每次都现造独立实例**：登记表里的母版是 <see cref="Image"/>，绝不交给引擎
+    /// （共享 <see cref="ImageTexture"/> 一旦进 <c>ResourceLoader</c> / <c>AssetCache</c> 就会被 Dispose，
+    /// 2026-12-07 实机 <c>ObjectDisposedException</c> 刷屏）。被回收/被丢弃都不影响下一次取用。
+    /// </summary>
     internal static Texture2D? RelicIcon(string modelEntry)
     {
-        if (_relicIcons.Count == 0)
+        if (_relicIconImages.Count == 0)
         {
             return null;
         }
 
-        return _relicIcons.TryGetValue(modelEntry, out Texture2D? texture) ? texture : null;
+        return _relicIconImages.TryGetValue(modelEntry, out Image? image) ? CreateTexture(image) : null;
     }
 
-    /// <summary>取某个遗物的轮廓替换贴图（缺省时登记表里已经塞了图标本身）。</summary>
+    /// <summary>取某个遗物的轮廓替换贴图（同样现造；缺轮廓素材时与图标共用同一份母版像素）。</summary>
     internal static Texture2D? RelicOutline(string modelEntry)
     {
-        if (_relicOutlines.Count == 0)
+        if (_relicOutlineImages.Count == 0)
         {
             return null;
         }
 
-        return _relicOutlines.TryGetValue(modelEntry, out Texture2D? texture) ? texture : null;
+        return _relicOutlineImages.TryGetValue(modelEntry, out Image? image) ? CreateTexture(image) : null;
     }
 
-    /// <summary>按完整 <c>res://</c> 路径取替换贴图；没配返回 null。</summary>
-    internal static Texture2D? PathTexture(string resPath)
+    /// <summary>
+    /// 该完整 <c>res://</c> 路径是否登记过替换贴图。
+    /// <c>AssetCache.GetAsset</c> 是热路径，这里只做一次字典查找，命中后才现造贴图。
+    /// </summary>
+    internal static bool HasPathTexture(string? resPath)
     {
-        if (string.IsNullOrEmpty(resPath))
+        return !string.IsNullOrEmpty(resPath) && _pathTextures.Count > 0 && _pathTextures.ContainsKey(resPath);
+    }
+
+    /// <summary>虚拟路径替换是否已就绪（自定义加载器注册成功 + 至少一条遗物路径登记）。</summary>
+    internal static bool RelicPathOverridesEnabled => _relicVirtualPathsEnabled && _relicVirtualPaths.Count > 0;
+
+    /// <summary>
+    /// 按路径**现造**一张新贴图（给主 mod 的 <c>AssetCache</c> 补缓存用）。
+    /// 缓存会在换房间时 Dispose 自己那份，所以每次都要独立实例；登记表里的原件只读共享、不进缓存。
+    /// </summary>
+    internal static Texture2D? CreateFreshPathTexture(string resPath)
+    {
+        if (string.IsNullOrEmpty(resPath) || !_pathBytes.TryGetValue(resPath, out byte[]? bytes))
         {
             return null;
         }
 
-        // 没装素材时零成本（GetTexture2D 是启动期热路径）
-        if (_pathTextures.Count == 0)
+        Image image = new();
+        Error error = image.LoadPngFromBuffer(bytes);
+        if (error != Error.Ok)
+        {
+            Log.Warn($"{LogPrefix} 现造贴图失败 {resPath}: {error}");
+            image.Dispose();
+            return null;
+        }
+
+        Texture2D? texture = CreateTexture(image);
+        image.Dispose();
+        return texture;
+    }
+
+    /// <summary>从母版像素造一张独立 <see cref="ImageTexture"/>；母版保持只读、不 Dispose。</summary>
+    private static Texture2D? CreateTexture(Image master)
+    {
+        ImageTexture texture = ImageTexture.CreateFromImage(master);
+        return GodotObject.IsInstanceValid(texture) ? texture : null;
+    }
+
+    /// <summary>取某个遗物图标应走的虚拟资源路径；没登记返回 null（补丁据此保留原版路径）。</summary>
+    internal static string? RelicVirtualIconPath(string modelEntry)
+    {
+        if (_relicVirtualPaths.Count == 0)
         {
             return null;
         }
 
-        return _pathTextures.TryGetValue(resPath, out Texture2D? texture) ? texture : null;
+        return _relicVirtualPaths.TryGetValue(modelEntry, out string? path) ? path : null;
+    }
+
+    /// <summary>取某个遗物轮廓应走的虚拟资源路径；没登记返回 null。</summary>
+    internal static string? RelicVirtualOutlinePath(string modelEntry)
+    {
+        if (_relicVirtualOutlinePaths.Count == 0)
+        {
+            return null;
+        }
+
+        return _relicVirtualOutlinePaths.TryGetValue(modelEntry, out string? path) ? path : null;
+    }
+
+    /// <summary>
+    /// 虚拟资源路径 → 贴图（给 <see cref="ArtPackResourceFormatLoader"/> 用）。
+    /// **每次调用都现造独立实例**：引擎会把它挂进 <c>ResourceCache</c>，退出场景时 Dispose；
+    /// 若把母版交出去，之后所有取用都会撞 <c>ObjectDisposedException</c>。
+    /// 只认 <see cref="VirtualPathPrefix"/> 开头的路径，别的路径一律返回 null（绝不接管原版资源）。
+    /// </summary>
+    internal static Texture2D? VirtualTexture(string? resPath)
+    {
+        if (string.IsNullOrEmpty(resPath) || _virtualImages.Count == 0)
+        {
+            return null;
+        }
+
+        return _virtualImages.TryGetValue(resPath, out Image? image) ? CreateTexture(image) : null;
     }
 
     // ────────────────────────────────────────────────────────────── 清单元数据
@@ -233,18 +350,19 @@ internal static class ArtPackRegistry
             }
 
             string label = $"遗物 {entry.Id}（{entry.Name ?? entry.File ?? "?"}）";
-            Texture2D? icon = LoadTexture(assembly, resources, entry.File, label, entry.Width, entry.Height);
+            // 母版只留像素（Image），交付时现造 Texture2D —— 见 _relicIconImages 的注释。
+            Image? icon = LoadImage(assembly, resources, entry.File, label, entry.Width, entry.Height);
             if (icon == null)
             {
                 continue;
             }
 
-            _relicIcons[entry.Id] = icon;
+            _relicIconImages[entry.Id] = icon;
 
             // 轮廓可选：relic.tscn 的 Outline 是 self_modulate=黑50% 的投影层，
             // 直接把图标本身塞进去 = 正确的黑色剪影，不必强制作者准备第二张图。
-            Texture2D? outline = LoadTexture(assembly, resources, entry.OutlineFile, label + " 轮廓", entry.Width, entry.Height);
-            _relicOutlines[entry.Id] = outline ?? icon;
+            Image? outline = LoadImage(assembly, resources, entry.OutlineFile, label + " 轮廓", entry.Width, entry.Height);
+            _relicOutlineImages[entry.Id] = outline ?? icon;
         }
     }
 
@@ -271,7 +389,90 @@ internal static class ArtPackRegistry
             }
 
             _pathTextures[entry.Path] = texture;
+            if (TryReadAssetBytes(assembly, resources, entry.File, out byte[] bytes))
+            {
+                _pathBytes[entry.Path] = bytes;
+            }
         }
+    }
+
+    // ────────────────────────────────────────────────────────────── 虚拟资源路径（绕开 JIT 内联）
+
+    /// <summary>
+    /// 给每个遗物登记一条虚拟资源路径（<c>res://dualrole_artpack/relic/&lt;id&gt;.lmcart</c>），
+    /// 让 <c>RelicModel.PackedIconPath</c> 能指向一个**能被 ResourceLoader 解析**的路径。
+    ///
+    /// 为什么必须绕这一圈：<c>RelicModel.Icon</c> 是
+    /// <c>ResourceLoader.Load&lt;Texture2D&gt;(PackedIconPath, null, CacheMode.Reuse)</c> 这种**单行 getter**，
+    /// 会被 RyuJIT 内联进 <c>NRelic.Reload</c> —— 内联后的调用点没有方法入口，Harmony 补丁永远不会执行。
+    /// （实机症状：顶栏遗物图标仍是原版，点开检视页的大图却是我们的 —— 因为 <c>BigIcon</c> 有分支逻辑，没被内联。）
+    /// <c>PackedIconPath</c> 是 <c>virtual</c>，调用点是 <c>callvirt</c>，内联不了 ⇒ 改这条路径才治本。
+    ///
+    /// 为什么不用 <c>user://</c> 落盘 png：**导出模板没带图片格式加载器**（实机日志
+    /// <c>No loader found for resource: user://…png</c>），<c>ResourceLoader</c> 根本不认。
+    /// 改成注册自己的 <see cref="ArtPackResourceFormatLoader"/>：路径是假的，加载由我们接管、直接返回内存里的贴图。
+    /// </summary>
+    private static void PrepareRelicVirtualPaths(List<ArtPackRelicEntry>? entries)
+    {
+        if (entries == null || entries.Count == 0)
+        {
+            return;
+        }
+
+        // 加载器必须先注册：PackedIconPath 一旦指向虚拟路径，随时可能有人来 Load
+        if (!ArtPackResourceFormatLoader.TryRegister())
+        {
+            Log.Warn($"{LogPrefix} 自定义资源加载器注册失败 → 遗物图标只走 getter / NRelic 补丁（顶栏可能仍是原版）");
+            return;
+        }
+
+        int registered = 0;
+        string? probePath = null;
+        foreach (ArtPackRelicEntry entry in entries)
+        {
+            if (string.IsNullOrWhiteSpace(entry.Id) || !_relicIconImages.TryGetValue(entry.Id, out Image? icon))
+            {
+                continue;
+            }
+
+            string safeName = entry.Id.ToLowerInvariant();
+            string iconPath = $"{VirtualPathPrefix}relic/{safeName}.{VirtualExtension}";
+            _virtualImages[iconPath] = icon;
+            _relicVirtualPaths[entry.Id] = iconPath;
+
+            // 轮廓缺省时沿用图标像素。母版是 Image（不是 Texture2D），两份共用同一份像素没问题 ——
+            // 每次 _Load 都会各自现造独立的 ImageTexture，不会出现「同一实例挂两条路径」的缓存互踩。
+            Image outline = _relicOutlineImages.TryGetValue(entry.Id, out Image? configured) ? configured : icon;
+            string outlinePath = $"{VirtualPathPrefix}relic/{safeName}_outline.{VirtualExtension}";
+            _virtualImages[outlinePath] = outline;
+            _relicVirtualOutlinePaths[entry.Id] = outlinePath;
+
+            probePath ??= iconPath;
+            registered++;
+        }
+
+        if (registered == 0 || probePath == null)
+        {
+            return;
+        }
+
+        // 自检：真走一次 ResourceLoader（路径在磁盘上不存在，全靠自定义加载器）。
+        // 失败就整条策略放弃 —— 否则 PackedIconPath 会指向一条加载不出来的路径，遗物图标直接**消失**。
+        // 用 Ignore 而不是 Reuse：别让这次探针把一张「以后可能被游戏 Dispose」的实例塞进引擎缓存。
+        Texture2D? probe = ResourceLoader.Load<Texture2D>(probePath, null, ResourceLoader.CacheMode.Ignore);
+        if (probe == null || !GodotObject.IsInstanceValid(probe))
+        {
+            Log.Warn($"{LogPrefix} 虚拟资源加载器自检失败（{probePath} 加载不回来）→ 放弃 PackedIconPath 路径替换，"
+                + "遗物图标回退 getter / NRelic 补丁");
+            _virtualImages.Clear();
+            _relicVirtualPaths.Clear();
+            _relicVirtualOutlinePaths.Clear();
+            return;
+        }
+
+        _relicVirtualPathsEnabled = true;
+        Log.Info($"{LogPrefix} 遗物虚拟资源路径已就绪（{registered} 组，自检 {probe.GetWidth()}×{probe.GetHeight()}），"
+            + $"PackedIconPath 走 {VirtualPathPrefix}relic/*.{VirtualExtension}");
     }
 
     // ────────────────────────────────────────────────────────────── png 解码
@@ -280,6 +481,41 @@ internal static class ArtPackRegistry
     /// 把清单里的相对路径解码成贴图。文件缺失 / 解码失败 / 尺寸不符都只打日志并返回 null。
     /// </summary>
     private static Texture2D? LoadTexture(
+        Assembly assembly,
+        Dictionary<string, string> resources,
+        string? relativeFile,
+        string label,
+        int expectedWidth,
+        int expectedHeight)
+    {
+        if (string.IsNullOrWhiteSpace(relativeFile))
+        {
+            // 空字段是正常配置（可选槽位），不刷 WARN
+            return null;
+        }
+
+        Image? image = LoadImage(assembly, resources, relativeFile, label, expectedWidth, expectedHeight);
+        if (image == null)
+        {
+            return null;
+        }
+
+        Texture2D? texture = CreateTexture(image);
+        image.Dispose();
+        if (texture == null)
+        {
+            Log.Warn($"{LogPrefix} {relativeFile} 创建 ImageTexture 失败（{label}）→ 回退原版贴图");
+            return null;
+        }
+
+        return texture;
+    }
+
+    /// <summary>
+    /// 把清单里的相对路径解码成**像素母版**（调用方负责 Dispose，或长期持有但**绝不交给引擎**）。
+    /// 文件缺失 / 解码失败 / 尺寸不符都只打日志并返回 null。
+    /// </summary>
+    private static Image? LoadImage(
         Assembly assembly,
         Dictionary<string, string> resources,
         string? relativeFile,
@@ -319,19 +555,34 @@ internal static class ArtPackRegistry
                 + $"（{label}）；游戏按等比填充显示，建议用裁剪工具导出标注尺寸");
         }
 
-        ImageTexture texture = ImageTexture.CreateFromImage(image);
-        image.Dispose();
-        if (!GodotObject.IsInstanceValid(texture))
-        {
-            Log.Warn($"{LogPrefix} {relativeFile} 创建 ImageTexture 失败（{label}）→ 回退原版贴图");
-            return null;
-        }
-
         LoadedTextureCount++;
-        return texture;
+        return image;
     }
 
     // ────────────────────────────────────────────────────────────── 资源索引
+
+    /// <summary>取一张嵌入 png 的原始字节；缺文件 / 空文件返回 false。</summary>
+    private static bool TryReadAssetBytes(
+        Assembly assembly,
+        Dictionary<string, string> resources,
+        string? relativeFile,
+        out byte[] bytes)
+    {
+        bytes = Array.Empty<byte>();
+        if (string.IsNullOrWhiteSpace(relativeFile))
+        {
+            return false;
+        }
+
+        string key = NormalizeResourceName(AssetResourcePrefix + relativeFile);
+        if (!resources.TryGetValue(key, out string? actualName))
+        {
+            return false;
+        }
+
+        bytes = ReadBytes(assembly, actualName);
+        return bytes.Length > 0;
+    }
 
     /// <summary>
     /// 程序集里的资源名在原版 .NET 里用 <c>/</c>，但 MSBuild 的 <c>%(RecursiveDir)</c> 在 Windows 上给的是
