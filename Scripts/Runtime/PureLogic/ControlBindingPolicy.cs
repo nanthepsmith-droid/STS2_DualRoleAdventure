@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 namespace LocalMultiControl.Scripts.Runtime;
 
-/// <summary>可改键的动作（2026-12-01 候选-5 的第一步：只做切人两个动作）。</summary>
+/// <summary>可改键的动作（2026-12-01 候选-5 的第一步：只做切人两个动作；2026-12-07 补上第三个别名动作）。</summary>
 internal enum ControlAction
 {
     /// <summary>切到下一个受控角色（原版默认 Tab / ] / R / /）。</summary>
@@ -11,6 +11,9 @@ internal enum ControlAction
 
     /// <summary>切到上一个受控角色（原版默认 Shift+Tab / [ / T）。</summary>
     SwitchPrevious,
+
+    /// <summary>开关幽灵手牌（旧版写死 F8）。</summary>
+    ToggleGhostHands,
 }
 
 /// <summary>
@@ -169,6 +172,7 @@ internal static class ControlBindingPolicy
         {
             ControlAction.SwitchNext => "切到下一位",
             ControlAction.SwitchPrevious => "切到上一位",
+            ControlAction.ToggleGhostHands => "开关幽灵手牌",
             _ => action.ToString(),
         };
     }

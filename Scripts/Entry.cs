@@ -982,7 +982,10 @@ public partial class Entry
     //   `HasHostedPlayableCards` 同源；锚点 `托管口径留牌等斩杀` / `托管口径未留斩杀牌`。
     // r454（2026-12-06 实机反馈）：群攻按额外目标伤害加分 / 活力每段加成 + 钢笔尖 ×2 /
     //   零 X 攻击牌不打 / 【虚空形态】强制结束回合后不再挡住全瓦库收口 / 进火堆不强制切到瓦库主玩家。
-    private const string BuildMarker = "Revival v1.47.42 (game v0.111.0, marker=2026-12-06-r455-stable)";
+    // r456（2026-12-07）回补：① 【瓦库的爹】风味改「老霸道了」/「whosyourdaddy」；
+    //   ② 幽灵手牌 F8 开关并可改键（`ControlAction.ToggleGhostHands`，并进 `NGameInputPatch`）。
+    //   （号位标签依赖 master 的光环伴生节点、四权分词血量属 beta 专属 ⇒ 均未回补。）
+    private const string BuildMarker = "Revival v1.47.43 (game v0.111.0, marker=2026-12-07-r457-stable)";
 
     private static Harmony? _harmony;
 

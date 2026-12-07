@@ -635,6 +635,12 @@ internal sealed partial class LocalWakuuConfigSubmenu : NSubmenu
             LocalModText.Select(
                 "默认 Shift+Tab / [ / T。改键方式同上；与「切到下一位」绑同一组合会被拒绝（会互相抢）。",
                 "Defaults to Shift+Tab / [ / T. Same rebinding flow; binding the same combo as \"Switch Next\" is rejected (they would fight each other).")));
+        column.AddChild(CreateHotkeyRow(
+            ControlAction.ToggleGhostHands,
+            LocalModText.Select("快捷键：开关幽灵手牌", "Hotkey: Toggle Ghost Hands"),
+            LocalModText.Select(
+                "默认 F8（局内外都生效）。幽灵手牌 = 屏幕角落镜像显示其他席位手牌的小窗，用来提前看到队友有什么牌。改键方式同上；Ctrl+方向键微调窗口位置不受这里影响。",
+                "Defaults to F8 (works in and out of a run). Ghost hands = a small mirror of the other seats' hands in a screen corner, so you can see what your teammates hold. Same rebinding flow; Ctrl+arrow nudging of the window position is unaffected.")));
         AddToggleRow(column,
             LocalModText.Select("召唤物血量显示", "Summon HP Display"),
             LocalModText.Select(

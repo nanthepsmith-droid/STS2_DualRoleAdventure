@@ -40,6 +40,18 @@ internal static class NGameInputPatch
             return;
         }
 
+        // 幽灵手牌开关（2026-12-07 并进这里）：原来它挂在另一个 postfix 上，两个 postfix 的执行顺序
+        // 没有保证 ⇒ 改键捕获态按一下旧 F8 会先被开关吃掉、再被记成新键。并进来之后"捕获优先"是确定的。
+        bool isToggleGhostHands = LocalControlBindingsStore.TryGetCustom(ControlAction.ToggleGhostHands, out ControlKeyBinding ghostHandsBinding)
+            ? MatchesBinding(ghostHandsBinding, keyEvent, keycode, physicalKeycode)
+            : keycode == Key.F8 || physicalKeycode == Key.F8;
+
+        if (isToggleGhostHands && LocalSelfCoopContext.IsEnabled)
+        {
+            LocalGhostHandsRuntime.Toggle();
+            return;
+        }
+
         // Tab cycles forward, Shift+Tab cycles backward; legacy keys kept as aliases.
         bool isTab = keycode == Key.Tab || physicalKeycode == Key.Tab;
 

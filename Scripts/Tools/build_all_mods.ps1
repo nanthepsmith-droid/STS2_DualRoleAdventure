@@ -186,6 +186,9 @@ function Discover-Mods {
     $found = @()
     foreach ($dir in (Get-ChildItem -LiteralPath $Root -Directory)) {
         if ($dir.Name.StartsWith(".")) { continue }
+        # 本工作区约定：`_` 开头 = 临时/分析用目录（`_tmp_decomp_*` / `_worktrees` / `_analysis` …），
+        # 里面有反编译出来的 csproj 但不是我们的 mod ⇒ 误当 mod 构建会整链 FAIL。
+        if ($dir.Name.StartsWith("_")) { continue }
         if ($SkipDirs -contains $dir.Name) { continue }
         if ($dir.Name -eq $MainRepo) { continue }
 

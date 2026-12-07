@@ -415,7 +415,7 @@ internal static class LocalModText
         "At the start of combat, gain one 【I Block】, 【You Attack】 and 【Merge】.");
 
     /// <summary>遗物【瓦库的爹】的风味文本。</summary>
-    public static string DaddyRelicFlavor => Select("爹来摆平。", "Daddy handles it.");
+    public static string DaddyRelicFlavor => Select("老霸道了", "whosyourdaddy");
 
     /// <summary>牌【我挡】的名称。</summary>
     public static string DaddyShieldCardTitle => Select("我挡", "I Block");
