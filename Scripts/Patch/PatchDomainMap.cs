@@ -286,7 +286,8 @@ internal static class PatchDomainMap
             ["BgmProbeAudioManagerPatch"] = PatchDomain.Ui,
             ["CardPileHandVisualOwnerGuardPatch"] = PatchDomain.Ui,
             ["NCombatRoomGhostHandsPatch"] = PatchDomain.Ui,
-            ["GhostHandsHotkeysPatch"] = PatchDomain.Ui,
+            // 2026-12-07：F8 幽灵手牌开关已并进 NGameInputPatch（保证"改键捕获"优先吃掉按键），
+            // 独立的 GhostHandsHotkeysPatch 已删除。
             ["NCardCreateHiddenCardGuardPatch"] = PatchDomain.Ui,
             ["NCombatCardPilePatch"] = PatchDomain.Ui,
             ["NCombatUiReadyPatch"] = PatchDomain.Ui,

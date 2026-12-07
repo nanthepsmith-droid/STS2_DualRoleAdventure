@@ -303,11 +303,11 @@ internal static class LocalModText
     /// </summary>
     public static string FourElementsRelicDescription => Select(
         "你被打死时消耗 1 次计数：回到 20% 生命、获得 1 层【无实体】，并分裂出分身"
-        + "（每场一次；之后的复活把已死的分身满血复活）。分身有你的 1/4 生命、继承你的第一个遗物、"
+        + "（每场一次；之后的复活把已死的分身满血复活）。分身有你的 2/3 生命、继承你的第一个遗物、"
         + "各带一种四权之力，并替你承受一半攻击伤害；每次复活还要在三种代价里选一个。"
         + "详细规则见 设置 → 瓦库托管。",
         "When you are killed, spend 1 charge: heal to 20% HP, gain 1【Intangible】, and split into clones "
-        + "(once per combat; later revivals bring dead clones back to full HP). Clones have 1/4 of your max HP, "
+        + "(once per combat; later revivals bring dead clones back to full HP). Clones have 2/3 of your max HP, "
         + "inherit your first relic, carry one of the four powers, and absorb half of the attack damage you take. "
         + "Each revival also costs one of three prices. See Settings → Vakuu for details.");
 
@@ -501,8 +501,8 @@ internal static class LocalModText
         "战斗开始时，获得【我挡】【你攻】【合体】各一张。",
         "At the start of combat, gain one 【I Block】, 【You Attack】 and 【Merge】.");
 
-    /// <summary>遗物【瓦库的爹】的风味文本。</summary>
-    public static string DaddyRelicFlavor => Select("爹来摆平。", "Daddy handles it.");
+    /// <summary>遗物【瓦库的爹】的风味文本（2026-12-07 用户指定）。</summary>
+    public static string DaddyRelicFlavor => Select("老霸道了", "whosyourdaddy");
 
     /// <summary>牌【我挡】的名称。</summary>
     public static string DaddyShieldCardTitle => Select("我挡", "I Block");

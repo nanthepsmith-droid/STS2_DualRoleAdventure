@@ -26,15 +26,15 @@ namespace LocalMultiControl.Scripts.Runtime;
 /// 「四权之神」的**分身工厂**：由遗物 <see cref="LocalWakuuFourElementsRelic"/> 的死亡触发调用，
 /// **本场第一次复活**时爆出分身（临时玩家，瓦库托管；总数不超过玩家人数上限 12、只补剩余空位），
 /// **之后的复活**不再召唤新的，而是把已经死掉的分身**满血复活**（2026-12-04 第二轮口径）。
-/// 各带 1/4 血 + 本体第一个遗物 + **一种**四色 buff（第 1~4 个 = 喜 / 怒 / 哀 / 乐）。
+/// 各带 **2/3 血**（2026-12-07 用户改口径，原为 1/4）+ 本体第一个遗物 + **一种**四色 buff（第 1~4 个 = 喜 / 怒 / 哀 / 乐）。
 /// 召唤后会给本体挂【分身守卫】（替本体吃一半攻击伤害，与战神同款）。
 /// **每次触发（召唤 / 重复复活）都给这些分身各补 1 层【无实体】**（2026-12-05 用户口径：
-/// 1/4 血的分身被多段攻击两下就没，本体也会被连击补刀 ⇒ 触发时本体与分身一起上无实体）。
+/// 分身被多段攻击两下就没，本体也会被连击补刀 ⇒ 触发时本体与分身一起上无实体）。
 ///
 /// 生成顺序**逐项照抄** <see cref="HellwarWarGodFactory.TrySpawn"/>（那套顺序是四轮实机踩出来的）：
 /// <code>
 /// Player.CreateForNewRun(角色, unlock, 临时席位号)
-///   → 血上限/当前血改成 1/4
+///   → 血上限/当前血改成 本体 2/3
 ///   → AttachToRun（★ 漏了 ⇒ 卡组 Owner 空、受击统计缺条目 ⇒ "分身不会被打"）
 ///   → 复制本体第一个遗物
 ///   → state.AddPlayer + ResetCombatState + PopulateCombatState（★ 漏了 ⇒ 真人抽牌 NRE ⇒ turn loop died）
@@ -270,7 +270,7 @@ internal static class FourElementsCloneFactory
         }
 
         int spawned = 0;
-        int hp = FourElementsPolicy.ResolveQuarterHp(owner.Creature.MaxHp);
+        int hp = FourElementsPolicy.ResolveCloneHp(owner.Creature.MaxHp);
         try
         {
             EnsureCombatLedger(state);
@@ -294,7 +294,7 @@ internal static class FourElementsCloneFactory
 
             LocalMultiControlLogger.Info(
                 $"{tag} 开始爆分身: owner={owner.NetId}, 份数={spawnCount}/{FourElementsPolicy.CloneCount}, "
-                + $"1/4 血={hp}（本体上限={owner.Creature.MaxHp}）, "
+                + $"2/3 血={hp}（本体上限={owner.Creature.MaxHp}）, "
                 + $"已有分身={_clones.Count}/{FourElementsPolicy.MaxCombatClones}, "
                 + $"本体第一个遗物={DescribeFirstRelic(owner)}");
 
@@ -356,7 +356,7 @@ internal static class FourElementsCloneFactory
     ///   球槽视觉对齐 → `MarkReadyToEndTurnIfMidPlayerTurn`；</item>
     /// <item>**补回它那一种 buff**：死亡会把 Power 清掉，不补就变成"复活了个白板"；</item>
     /// <item>**每次都补 1 层【无实体】**（2026-12-05 用户口径）：复活出来的和本来就活着的分身都各补 1 层，
-    ///   与本体在死亡触发里拿到的 1 层同步 —— 否则 "刚复活 1/4 血" 会被下一次多段攻击打回尸体。</item>
+    ///   与本体在死亡触发里拿到的 1 层同步 —— 否则 "刚复活" 会被下一次多段攻击打回尸体。</item>
     /// </list>
     /// </summary>
     /// <returns>实际复活的分身数量。</returns>
@@ -556,7 +556,7 @@ internal static class FourElementsCloneFactory
 
     /// <summary>
     /// 给**这一批**分身各补 1 层【无实体】（2026-12-05 用户口径：本体触发时本体和分身都上一层，
-    /// 否则 1/4 血的分身会被多段攻击两下打死、刚回血的本体也会被连击补刀）。
+    /// 否则分身会被多段攻击两下打死、刚回血的本体也会被连击补刀）。
     ///
     /// 语义与战神的召唤保护一致（`IntangiblePower`）：受击的 HP 损失被压到 **1**（立即生效），
     /// 层数在**敌方回合结束时**递减 —— 所以**在敌方回合中途拿到时只覆盖本回合剩下的攻击**，
@@ -655,7 +655,7 @@ internal static class FourElementsCloneFactory
     }
 
     /// <summary>
-    /// 「1/4 属性」里的**第一个遗物**：把本体 `Relics[0]` 复制给分身。
+    /// 「继承本体」里的**第一个遗物**：把本体 `Relics[0]` 复制给分身。
     ///
     /// 说明：`Player.CreateForNewRun` 已经给分身发了**该角色的起始遗物**（`PopulateStartingInventory`），
     /// 所以大多数情况下这里会因"已有同件"直接跳过；真正起作用的是"本体第一个遗物被换过"的情况

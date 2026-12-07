@@ -6,21 +6,25 @@ namespace LocalMultiControl.Tests;
 
 /// <summary>
 /// 「四权之神」（2026-12-04 用户拍板：只实装"死亡爆 4 个分身"）纯逻辑用例：
-/// 1/4 血 / 保命回血 / 计数上限 / 死亡拦截判据 / 【喜】手牌上限 / 【哀】选牌（Transform 档取最平庸的一张）。
+/// 分身血量（2026-12-07 起 = 本体 2/3）/ 保命回血 / 计数上限 / 死亡拦截判据 / 【喜】手牌上限 /
+/// 【哀】选牌（Transform 档取最平庸的一张）。
 /// </summary>
 [TestFixture]
 public class FourElementsPolicyTests
 {
     [Test]
-    public void 分身血量是本体四分之一且最少一点()
+    public void 分身血量是本体三分之二且最少一点()
     {
         Assert.Multiple(() =>
         {
-            Assert.That(FourElementsPolicy.ResolveQuarterHp(80), Is.EqualTo(20));
-            Assert.That(FourElementsPolicy.ResolveQuarterHp(81), Is.EqualTo(20), "向下取整");
-            Assert.That(FourElementsPolicy.ResolveQuarterHp(3), Is.EqualTo(1), "最少 1 点（3/4=0）");
-            Assert.That(FourElementsPolicy.ResolveQuarterHp(1), Is.EqualTo(1), "最少 1 点");
-            Assert.That(FourElementsPolicy.ResolveQuarterHp(0), Is.EqualTo(1), "异常输入也收在 1");
+            Assert.That(FourElementsPolicy.CloneHpNumerator, Is.EqualTo(2), "2026-12-07 用户改口径：原来是 1/4");
+            Assert.That(FourElementsPolicy.CloneHpDenominator, Is.EqualTo(3));
+            Assert.That(FourElementsPolicy.ResolveCloneHp(80), Is.EqualTo(53), "80*2/3=53.3 向下取整");
+            Assert.That(FourElementsPolicy.ResolveCloneHp(81), Is.EqualTo(54));
+            Assert.That(FourElementsPolicy.ResolveCloneHp(3), Is.EqualTo(2));
+            Assert.That(FourElementsPolicy.ResolveCloneHp(2), Is.EqualTo(1), "2*2/3=1.33 向下取整");
+            Assert.That(FourElementsPolicy.ResolveCloneHp(1), Is.EqualTo(1), "最少 1 点（1*2/3=0）");
+            Assert.That(FourElementsPolicy.ResolveCloneHp(0), Is.EqualTo(1), "异常输入也收在 1");
         });
     }
 

@@ -1136,7 +1136,13 @@ public partial class Entry
     //   ⑤ 进火堆时若第一个玩家是瓦库，不再强制把视角切过去（锚点 `休息区进入不强制切到瓦库主玩家`）。
     // r455（2026-12-06 实机日志）：X 费**群攻**牌在群怪时不再被"X 费最后打"整条挡掉
     //   （日志实证 `群攻=[WHIRLWIND:107], 选中=[INFERNO:75]`，分数更高却没被选中）。
-    private const string BuildMarker = "Revival v1.50.2 (game v0.114.0, marker=2026-12-06-r455)";
+    // r456（2026-12-07）：
+    //   ① 【瓦库的爹】风味文本改为「老霸道了」/「whosyourdaddy」；
+    //   ② 新增「角色头顶号位标签」（`seatIndexLabel` 默认开，P3/B3，当前前台金色）；
+    //   ③ 幽灵手牌 F8 开关并入 `NGameInputPatch` 并可改键（`ControlAction.ToggleGhostHands`）。
+    // r457（2026-12-07）：四权之神的分身血量从"本体 1/4"改成"本体 2/3"（用户实机后改口径：
+    //   1/4 血的分身被多段两下就没），遗物描述 / 设置页文案同步。
+    private const string BuildMarker = "Revival v1.50.2 (game v0.114.0, marker=2026-12-07-r457)";
 
     private static Harmony? _harmony;
 

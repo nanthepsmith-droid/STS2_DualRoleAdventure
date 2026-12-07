@@ -9,6 +9,7 @@
 # 【mod 集合是动态的】(2026-09-08)
 #   默认**自动发现**：扫描 $ReposRoot 下所有含 *.csproj 的目录即为一个 mod 仓库，
 #   新增 mod 无需改本脚本；产物名读 csproj 的 <AssemblyName>，槽位默认同名。
+#   以 `.` 或 `_` 开头的目录一律跳过（`_tmp_decomp_*` / `_worktrees` 这类保留给临时/分析产物）。
 #   需要「例外」时改同目录的 mod_registry.json：
 #     enabled=false -> 官方已修复 / 不再使用的 mod，跳过构建与部署
 #                      （注意：槽位里残留的 dll 只是垃圾 —— 游戏是否加载某个槽位由**游戏内** mod 列表
@@ -189,6 +190,10 @@ function Discover-Mods {
     $found = @()
     foreach ($dir in (Get-ChildItem -LiteralPath $Root -Directory)) {
         if ($dir.Name.StartsWith(".")) { continue }
+        # 本工作区约定：`_` 开头 = 临时/分析用目录（`_tmp_decomp_*` / `_worktrees` / `_analysis` …），
+        # 里面有反编译出来的 csproj 但不是我们的 mod ⇒ 误当 mod 构建会整链 FAIL
+        # （2026-12-07 实机：`_tmp_decomp_shuoorange-2116` 444 个编译错误把 G5 打红）。
+        if ($dir.Name.StartsWith("_")) { continue }
         if ($SkipDirs -contains $dir.Name) { continue }
         if ($dir.Name -eq $MainRepo) { continue }
 

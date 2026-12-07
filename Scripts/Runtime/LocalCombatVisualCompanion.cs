@@ -85,6 +85,14 @@ internal sealed partial class LocalCombatVisualCompanionNode : Node
     /// <summary>宠物血条锚点（每场战斗只打一条，判读"宠物那条路有没有进来"）。</summary>
     private bool _petStatusLogged;
 
+    /// <summary>
+    /// 号位标签：键 = 生物节点实例 id（标签是生物节点的子节点，随生物节点一起释放）。
+    /// </summary>
+    private readonly Dictionary<ulong, Label> _seatIndexLabels = new();
+
+    /// <summary>号位标签已挂席位数的日志去重（每场战斗只在数量变化时打一条）。</summary>
+    private int _seatIndexLabelLoggedCount;
+
     private double _partyStatusTimer;
 
     private bool _warnedVisualFailure;
@@ -122,6 +130,17 @@ internal sealed partial class LocalCombatVisualCompanionNode : Node
         {
             WarnOnce("队友血条常显", exception);
         }
+
+        // 号位标签跟上一次血条刷新同一个节拍（0.15s）：切人后的金色高亮最多迟一拍，不需要逐帧。
+        try
+        {
+            UpdateSeatIndexLabels();
+        }
+        catch (Exception exception)
+        {
+            WarnOnce("号位标签", exception);
+            ClearSeatIndexLabels();
+        }
     }
 
     public override void _ExitTree()
@@ -131,6 +150,7 @@ internal sealed partial class LocalCombatVisualCompanionNode : Node
         _ringOwner = null;
         _partyStatusShown.Clear();
         _partyStatusLastShowMs.Clear();
+        ClearSeatIndexLabels();
         base._ExitTree();
     }
 
@@ -413,6 +433,205 @@ internal sealed partial class LocalCombatVisualCompanionNode : Node
         }
 
         return Time.GetTicksMsec() - lastMs >= PartyStatusReshowCooldownMs;
+    }
+
+    // ============================================================
+    // ③ 角色头顶号位标签（P3 / B3，当前前台金色）
+    // ============================================================
+
+    /// <summary>
+    /// 每 0.15s 对齐一次号位标签：给每个在战斗里的本地席位挂 <c>P3</c> / <c>B3</c> 小徽标，
+    /// 当前前台那席金色、瓦库席位淡青色、其余真人白色。判据见 <see cref="SeatIndexLabelPolicy"/>。
+    ///
+    /// <para>只挂本地会话席位（临时席位不挂）；死了 / 逃跑 / 退房的席位当拍就摘掉。
+    /// 标签是生物节点的子节点 ⇒ 生物节点释放时跟着释放（退房 0 残留）。</para>
+    /// </summary>
+    private void UpdateSeatIndexLabels()
+    {
+        bool enabled = LocalWakuuAutopilotConfig.SeatIndexLabel && LocalSelfCoopContext.IsEnabled;
+        NCombatRoom? room = NCombatRoom.Instance;
+        IReadOnlyList<Player>? players = enabled
+            ? CombatManager.Instance?.DebugOnlyGetState()?.Players
+            : null;
+
+        if (players == null || room == null)
+        {
+            ClearSeatIndexLabels();
+            return;
+        }
+
+        NCombatRoom combatRoom = room;
+        ulong foregroundSeat = LocalSeatSource.ForegroundSeatId();
+        HashSet<ulong> aliveDisplays = new();
+        int shown = 0;
+
+        foreach (Player player in players)
+        {
+            try
+            {
+                if (player?.Creature == null)
+                {
+                    continue;
+                }
+
+                bool isLocalSeat = LocalSelfCoopContext.IsLocalSessionSeat(player.NetId);
+                bool isTemporarySeat = LocalSelfCoopContext.IsTemporarySeat(player.NetId);
+                if (!SeatIndexLabelPolicy.ShouldShow(
+                        enabled: enabled,
+                        localMulti: room != null,
+                        isLocalSeat: isLocalSeat,
+                        isTemporarySeat: isTemporarySeat,
+                        alive: player.Creature.IsAlive))
+                {
+                    continue;
+                }
+
+                if (!LocalSelfCoopContext.TryGetSlotIndex(player.NetId, out int slotIndex))
+                {
+                    continue;
+                }
+
+                string text = SeatIndexLabelPolicy.ResolveText(slotIndex, LocalSelfCoopContext.IsWakuuEnabled(player.NetId));
+                if (text.Length == 0)
+                {
+                    continue;
+                }
+
+                NCreature? creatureNode = combatRoom.GetCreatureNode(player.Creature);
+                Control? hitbox = creatureNode != null && GodotObject.IsInstanceValid(creatureNode) ? creatureNode.Hitbox : null;
+                if (creatureNode == null || hitbox == null || !GodotObject.IsInstanceValid(hitbox))
+                {
+                    continue;
+                }
+
+                ulong key = creatureNode.GetInstanceId();
+                Label label = EnsureSeatIndexLabel(key, creatureNode);
+                ApplySeatIndexLabel(label, text, player.NetId == foregroundSeat);
+                aliveDisplays.Add(key);
+                shown++;
+            }
+            catch (Exception exception)
+            {
+                WarnOnce("号位标签(单席位)", exception);
+            }
+        }
+
+        foreach (ulong key in _seatIndexLabels.Keys.Where((id) => !aliveDisplays.Contains(id)).ToList())
+        {
+            Label label = _seatIndexLabels[key];
+            _seatIndexLabels.Remove(key);
+            if (GodotObject.IsInstanceValid(label))
+            {
+                label.QueueFree();
+            }
+        }
+
+        if (shown > 0 && shown != _seatIndexLabelLoggedCount)
+        {
+            _seatIndexLabelLoggedCount = shown;
+            LocalMultiControlLogger.Info($"号位标签: 已挂 {shown} 席（当前前台={foregroundSeat}）");
+        }
+        else if (shown == 0)
+        {
+            _seatIndexLabelLoggedCount = 0;
+        }
+    }
+
+    private Label EnsureSeatIndexLabel(ulong key, NCreature creatureNode)
+    {
+        if (_seatIndexLabels.TryGetValue(key, out Label? existing)
+            && existing != null
+            && GodotObject.IsInstanceValid(existing))
+        {
+            PlaceSeatIndexLabel(existing, creatureNode);
+            return existing;
+        }
+
+        Label label = new()
+        {
+            Name = "LocalSeatIndexLabel",
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            MouseFilter = Control.MouseFilterEnum.Ignore,
+            Size = new Vector2(SeatIndexLabelPolicy.LabelWidth, SeatIndexLabelPolicy.LabelHeight),
+        };
+        label.AddThemeFontSizeOverride("font_size", SeatIndexLabelPolicy.FontSize);
+        label.AddThemeConstantOverride("outline_size", SeatIndexLabelPolicy.OutlineSize);
+        label.AddThemeColorOverride("font_outline_color", new Color(0f, 0f, 0f, 0.85f));
+
+        // 直接挂在生物节点下（最后一个子节点 ⇒ 画在立绘/血条之上）：Hitbox 可能是嵌套节点
+        // （`%Hitbox` 唯一名），挂在它下面会被立绘遮住，且坐标也不是生物节点的坐标系。
+        creatureNode.AddChild(label);
+        _seatIndexLabels[key] = label;
+        PlaceSeatIndexLabel(label, creatureNode);
+        return label;
+    }
+
+    /// <summary>
+    /// 摆在 <c>Hitbox</c> 顶边上方居中。Hitbox 是嵌套节点 ⇒ 用「全局点 → 生物节点本地坐标」换算，
+    /// 这样 Hitbox 尺寸/位置变化（含缩放）都跟得上。
+    /// </summary>
+    private static void PlaceSeatIndexLabel(Label label, NCreature creatureNode)
+    {
+        if (creatureNode.Hitbox == null || !GodotObject.IsInstanceValid(creatureNode.Hitbox))
+        {
+            return;
+        }
+
+        Vector2 topCenterGlobal = creatureNode.GetTopOfHitbox();
+        Vector2 local = creatureNode.GetGlobalTransform().AffineInverse() * topCenterGlobal;
+        Vector2 target = new(
+            local.X - (SeatIndexLabelPolicy.LabelWidth * 0.5f),
+            local.Y - SeatIndexLabelPolicy.LabelHeight - SeatIndexLabelPolicy.GapAboveHitbox);
+        if (!label.Position.IsEqualApprox(target))
+        {
+            label.Position = target;
+        }
+    }
+
+    private static void ApplySeatIndexLabel(Label label, string text, bool isForeground)
+    {
+        if (label.Text != text)
+        {
+            label.Text = text;
+        }
+
+        bool wakuu = text.StartsWith('B');
+        Color color = isForeground
+            ? ForegroundSeatLabelColor
+            : (wakuu ? WakuuSeatLabelColor : HumanSeatLabelColor);
+        if (label.HasThemeColorOverride("font_color") && label.GetThemeColor("font_color").IsEqualApprox(color))
+        {
+            return;
+        }
+
+        label.AddThemeColorOverride("font_color", color);
+    }
+
+    private static readonly Color ForegroundSeatLabelColor = new(1f, 0.82f, 0.32f);
+
+    private static readonly Color WakuuSeatLabelColor = new(0.55f, 0.9f, 1f);
+
+    private static readonly Color HumanSeatLabelColor = new(0.95f, 0.95f, 0.95f);
+
+    private void ClearSeatIndexLabels()
+    {
+        if (_seatIndexLabels.Count == 0)
+        {
+            _seatIndexLabelLoggedCount = 0;
+            return;
+        }
+
+        foreach (Label label in _seatIndexLabels.Values)
+        {
+            if (GodotObject.IsInstanceValid(label))
+            {
+                label.QueueFree();
+            }
+        }
+
+        _seatIndexLabels.Clear();
+        _seatIndexLabelLoggedCount = 0;
     }
 
     /// <summary>

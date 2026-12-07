@@ -2,8 +2,8 @@
 # 只记「语义标识」（补丁类 / 目标类型 / 成员 / 种类），**不含文件与行号**：
 #   重构换文件、上下挪行号不会造成 diff；新增 / 删除 / 改名目标才会。
 # 列格式： P<TAB>补丁类<TAB>目标类型<TAB>目标方法<TAB>种类   /   S<TAB>种类<TAB>类型<TAB>成员<TAB>成员种类
-# 生成时间=2026-12-04 13:01  HEAD=8856283
-# 统计: patch_classes=240 patch_rows=283 string_targets=235 descriptors=460
+# 生成时间=2026-12-07 13:15  HEAD=bb63413
+# 统计: patch_classes=239 patch_rows=282 string_targets=235 descriptors=459
 P	ActChangeSynchronizerPatch	ActChangeSynchronizer	SetLocalPlayerReady	nameof
 P	ActionQueueSynchronizerRequestEnqueueFailSafePatch	ActionQueueSynchronizer	RequestEnqueue	string
 P	AttackIntentForegroundDamagePatch	AttackIntent	GetSingleDamage	nameof
@@ -72,7 +72,6 @@ P	FourElementsContentPatch	ModelDb	Preload	nameof
 P	GameActionCanceledNoiseFilterPatch	Log	Error	nameof
 P	GameActionCanceledNoiseFilterPatch	SentryService	CaptureException	nameof
 P	GameActionPlayerChoiceContextPatch	GameActionPlayerChoiceContext	SignalPlayerChoiceEnded	nameof
-P	GhostHandsHotkeysPatch	NGame	_Input	nameof
 P	HealRestSiteOptionPatch	HealRestSiteOption	OnSelect	nameof
 P	HellwarContentPatch	LocManager	Initialize	nameof
 P	HellwarContentPatch	ModelDb	Preload	nameof

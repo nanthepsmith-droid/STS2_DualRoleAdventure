@@ -49,7 +49,7 @@ internal enum FourElementsCostKind
 ///   **同一场战斗里再次复活不能再选已经选过的代价**（3 个代价 ⇒ 一场最多 3 次复活）；</item>
 /// <item><b>分身</b> = 每场战斗**只召唤一次**；**之后的复活把已死的分身一并满血复活**；
 ///   分身总数**不超过玩家人数上限 12**（已满 / 只剩 N 个空位 ⇒ 不召唤 / 只补 N 个）；</item>
-/// <item><b>1/4 属性</b> = **血量 + 第一个遗物**（不再继承力量/敏捷/能量/卡组 —— 卡组用角色初始卡组）；</item>
+/// <item><b>继承</b> = **血量（本体 2/3，2026-12-07 改口径）+ 第一个遗物**（不再继承力量/敏捷/能量/卡组 —— 卡组用角色初始卡组）；</item>
 /// <item><b>四色 buff 固定一一对应</b>：第 1~4 个分身分别带 喜 / 怒 / 哀 / 乐（不再每个分身都带四种）；</item>
 /// <item><b>每次触发保命</b> = 本体与分身各上 1 层【无实体】（2026-12-05 用户口径：防止被多段攻击连击打死；
 ///   层数在敌方回合结束递减是原版设计，不补偿）。</item>
@@ -109,7 +109,7 @@ internal static class FourElementsPolicy
     /// <summary>
     /// 每次**死亡触发**时，给本体与它的分身各上几层【无实体】（原版 <c>IntangiblePower</c>）。
     ///
-    /// 2026-12-05 用户口径：只回 20% 血的话，敌人一个多段攻击就能把人再打死（分身 1/4 血更是两下就没），
+    /// 2026-12-05 用户口径：只回 20% 血的话，敌人一个多段攻击就能把人再打死（分身血量更低时更是两下就没），
     /// 所以触发时**本体和分身都上 1 层无实体**（受击的 HP 损失被压到 1）。
     ///
     /// ⚠ **"敌方回合中途拿到、本回合结束就被扣光"是原版刻意设计**（`IntangiblePower.AfterSideTurnEnd`
@@ -128,8 +128,20 @@ internal static class FourElementsPolicy
         FourElementsCostKind.WasteAway,
     };
 
-    /// <summary>分身的血量 = 本体血上限 ÷ 4（向下取整，最少 1）。</summary>
-    internal static int ResolveQuarterHp(int ownerMaxHp) => Math.Max(1, ownerMaxHp / CloneCount);
+    /// <summary>
+    /// 每个分身的血量 = 本体血上限的 **2/3**（向下取整，最少 1）。
+    ///
+    /// 2026-12-07 用户改口径：原来按 1/4 算（4 个分身加起来正好 = 本体），实机觉得分身太脆、被多段两下就没；
+    /// 改成 2/3 后单个分身能站住，四个分身的总血量明显超过本体（清怪 / 挡伤的价值才立得住）。
+    /// 分子分母写成常量，将来再调只改这里。
+    /// </summary>
+    internal const int CloneHpNumerator = 2;
+
+    /// <summary>见 <see cref="CloneHpNumerator"/>：分母 3。</summary>
+    internal const int CloneHpDenominator = 3;
+
+    internal static int ResolveCloneHp(int ownerMaxHp)
+        => Math.Max(1, ownerMaxHp * CloneHpNumerator / CloneHpDenominator);
 
     /// <summary>
     /// 死亡被拦下后本体回复的血量（= 血上限的 20%，最少 1）。

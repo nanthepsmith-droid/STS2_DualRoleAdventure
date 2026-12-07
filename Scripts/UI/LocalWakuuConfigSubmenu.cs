@@ -324,7 +324,7 @@ internal sealed partial class LocalWakuuConfigSubmenu : NSubmenu
                 "默认关。开启后开局给你的真人席位发一件遗物【至今犹存的四权之神】：你被打死时消耗 1 次计数 —— 回到 20% 生命、"
                 + "获得 1 层【无实体】，并在本场第一次复活时分裂出分身（最多补到 12 个，栏位不够就不召唤；同一场战斗只召唤一次，"
                 + "之后的复活会把已经死掉的分身满血复活）。"
-                + "每个分身有你的 1/4 生命上限、继承你的第一个遗物，各带一种四权之力（第 1~4 个 = 喜、怒、哀、乐："
+                + "每个分身有你的 2/3 生命上限、继承你的第一个遗物，各带一种四权之力（第 1~4 个 = 喜、怒、哀、乐："
                 + "喜每回合塞一张【喜悦】，怒造成与承受的伤害都翻倍，哀回合结束时把手牌里的一张变成【悲伤】，"
                 + "乐出现时获得【再生 4】），并且会替本体承受一半攻击伤害。每次复活都要在 心灵腐化 / 懒惰 / 衰朽 里"
                 + "选一个代价（同一场战斗不能重复选）。分身由瓦库托管、不占队伍席位、不拿战斗奖励，战斗结束就消失。"
@@ -334,7 +334,7 @@ internal sealed partial class LocalWakuuConfigSubmenu : NSubmenu
                 + "spend 1 charge — return to 20% HP, gain 1【Intangible】, and, on this combat's first revival, split into clones "
                 + "(up to 12 in total — "
                 + "the player limit; not summoned if there is no free slot; only once per combat, and later revivals "
-                + "bring dead clones back to full HP). Each clone has 1/4 of your max HP, inherits "
+                + "bring dead clones back to full HP). Each clone has 2/3 of your max HP, inherits "
                 + "your first relic, and carries one of the four powers (clones 1~4 = Joy, Wrath, Sorrow, Music: Joy adds a"
                 + "【Joy】to hand each turn, Wrath deals and takes double damage, Sorrow transforms one card in hand into"
                 + "【Sadness】at end of turn, Music grants【Regen 4】on arrival), and clones absorb half of the attack damage "
@@ -663,6 +663,12 @@ internal sealed partial class LocalWakuuConfigSubmenu : NSubmenu
             LocalModText.Select(
                 "默认 Shift+Tab / [ / T。改键方式同上；与「切到下一位」绑同一组合会被拒绝（会互相抢）。",
                 "Defaults to Shift+Tab / [ / T. Same rebinding flow; binding the same combo as \"Switch Next\" is rejected (they would fight each other).")));
+        column.AddChild(CreateHotkeyRow(
+            ControlAction.ToggleGhostHands,
+            LocalModText.Select("快捷键：开关幽灵手牌", "Hotkey: Toggle Ghost Hands"),
+            LocalModText.Select(
+                "默认 F8（局内外都生效）。幽灵手牌 = 屏幕角落镜像显示其他席位手牌的小窗，用来提前看到队友有什么牌。改键方式同上；Ctrl+方向键微调窗口位置不受这里影响。",
+                "Defaults to F8 (works in and out of a run). Ghost hands = a small mirror of the other seats' hands in a screen corner, so you can see what your teammates hold. Same rebinding flow; Ctrl+arrow nudging of the window position is unaffected.")));
         AddToggleRow(column,
             LocalModText.Select("召唤物血量显示", "Summon HP Display"),
             LocalModText.Select(
@@ -684,6 +690,13 @@ internal sealed partial class LocalWakuuConfigSubmenu : NSubmenu
                 "On by default. Draws a soft golden ring under the character you are currently controlling, so with 12 seats (and similar portraits) you can tell at a glance whose turn it is. Purely visual, ignores the mouse, touches no combat data; the ring follows switches, hides when the character dies or leaves, and is cleaned up with the room."),
             () => LocalWakuuAutopilotConfig.ActiveSeatAura,
             value => LocalWakuuAutopilotConfig.TrySetAndSave("activeSeatAura", value));
+        AddToggleRow(column,
+            LocalModText.Select("角色头顶号位标签", "Seat Number Labels"),
+            LocalModText.Select(
+                "默认开。战斗里给每个本地席位的立绘头顶挂一个小徽标：P3 = 第 3 号真人席位、B3 = 第 3 号瓦库席位（编号与顶部玩家条上的 Player 3 / Bot 3 同源，不是立绘左右顺序）；当前前台那一席金色、瓦库淡青、其余真人白色。12 席且立绘相近时不用来回看顶部。只挂本地席位（战神/分身这类临时席位不挂），死亡或逃跑当拍就摘；纯视觉、不挡鼠标、不改变玩法。",
+                "On by default. Draws a small badge above each local seat's portrait: P3 = human seat 3, B3 = Vakuu seat 3 (same numbering as the top bar's Player 3 / Bot 3, not left-to-right portrait order). The currently controlled seat is gold, Vakuu seats pale cyan, other humans white — handy with 12 similar portraits. Local seats only (temporary seats like War Gods/clones are skipped); removed as soon as the seat dies or escapes. Purely visual, ignores the mouse."),
+            () => LocalWakuuAutopilotConfig.SeatIndexLabel,
+            value => LocalWakuuAutopilotConfig.TrySetAndSave("seatIndexLabel", value));
         AddToggleRow(column,
             LocalModText.Select("队友血条/格挡条常显", "Always Show Party HP / Block"),
             LocalModText.Select(

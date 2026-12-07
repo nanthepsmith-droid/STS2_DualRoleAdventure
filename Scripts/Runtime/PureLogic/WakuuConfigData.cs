@@ -381,6 +381,15 @@ internal sealed class WakuuConfigData
     public bool activeSeatAura { get; set; } = true;
 
     /// <summary>
+    /// **角色头顶号位标签**（2026-12-07，默认开）：本地多控时给每个本地席位的立绘头顶挂一个小徽标，
+    /// 写 <c>P3</c>（真人席位）/ <c>B3</c>（瓦库席位），编号与顶部玩家条上的 <c>Player 3</c> / <c>Bot 3</c>
+    /// 同源（<c>LocalSeatLabels</c> 的会话席位序，不是立绘左右顺序）。**当前前台那一席金色**，瓦库席位淡青、
+    /// 其余真人白色；12 席且立绘相近时不用来回看顶部就知道谁是谁。只挂本地会话席位（战神/四权分身这类
+    /// 临时席位不挂），角色死亡/逃跑当拍就摘。纯视觉、`MouseFilter=Ignore`，随生物节点一起释放。
+    /// </summary>
+    public bool seatIndexLabel { get; set; } = true;
+
+    /// <summary>
     /// **顶部玩家状态条的切人箭头**（r417，默认开）：本地多控时每位玩家的状态条右侧会挂一个
     /// 「◀」箭头按钮（<c>LocalMultiplayerPlayerStateSwitchUi</c>），点一下切到该角色，并顶掉原来的玩家编号。
     /// 关掉 = **隐藏这些箭头**、状态条恢复显示原来的玩家编号；切人仍可用 Tab / 小键盘 / 右键点该行 /

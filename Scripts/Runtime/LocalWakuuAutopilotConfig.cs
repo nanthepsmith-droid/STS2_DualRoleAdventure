@@ -294,6 +294,12 @@ internal static class LocalWakuuAutopilotConfig
     public static bool ActiveSeatAura { get; private set; } = true;
 
     /// <summary>
+    /// 角色头顶号位标签（2026-12-07，默认开）：<c>P3</c> / <c>B3</c> 小徽标，当前前台那席金色。
+    /// 判据在 <see cref="SeatIndexLabelPolicy"/>，节点在 <see cref="LocalCombatVisualCompanionNode"/>（纯视觉）。
+    /// </summary>
+    public static bool SeatIndexLabel { get; private set; } = true;
+
+    /// <summary>
     /// 顶部玩家状态条的切人箭头（r417，默认开）：关掉 = 隐藏那些「◀」箭头按钮、恢复显示玩家编号；
     /// 切人仍可用 Tab / 小键盘 / 右键点该行 / 队友面板的「切到这个角色」。
     /// 判据在 <see cref="LocalMultiplayerPlayerStateSwitchUi"/>（只读本开关，纯显示）。
@@ -456,6 +462,7 @@ internal static class LocalWakuuAutopilotConfig
                     case nameof(WakuuConfigData.petHpBadge): data.petHpBadge = value; break;
                     case nameof(WakuuConfigData.seatStatusBadge): data.seatStatusBadge = value; break;
                     case nameof(WakuuConfigData.activeSeatAura): data.activeSeatAura = value; break;
+                    case nameof(WakuuConfigData.seatIndexLabel): data.seatIndexLabel = value; break;
                     case nameof(WakuuConfigData.switchArrows): data.switchArrows = value; break;
                     case nameof(WakuuConfigData.alwaysShowPartyStatus): data.alwaysShowPartyStatus = value; break;
                     case nameof(WakuuConfigData.blitzShopAutoBuy): data.blitzShopAutoBuy = value; break;
@@ -893,7 +900,7 @@ internal static class LocalWakuuAutopilotConfig
                 + $"shopAssistBuyRelics={data.shopAssistBuyRelics}, shopAssistBuyPotions={data.shopAssistBuyPotions}, "
                 + $"shopAssistBuyRemoval={data.shopAssistBuyRemoval}, "
                 + $"blitzShopAutoBuy={data.blitzShopAutoBuy}, "
-                + $"statBadge={data.statBadge}, " + $"statBadgeCorner={WakuuStatBadgeCorner.Normalize(data.statBadgeCorner)}, statBadgeSource={WakuuStatBadgeSource.Normalize(data.statBadgeSource)}, petHpBadge={data.petHpBadge}, seatStatusBadge={data.seatStatusBadge}, activeSeatAura={data.activeSeatAura}, switchArrows={data.switchArrows}, alwaysShowPartyStatus={data.alwaysShowPartyStatus}, skipTurnStartDrawAnim={data.skipTurnStartDrawAnim}, fastVakuuPlay={data.fastVakuuPlay}, vakuuPlayQueue={data.vakuuPlayQueue}, vakuuPlayOverlap={data.vakuuPlayOverlap}, vakuuViewMode={WakuuViewModes.Normalize(data.vakuuViewMode)}, "
+                + $"statBadge={data.statBadge}, " + $"statBadgeCorner={WakuuStatBadgeCorner.Normalize(data.statBadgeCorner)}, statBadgeSource={WakuuStatBadgeSource.Normalize(data.statBadgeSource)}, petHpBadge={data.petHpBadge}, seatStatusBadge={data.seatStatusBadge}, activeSeatAura={data.activeSeatAura}, seatIndexLabel={data.seatIndexLabel}, switchArrows={data.switchArrows}, alwaysShowPartyStatus={data.alwaysShowPartyStatus}, skipTurnStartDrawAnim={data.skipTurnStartDrawAnim}, fastVakuuPlay={data.fastVakuuPlay}, vakuuPlayQueue={data.vakuuPlayQueue}, vakuuPlayOverlap={data.vakuuPlayOverlap}, vakuuViewMode={WakuuViewModes.Normalize(data.vakuuViewMode)}, "
                 + $"personalTier={NormalizePersonalTier(data.personalTier) ?? CharacterFirstTier}, "
                 + $"purifyVakuu={data.purifyVakuu}, uniteVakuu={data.uniteVakuu}, "
                 + $"refineVakuu={data.refineVakuu}, "
@@ -972,6 +979,7 @@ internal static class LocalWakuuAutopilotConfig
         PetHpBadge = data.petHpBadge;
         SeatStatusBadge = data.seatStatusBadge;
         ActiveSeatAura = data.activeSeatAura;
+        SeatIndexLabel = data.seatIndexLabel;
         SwitchArrows = data.switchArrows;
         AlwaysShowPartyStatus = data.alwaysShowPartyStatus;
         BlitzShopAutoBuy = data.blitzShopAutoBuy;
