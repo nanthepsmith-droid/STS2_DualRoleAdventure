@@ -214,6 +214,8 @@ internal static class PatchDomainMap
             ["ThievingHopperPatch"] = PatchDomain.Combat,
             ["ToolboxPatch"] = PatchDomain.Combat,
             ["UsePotionActionWatchdogPatch"] = PatchDomain.Combat,
+            // 0.115 适配（r460）：伤害流水线会把 GetDamageResults 算两遍 ⇒ 标出「实结算遍」，供【我挡】只在那一遍吃格挡
+            ["WakuuShieldDamagePassPatch"] = PatchDomain.Combat,
             // TODO §待办-1（2026-12-01）：药水「喝了没反应 / 卡在半路」轨迹锚点（只加日志、不改行为）
             ["PotionUseTracePatch"] = PatchDomain.Combat,
             // 火堆流程（选项 / 守卫）
@@ -244,6 +246,8 @@ internal static class PatchDomainMap
             // BUG-23 方案 B：第三方自绘选牌界面（NChooseACardSelectionScreen）由瓦库自动作答
             ["NChooseACardSelectionScreenAutoAnswerPatch"] = PatchDomain.Wakuu,
             ["MerchantRoomEnterFoulThrowPatch"] = PatchDomain.Wakuu,
+            // 0.115 适配（r461）：商店离店会 await WaitForAllPlayersLeaving，假席位永不满 ⇒ 转场黑屏
+            ["MerchantSynchronizerLeaveWaitPatch"] = PatchDomain.Wakuu,
             ["PotionProcuredAutoDrinkPatch"] = PatchDomain.Wakuu,
             ["WakuuEventEnchantAutoAnswerPatch"] = PatchDomain.Wakuu,
             // r398：变化牌登记（变化成指定一张牌 ⇒ 出牌按消耗牌处理）—— CardCmd.Transform 前缀登记结果实例
@@ -348,6 +352,8 @@ internal static class PatchDomainMap
             ["NMultiplayerPlayerStateNameplatePatch"] = PatchDomain.Ui,
             // 2026-11-20 收工 ④：读档/回放面板的玩家名（会话不在 ⇒ 登记该局席位表兜底）
             ["NRunHistoryDisplayRunPatch"] = PatchDomain.Ui,
+            // 0.115 适配（r461）：放弃多人局时按平台本地 id 找玩家，本地多控的伪造席位找不到 ⇒ 这局不进历史
+            ["AscensionHelperDreadStreakGuardPatch"] = PatchDomain.Ui,
             ["NRestSiteRoomReadyGuardPatch"] = PatchDomain.Ui,
             ["NTreasureRoomRelicCollectionFocusGuardPatch"] = PatchDomain.Ui,
             // r297 宝箱遗物格按遗物数量补齐（原版场景只有 4 格）

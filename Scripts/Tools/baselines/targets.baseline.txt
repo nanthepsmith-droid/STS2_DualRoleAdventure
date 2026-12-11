@@ -2,10 +2,11 @@
 # 只记「语义标识」（补丁类 / 目标类型 / 成员 / 种类），**不含文件与行号**：
 #   重构换文件、上下挪行号不会造成 diff；新增 / 删除 / 改名目标才会。
 # 列格式： P<TAB>补丁类<TAB>目标类型<TAB>目标方法<TAB>种类   /   S<TAB>种类<TAB>类型<TAB>成员<TAB>成员种类
-# 生成时间=2026-12-07 13:15  HEAD=bb63413
-# 统计: patch_classes=239 patch_rows=282 string_targets=235 descriptors=459
+# 生成时间=2026-12-11 18:57  HEAD=e67aa6b
+# 统计: patch_classes=242 patch_rows=286 string_targets=236 descriptors=464
 P	ActChangeSynchronizerPatch	ActChangeSynchronizer	SetLocalPlayerReady	nameof
 P	ActionQueueSynchronizerRequestEnqueueFailSafePatch	ActionQueueSynchronizer	RequestEnqueue	string
+P	AscensionHelperDreadStreakGuardPatch	AscensionHelper	GetDreadStreak	nameof
 P	AttackIntentForegroundDamagePatch	AttackIntent	GetSingleDamage	nameof
 P	BgmProbeAudioManagerPatch	NAudioManager	-	no-target
 P	BgmProbeRunMusicPatch	NRunMusicController	-	no-target
@@ -97,6 +98,7 @@ P	LocalPlayerLimitNetworkPatch	-	-	no-target
 P	MainMenuStackRegisterWakuuConfigSubmenuPatch	NMainMenuSubmenuStack	GetSubmenuType	string
 P	MapSelectionSynchronizerPatch	MapSelectionSynchronizer	PlayerVotedForMapCoord	nameof
 P	MerchantRoomEnterFoulThrowPatch	MerchantRoom	EnterInternal	string
+P	MerchantSynchronizerLeaveWaitPatch	MerchantSynchronizer	WaitForAllPlayersLeaving	nameof
 P	MoveToMapCoordRestSiteCompletionPatch	MoveToMapCoordAction	ExecuteAction	string
 P	NBlitzEmbarkGuardPatch	NBlitzScreen	OnEmbarkPressed	string
 P	NBlitzScreenLocalSeatsClosePatch	NBlitzScreen	OnSubmenuClosed	nameof
@@ -280,6 +282,8 @@ P	WakuuEventEnchantAutoAnswerPatch	CardSelectCmd	FromDeckForUpgrade	nameof
 P	WakuuEventEnchantAutoAnswerPatch	CardSelectCmd	FromDeckGeneric	nameof
 P	WakuuEventEnchantAutoAnswerPatch	CardSelectCmd	FromHand	nameof
 P	WakuuRelicContentPatch	LocManager	Initialize	nameof
+P	WakuuShieldDamagePassPatch	CreatureCmd	ApplyDamageResults	string
+P	WakuuShieldDamagePassPatch	Hook	BeforeDamageReceived	nameof
 P	WakuuTransformReplacementRecordPatch	CardCmd	Transform	nameof
 P	WhisperingEarringPatch	WhisperingEarring	AfterAutoPrePlayPhaseEnteredLate	nameof
 S	accesstools	-	-	method
@@ -408,6 +412,7 @@ S	harmony	CombatManager	DoTurnEnd	method
 S	harmony	CombatManager	EndCombatInternal	method
 S	harmony	CombatManager	FlushPlayerHand	method
 S	harmony	CombatManager	SetupPlayerTurn	method
+S	harmony	CreatureCmd	ApplyDamageResults	method
 S	harmony	CrystalSphere	PaymentPlan	method
 S	harmony	CrystalSphere	UncoverFuture	method
 S	harmony	EndPlayerTurnAction	ExecuteAction	method

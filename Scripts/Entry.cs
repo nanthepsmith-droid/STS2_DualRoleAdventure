@@ -1152,7 +1152,17 @@ public partial class Entry
     //   ① 回馈 50% → **25%**（实机 `剩余血之和=264 ⇒ 回馈 132`，复活后直接满血）；
     //   ② 分身血量改成长曲线 **1/6 → 1/3 → 1/2 → 2/3**，份数上限 4 → **3**（满 3 份才回到 2/3）；
     //      锚点 `基础血=`（原 `2/3 血=`，基础值已不再是 2/3）。
-    private const string BuildMarker = "Revival v1.50.2 (game v0.114.0, marker=2026-12-10-r459)";
+    // r460（2026-12-11 适配 0.115.0）：
+    //   · 编译期 3 处重写签名：`ModifyHpLostBeforeOsty` / `ModifyHpLostAfterOsty` 新增 `DamagePreviewTiming timing`
+    //     （分身守卫 / 战灵守卫 / 我挡，语义不变）；
+    //   · `ProgressState.NumberOfRuns` 删除 ⇒ 改 `GetTotalNumberOfRuns()`（新存档直连主机的路由补丁）；
+    //   · `MelodyCmd.PlayedThisTurn` 删除 ⇒ 改 `HasMelody`（愚者 UI 可见性）；字符串/反射目标 STALE=0。
+    // r461（2026-12-11 实机黑屏修复）：离开商店后选下一个节点 ⇒ 全屏黑（只有我方注入 UI 还在）。
+    //   真因 = 0.115 `RunManager.ExitRoom` 新增 `await CurrentRoom.BeforeExit`，商店那条会
+    //   `await MerchantSynchronizer.WaitForAllPlayersLeaving()`，而本地多控的假席位永远不会发
+    //   `ExitingMerchantRoomMessage` ⇒ `MoveToMapCoordAction` 卡在 `began executing` ⇒ 停在转场黑幕。
+    //   修法 = `MerchantSynchronizerLeaveWaitPatch`（本地多控跳过等待）；锚点 `[商店离店]`。
+    private const string BuildMarker = "Revival v1.50.2 (game v0.115.0, marker=2026-12-11-r461)";
 
     private static Harmony? _harmony;
 

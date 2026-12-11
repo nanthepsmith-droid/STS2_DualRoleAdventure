@@ -92,7 +92,8 @@ internal sealed class FourElementsCloneGuardPower : PowerModel
 
     /// <summary>本体本次要掉的 HP **减半**（减半后紧接着被下面那条钩子转给分身）。</summary>
     public override decimal ModifyHpLostBeforeOsty(
-        Creature target, decimal amount, ValueProp props, Creature? dealer, CardModel? cardSource)
+        Creature target, decimal amount, ValueProp props, Creature? dealer, CardModel? cardSource,
+        DamagePreviewTiming timing)
     {
         if (!HellwarSummonPolicy.ShouldGuardIncomingDamage(
                 props.IsPoweredAttack(), object.ReferenceEquals(target, Owner), Guard != null))

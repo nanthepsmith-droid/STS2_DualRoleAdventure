@@ -3221,7 +3221,7 @@ internal static class LocalMultiControlRuntime
             }
 
             int arrowCount = player.PlayerCombatState?.Arrows.Count ?? 0;
-            bool hasMelody = HasMelodyThisTurn(player);
+            bool hasMelody = HasAnyMelody(player);
             bool shouldShow = player.Character is Fool || arrowCount > 0 || hasMelody;
             if (foolUi.Visible != shouldShow)
             {
@@ -3306,14 +3306,18 @@ internal static class LocalMultiControlRuntime
         AccessTools.Method(typeof(NFoolCombatUi), "SetMelodyAmounts")?.Invoke(foolUi, Array.Empty<object>());
     }
 
-    /// <summary>本回合是否打出过愚者的旋律牌（Wah / Cho / Ki，与原版 <c>NFoolCombatUi.MelodyTags</c> 同口径）。</summary>
-    private static bool HasMelodyThisTurn(Player player)
+    /// <summary>
+    /// 当前是否持有任意一条愚者旋律（Wah / Cho / Ki，与原版 <c>NFoolCombatUi.MelodyTags</c> 同口径）。
+    /// 0.115 起原版 <c>MelodyCmd.PlayedThisTurn</c> 被 <c>HasMelody</c> 取代（UI 也是这么判的），
+    /// 语义从"本回合打出过"变成"当前持有"—— 旋律本来每回合清空，可见性判断不受影响。
+    /// </summary>
+    private static bool HasAnyMelody(Player player)
     {
         try
         {
-            return MelodyCmd.PlayedThisTurn(player, CardTag.Wah)
-                   || MelodyCmd.PlayedThisTurn(player, CardTag.Cho)
-                   || MelodyCmd.PlayedThisTurn(player, CardTag.Ki);
+            return MelodyCmd.HasMelody(player, CardTag.Wah)
+                   || MelodyCmd.HasMelody(player, CardTag.Cho)
+                   || MelodyCmd.HasMelody(player, CardTag.Ki);
         }
         catch
         {

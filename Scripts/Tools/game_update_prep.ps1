@@ -175,6 +175,14 @@ if ($Snapshot) {
             if (Test-Path -LiteralPath $src) { Copy-Item -LiteralPath $src -Destination (Join-Path $archivePath $f) -Force }
         }
         Copy-Item -LiteralPath (Join-Path $GameDir "release_info.json") -Destination (Join-Path $archivePath "release_info.json") -Force
+        # 双载荷出包（build_dual.ps1）按 `<archive>\data_sts2_windows_x86_64\sts2.dll` 找引用，
+        # 所以归档里必须照游戏目录的布局再放一份（2026-12-11 适配 0.115 时踩到：只拷根目录 ⇒ 5383 个 CS0246）。
+        $archiveBin = Join-Path $archivePath "data_sts2_windows_x86_64"
+        New-Item -ItemType Directory -Force -Path $archiveBin | Out-Null
+        foreach ($f in @("sts2.dll", "0Harmony.dll", "GodotSharp.dll")) {
+            $srcFile = Join-Path $binDir $f
+            if (Test-Path -LiteralPath $srcFile) { Copy-Item -LiteralPath $srcFile -Destination (Join-Path $archiveBin $f) -Force }
+        }
         Write-Ok "已归档旧版本二进制: $archivePath"
         Write-Host "     （更新后若要 diff 反编译源码，可 ilspycmd 反编译这里的 sts2.dll）"
 

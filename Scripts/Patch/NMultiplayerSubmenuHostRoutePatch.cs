@@ -21,7 +21,7 @@ internal static class NMultiplayerSubmenuHostRoutePatch
     {
         try
         {
-            if (SaveManager.Instance.Progress.NumberOfRuns > 0)
+            if (SaveManager.Instance.Progress.GetTotalNumberOfRuns() > 0)
             {
                 return true;
             }

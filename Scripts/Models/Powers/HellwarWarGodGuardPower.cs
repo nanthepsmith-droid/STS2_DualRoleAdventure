@@ -82,7 +82,8 @@ internal sealed class HellwarWarGodGuardPower : PowerModel
 
     /// <summary>绑主本次要掉的 HP **减半**（减半后紧接着被下面那条钩子转给战神）。</summary>
     public override decimal ModifyHpLostBeforeOsty(
-        Creature target, decimal amount, ValueProp props, Creature? dealer, CardModel? cardSource)
+        Creature target, decimal amount, ValueProp props, Creature? dealer, CardModel? cardSource,
+        DamagePreviewTiming timing)
     {
         if (!HellwarSummonPolicy.ShouldGuardIncomingDamage(
                 props.IsPoweredAttack(), object.ReferenceEquals(target, Owner), Guard != null))

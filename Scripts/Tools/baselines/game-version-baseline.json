@@ -1,28 +1,28 @@
 {
-  "recorded_at": "2026-11-25 12:52:23",
+  "recorded_at": "2026-12-11 13:03:51",
   "game": {
-    "version": "v0.114.0",
-    "commit": "a7b9a9c0",
-    "date": "2026-11-25T09:08:25+08:00",
-    "branch": "v0.114.0",
-    "main_assembly_hash": -1918903744,
-    "sts2_dll_sha256": "DDCEB87905B6096DEB7BE975922E24A53992453675DF26DF545B1C46B1826C5D",
-    "sts2_dll_size": 10700288,
-    "sts2_dll_mtime": "2026-11-25 12:03:20",
+    "version": "v0.115.0",
+    "commit": "5b7e59a8",
+    "date": "2026-12-11T06:46:58+08:00",
+    "branch": "v0.115.0",
+    "main_assembly_hash": 241414375,
+    "sts2_dll_sha256": "395DC11003EA6ABED934D9CE13CEC62C151715B30399A0D7805978A4E3BDBBF0",
+    "sts2_dll_size": 10914816,
+    "sts2_dll_mtime": "2026-12-11 12:33:21",
     "harmony": "2.4.2.0",
     "godotsharp": "4.5.1.0"
   },
   "repo": {
-    "marker": "2026-11-25-r402",
-    "version": "1.50.0",
-    "head": "d4839ce",
-    "patch_classes": 232,
-    "patch_rows": 273,
-    "semantic_descriptors": 448,
-    "string_targets": 238,
+    "marker": "2026-12-11-r460",
+    "version": "1.50.2",
+    "head": "e67aa6b",
+    "patch_classes": 240,
+    "patch_rows": 284,
+    "semantic_descriptors": 462,
+    "string_targets": 236,
     "string_stale": 0,
-    "targets_baseline_sha256": "E786D296CCB0535983C34D1AB3007DCB07138AF89ED65A09692A61F0D1706A35"
+    "targets_baseline_sha256": "BE7BE1EDA390216DB748B6E9BAB08F774CA3ED0E25BA2E9F18E37FEC49D59A83"
   },
-  "own_dll_sha256": "464462BC1E84ED57AFA8372F72B9D3FDEE1F677E4931CE9BCC0F31B7B12FDA34",
-  "archive": "D:\\Download\\pain\\game-archives\\v0.114.0"
+  "own_dll_sha256": "2102350552ECED772A83755B0A131B3454B385AD5B701169D54CBAA13E05CCED",
+  "archive": "D:\\Download\\pain\\game-archives\\v0.115.0"
 }

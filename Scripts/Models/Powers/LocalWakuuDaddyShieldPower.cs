@@ -3,6 +3,7 @@
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
+using LocalMultiControl.Scripts.Runtime;
 using MegaCrit.Sts2.Core.Combat;
 using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Entities.Cards;
@@ -43,6 +44,12 @@ internal sealed class LocalWakuuDaddyShieldPower : PowerModel
 
     /// <summary>「刚发生了一次转给承伤者的重定向」的一次性标记（详见 <see cref="ModifyHpLostAfterOsty"/>）。</summary>
     private bool _redirectPending;
+
+    /// <summary>"预检遍不动格挡"这条口径是否已经打过锚点（每份状态一次，避免每击刷屏）。</summary>
+    private bool _preCheckSkipLogged;
+
+    /// <summary>"实结算遍真的吃了格挡"这条锚点是否已经打过（每份状态一次，验证用）。</summary>
+    private bool _settlementLogged;
 
     public override PowerType Type => PowerType.Buff;
 
@@ -122,11 +129,17 @@ internal sealed class LocalWakuuDaddyShieldPower : PowerModel
     /// 「被挡者的格挡结算」之后 ⇒ 承伤者天然是直接掉血（<c>LoseHpInternal</c>）、格挡完全不参与
     /// （Osty 那条路也没这问题，因为 Osty 本来就不攒格挡）。
     /// 所以在这条**重定向之后**的钩子里补一次格挡结算 —— 用的就是原版主流程同一个
-    /// <c>Creature.DamageBlockInternal</c>（见 <c>CreatureCmd.Damage:287</c>），
-    /// 语义与"这一击真的打在你身上"一致（<c>ValueProp.Unblockable</c> 照样不吃格挡）。
+    /// <c>Creature.DamageBlockInternal</c>，语义与"这一击真的打在你身上"一致
+    /// （<c>ValueProp.Unblockable</c> 照样不吃格挡）。
+    ///
+    /// ⚠ **0.115 起必须只在实结算遍动格挡**：<c>CreatureCmd.Damage</c> 现在会把 <c>GetDamageResults</c>
+    /// 算两遍（预检 + <c>BeforeDamageReceived</c> 之后重算），两遍都会调到这里；若都吃格挡
+    /// ⇒ 格挡被吃两次、真正 apply 的那遍按"格挡已空"算 = 承伤者白挨。判据见
+    /// <see cref="WakuuShieldDamagePass"/>（顺带让伤害预览也不再吃格挡）。
     /// </summary>
     public override decimal ModifyHpLostAfterOsty(
-        Creature target, decimal amount, ValueProp props, Creature? dealer, CardModel? cardSource)
+        Creature target, decimal amount, ValueProp props, Creature? dealer, CardModel? cardSource,
+        DamagePreviewTiming timing)
     {
         if (!_redirectPending)
         {
@@ -139,7 +152,27 @@ internal sealed class LocalWakuuDaddyShieldPower : PowerModel
             return amount;
         }
 
+        if (!WakuuShieldDamagePass.IsSettlementPass)
+        {
+            if (!_preCheckSkipLogged)
+            {
+                _preCheckSkipLogged = true;
+                LocalMultiControlLogger.Info(
+                    "[瓦库的爹] 我挡：预检/预览遍不动格挡（0.115 每笔伤害算两遍），实结算遍再结算");
+            }
+
+            return amount;
+        }
+
         decimal blocked = protector.DamageBlockInternal(amount, props);
+        if (!_settlementLogged)
+        {
+            _settlementLogged = true;
+            LocalMultiControlLogger.Info(
+                $"[瓦库的爹] 我挡承伤已结算: 承伤者={protector.Player?.NetId}, 转移={amount}, "
+                + $"格挡吃={blocked}, 实掉={Math.Max(amount - blocked, 0m)}");
+        }
+
         return Math.Max(amount - blocked, 0m);
     }
 
