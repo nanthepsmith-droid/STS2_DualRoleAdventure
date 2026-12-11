@@ -26,7 +26,8 @@ namespace LocalMultiControl.Scripts.Runtime;
 /// 「四权之神」的**分身工厂**：由遗物 <see cref="LocalWakuuFourElementsRelic"/> 的死亡触发调用，
 /// **本场第一次复活**时爆出分身（临时玩家，瓦库托管；总数不超过玩家人数上限 12、只补剩余空位），
 /// **之后的复活**不再召唤新的，而是把已经死掉的分身**满血复活**（2026-12-04 第二轮口径）。
-/// 各带 **2/3 血**（2026-12-07 用户改口径，原为 1/4）+ 本体第一个遗物 + **一种**四色 buff（第 1~4 个 = 喜 / 怒 / 哀 / 乐）。
+/// 各带 **1/6 血**（2026-12-10 用户改数值：未强化 1/6，火堆每份 +1 档到 2/3；此前是固定 2/3）+ 本体第一个遗物
+/// + **一种**四色 buff（第 1~4 个 = 喜 / 怒 / 哀 / 乐）。
 /// 召唤后会给本体挂【分身守卫】（替本体吃一半攻击伤害，与战神同款）。
 /// **每次触发（召唤 / 重复复活）都给这些分身各补 1 层【无实体】**（2026-12-05 用户口径：
 /// 分身被多段攻击两下就没，本体也会被连击补刀 ⇒ 触发时本体与分身一起上无实体）。
@@ -270,7 +271,9 @@ internal static class FourElementsCloneFactory
         }
 
         int spawned = 0;
-        int hp = FourElementsPolicy.ResolveCloneHp(owner.Creature.MaxHp);
+        int shares = ResolveAttributeShares(owner);
+        int baseHp = FourElementsPolicy.ResolveCloneHp(owner.Creature.MaxHp);
+        int hp = FourElementsPolicy.ResolveCloneHp(owner.Creature.MaxHp, shares);
         try
         {
             EnsureCombatLedger(state);
@@ -294,7 +297,8 @@ internal static class FourElementsCloneFactory
 
             LocalMultiControlLogger.Info(
                 $"{tag} 开始爆分身: owner={owner.NetId}, 份数={spawnCount}/{FourElementsPolicy.CloneCount}, "
-                + $"2/3 血={hp}（本体上限={owner.Creature.MaxHp}）, "
+                + $"基础血={baseHp}（本体上限={owner.Creature.MaxHp}）, 实际血={hp}, "
+                + $"属性份={shares}/{FourElementsPolicy.MaxAttributeShares}, "
                 + $"已有分身={_clones.Count}/{FourElementsPolicy.MaxCombatClones}, "
                 + $"本体第一个遗物={DescribeFirstRelic(owner)}");
 
@@ -714,6 +718,105 @@ internal static class FourElementsCloneFactory
         catch
         {
             return "（读取失败）";
+        }
+    }
+
+    /// <summary>
+    /// 本体**共享属性池**的当前份数（没有遗物 / 读取失败 = 0）。火堆【听元首演讲】给这个池 +1。
+    /// </summary>
+    internal static int ResolveAttributeShares(Player? owner)
+    {
+        if (owner == null)
+        {
+            return 0;
+        }
+
+        try
+        {
+            LocalWakuuFourElementsRelic? relic = owner.Relics
+                .OfType<LocalWakuuFourElementsRelic>()
+                .FirstOrDefault();
+            return relic?.AttributeShares ?? 0;
+        }
+        catch (Exception exception)
+        {
+            LocalMultiControlLogger.Warn(
+                $"[四权之神] 读取属性份数失败（按 0 处理）: owner={owner.NetId}, {exception.Message}");
+            return 0;
+        }
+    }
+
+    /// <summary>
+    /// **战后回馈**（2026-12-09 用户拍板）：战斗结束、发奖之前，按每个本体名下**存活分身**的剩余生命之和
+    /// × 50% 给本体回血。
+    ///
+    /// 口径：
+    /// <list type="bullet">
+    /// <item>只算**活着**的分身（死亡的分身不贡献）；全灭 ⇒ 0 回馈；</item>
+    /// <item>回血走 `CreatureCmd.Heal`（它自带"不超过缺失生命"的截断，原版明确支持战斗外调用）；</item>
+    /// <item>不按伤害占比 —— 瓦库托管打得不好时那等于惩罚玩家（用户 2026-12-09 明确否掉）。</item>
+    /// </list>
+    /// ⚠ 必须在 <see cref="CleanupCombat"/> **之前**调用：清理会把登记清空、分身摘出战斗，
+    /// 之后就再也测不到剩余血量了。
+    /// </summary>
+    internal static void SettleRemainingHpReward(CombatState? state, string tag)
+    {
+        if (!LocalWakuuAutopilotConfig.FourElements || state == null || _clones.Count == 0)
+        {
+            return;
+        }
+
+        foreach (ulong ownerNetId in _clones.Select((registration) => registration.OwnerNetId).Distinct().ToList())
+        {
+            List<Registration> mine = _clones
+                .Where((registration) => registration.OwnerNetId == ownerNetId)
+                .ToList();
+
+            int alive = 0;
+            int remainingHpSum = 0;
+            foreach (Registration registration in mine)
+            {
+                Creature? creature = registration.Player.Creature;
+                if (creature == null || !creature.IsAlive)
+                {
+                    continue;
+                }
+
+                alive++;
+                remainingHpSum += Math.Max(0, creature.CurrentHp);
+            }
+
+            int reward = FourElementsPolicy.ResolveCombatReward(remainingHpSum);
+            Player? owner = state.Players.FirstOrDefault((player) => player.NetId == ownerNetId);
+            Creature? ownerCreature = owner?.Creature;
+            if (reward <= 0 || ownerCreature == null || !ownerCreature.IsAlive)
+            {
+                LocalMultiControlLogger.Info(
+                    $"{tag} 战后回馈：本次没有回馈: owner={ownerNetId}, 存活分身={alive}/{mine.Count}, "
+                    + $"剩余血之和={remainingHpSum}, 回馈={reward}");
+                continue;
+            }
+
+            LocalMultiControlLogger.Info(
+                $"{tag} 战后回馈：按存活分身剩余血的 {FourElementsPolicy.CloneRemainingHpRewardPercent}% 回血: "
+                + $"owner={ownerNetId}, 存活分身={alive}/{mine.Count}, 剩余血之和={remainingHpSum}, "
+                + $"回馈={reward}, 回血前={ownerCreature.CurrentHp}/{ownerCreature.MaxHp}");
+            TaskHelper.RunSafely(HealOwnerAfterCombatAsync(ownerCreature, reward, tag));
+        }
+    }
+
+    private static async Task HealOwnerAfterCombatAsync(Creature creature, int amount, string tag)
+    {
+        try
+        {
+            await CreatureCmd.Heal(creature, amount);
+            LocalMultiControlLogger.Info(
+                $"{tag} 战后回馈已结算: hp={creature.CurrentHp}/{creature.MaxHp}");
+        }
+        catch (Exception exception)
+        {
+            LocalMultiControlLogger.Warn(
+                $"{tag} 战后回馈回血失败（已忽略，不影响奖励流程）: error={exception.Message}");
         }
     }
 

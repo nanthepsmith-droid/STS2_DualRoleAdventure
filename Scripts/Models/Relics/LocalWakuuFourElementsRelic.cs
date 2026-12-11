@@ -46,6 +46,8 @@ internal sealed class LocalWakuuFourElementsRelic : RelicModel
 {
     private int _charges = FourElementsPolicy.InitialCharges;
 
+    private int _attributeShares;
+
     public override RelicRarity Rarity => RelicRarity.Event;
 
     /// <summary>借原版【低语耳环】图标（本项目没有 PCK，正式美术待定；与其它自制遗物同一张图）。</summary>
@@ -68,6 +70,24 @@ internal sealed class LocalWakuuFourElementsRelic : RelicModel
             AssertMutable();
             _charges = Math.Max(0, value);
             InvokeDisplayAmountChanged();
+        }
+    }
+
+    /// <summary>
+    /// 分身**共享属性池**的份数（0~4，`[SavedProperty]` ⇒ 存档往返）。
+    ///
+    /// 2026-12-09 用户拍板：火堆【听元首演讲】+1 份、上限 4 份；**本体共享一个池**（不是每个分身各自一份），
+    /// 满 4 份时分身生命上限 = 本体原本的血上限（见 `FourElementsPolicy.ResolveCloneHp`）。
+    /// 遗物格子只显示计数（`ShowCounter` 只有一个数字），份数在休息处选项描述与日志里看。
+    /// </summary>
+    [SavedProperty]
+    public int AttributeShares
+    {
+        get => _attributeShares;
+        set
+        {
+            AssertMutable();
+            _attributeShares = Math.Clamp(value, 0, FourElementsPolicy.MaxAttributeShares);
         }
     }
 

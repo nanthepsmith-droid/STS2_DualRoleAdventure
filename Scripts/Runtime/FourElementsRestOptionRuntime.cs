@@ -10,13 +10,18 @@ using MegaCrit.Sts2.Core.Entities.RestSite;
 namespace LocalMultiControl.Scripts.Runtime;
 
 /// <summary>
-/// 休息处选项【逆光】的注入入口（原名【四权裂生】，2026-12-05 用户改名；照抄
-/// <c>HellwarSummonRuntime.TryInjectSplitSpiritOption</c> 的四条纪律）：
+/// 休息处选项的注入入口（照抄 <c>HellwarSummonRuntime.TryInjectSplitSpiritOption</c> 的四条纪律）：
 /// <list type="number">
 /// <item>只在本地多控单副本会话里注入；</item>
 /// <item>只给**真人席位**（瓦库 / 第三方席位不注入，否则会被 `LocalWakuuRestAutoChoice` 当第三方选项随机点掉）；</item>
-/// <item>只有持有【四权之神】且没到计数上限时才注入；</item>
+/// <item>只有持有【四权之神】且对应上限没满时才注入（两个选项各自判各自的）；</item>
 /// <item>图标必须在房间预加载**之前**注册（`LocalRestSiteOptionIcon.EnsureRegistered`）。</item>
+/// </list>
+///
+/// 2026-12-09 起有两个选项（各自独立，互不顶替）：
+/// <list type="bullet">
+/// <item>【逆光】（原名【四权裂生】）：死亡触发次数 +1（上限 3）；</item>
+/// <item>【听元首演讲】：分身共享属性池 +1 份（上限 4）。</item>
 /// </list>
 /// </summary>
 internal static class FourElementsRestOptionRuntime
@@ -44,13 +49,23 @@ internal static class FourElementsRestOptionRuntime
             return;
         }
 
-        if (options.Any((option) => option is FourElementsRestOption))
+        LocalWakuuFourElementsRelic? relic = player.Relics.OfType<LocalWakuuFourElementsRelic>().FirstOrDefault();
+        if (relic == null)
         {
             return;
         }
 
-        LocalWakuuFourElementsRelic? relic = player.Relics.OfType<LocalWakuuFourElementsRelic>().FirstOrDefault();
-        if (relic == null)
+        TryInjectChargeOption(player, relic, options);
+        TryInjectAttributeOption(player, relic, options);
+    }
+
+    /// <summary>【逆光】：死亡触发次数 +1（上限 3）。</summary>
+    private static void TryInjectChargeOption(
+        Player player,
+        LocalWakuuFourElementsRelic relic,
+        List<RestSiteOption> options)
+    {
+        if (options.Any((option) => option is FourElementsRestOption))
         {
             return;
         }
@@ -68,5 +83,31 @@ internal static class FourElementsRestOptionRuntime
         LocalMultiControlLogger.Info(
             $"[四权之神] 休息处已注入【逆光】选项（原名【四权裂生】）: owner={player.NetId}, "
             + $"charges={relic.Charges}/{FourElementsPolicy.MaxCharges}");
+    }
+
+    /// <summary>【听元首演讲】：分身共享属性池 +1 份（上限 4）。</summary>
+    private static void TryInjectAttributeOption(
+        Player player,
+        LocalWakuuFourElementsRelic relic,
+        List<RestSiteOption> options)
+    {
+        if (options.Any((option) => option is FourElementsAttributeRestOption))
+        {
+            return;
+        }
+
+        if (!FourElementsPolicy.CanGainRestShare(true, relic.AttributeShares))
+        {
+            LocalMultiControlLogger.Info(
+                $"[四权之神] 属性份数已满，休息处不注入【听元首演讲】: owner={player.NetId}, "
+                + $"shares={relic.AttributeShares}/{FourElementsPolicy.MaxAttributeShares}");
+            return;
+        }
+
+        FourElementsAttributeRestOption.EnsureIconRegistered();
+        options.Add(new FourElementsAttributeRestOption(player));
+        LocalMultiControlLogger.Info(
+            $"[四权之神] 休息处已注入【听元首演讲】选项: owner={player.NetId}, "
+            + $"shares={relic.AttributeShares}/{FourElementsPolicy.MaxAttributeShares}");
     }
 }

@@ -327,20 +327,24 @@ internal sealed partial class LocalWakuuConfigSubmenu : NSubmenu
                 + "每个分身有你的 2/3 生命上限、继承你的第一个遗物，各带一种四权之力（第 1~4 个 = 喜、怒、哀、乐："
                 + "喜每回合塞一张【喜悦】，怒造成与承受的伤害都翻倍，哀回合结束时把手牌里的一张变成【悲伤】，"
                 + "乐出现时获得【再生 4】），并且会替本体承受一半攻击伤害。每次复活都要在 心灵腐化 / 懒惰 / 衰朽 里"
-                + "选一个代价（同一场战斗不能重复选）。分身由瓦库托管、不占队伍席位、不拿战斗奖励，战斗结束就消失。"
-                + "计数初始 1、上限 3，休息处多出一条【逆光】选项可以 +1（用掉这次休息）。瓦库席位不发这件遗物。"
-                + "开关在下一局开局时生效。",
+                + "选一个代价（同一场战斗不能重复选）。分身由瓦库托管、不占队伍席位、不拿战斗奖励，战斗结束就消失；"
+                + "战斗结束时，存活的分身会按剩余生命的 1/4 回馈给你（给你回血）。"
+                + "计数初始 1、上限 3，休息处多出一条【逆光】选项可以 +1（用掉这次休息）；"
+                + "另有【听元首演讲】可以给分身共享的属性池 +1 份（上限 3 份；分身生命按 1/6 → 1/3 → 1/2 → 2/3 逐档提升）。"
+                + "瓦库席位不发这件遗物。开关在下一局开局时生效。",
                 "Off by default. When on, your human seats begin the run with the relic Four Elements The Great Enemy: when you are killed, "
                 + "spend 1 charge — return to 20% HP, gain 1【Intangible】, and, on this combat's first revival, split into clones "
                 + "(up to 12 in total — "
                 + "the player limit; not summoned if there is no free slot; only once per combat, and later revivals "
-                + "bring dead clones back to full HP). Each clone has 2/3 of your max HP, inherits "
+                + "bring dead clones back to full HP). Each clone has 1/6 of your max HP, inherits "
                 + "your first relic, and carries one of the four powers (clones 1~4 = Joy, Wrath, Sorrow, Music: Joy adds a"
                 + "【Joy】to hand each turn, Wrath deals and takes double damage, Sorrow transforms one card in hand into"
                 + "【Sadness】at end of turn, Music grants【Regen 4】on arrival), and clones absorb half of the attack damage "
                 + "you take. Every revival also costs one of Mind Rot / Sloth / Waste Away (cannot repeat one within the same "
                 + "combat). Clones are Vakuu-controlled, don't take a party slot, get no combat rewards, and vanish after "
-                + "combat. Charges start at 1, max 3; rest sites gain a Backlight option that adds 1 (uses up that rest). "
+                + "combat; at combat end, surviving clones heal you for a quarter of their remaining HP. Charges start at 1, max 3; "
+                + "rest sites gain a Backlight option that adds 1 (uses up that rest) and a Hear the President option that adds "
+                + "1 share to the clones' shared attribute pool (max 3 shares; clone HP steps 1/6 → 1/3 → 1/2 → 2/3). "
                 + "Vakuu seats don't get this relic. Takes effect at the start of the next run."),
             () => LocalWakuuAutopilotConfig.FourElements,
             value => LocalWakuuAutopilotConfig.TrySetAndSave("fourElements", value));

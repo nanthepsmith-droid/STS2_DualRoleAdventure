@@ -49,7 +49,8 @@ internal enum FourElementsCostKind
 ///   **同一场战斗里再次复活不能再选已经选过的代价**（3 个代价 ⇒ 一场最多 3 次复活）；</item>
 /// <item><b>分身</b> = 每场战斗**只召唤一次**；**之后的复活把已死的分身一并满血复活**；
 ///   分身总数**不超过玩家人数上限 12**（已满 / 只剩 N 个空位 ⇒ 不召唤 / 只补 N 个）；</item>
-/// <item><b>继承</b> = **血量（本体 2/3，2026-12-07 改口径）+ 第一个遗物**（不再继承力量/敏捷/能量/卡组 —— 卡组用角色初始卡组）；</item>
+/// <item><b>继承</b> = **血量（未强化 1/6，火堆每份 +1 档，满 3 份 2/3 —— 2026-12-10 改口径）+ 第一个遗物**
+///   （不再继承力量/敏捷/能量/卡组 —— 卡组用角色初始卡组）；</item>
 /// <item><b>四色 buff 固定一一对应</b>：第 1~4 个分身分别带 喜 / 怒 / 哀 / 乐（不再每个分身都带四种）；</item>
 /// <item><b>每次触发保命</b> = 本体与分身各上 1 层【无实体】（2026-12-05 用户口径：防止被多段攻击连击打死；
 ///   层数在敌方回合结束递减是原版设计，不补偿）。</item>
@@ -78,6 +79,27 @@ internal static class FourElementsPolicy
 
     /// <summary>火堆自定义选项一次增加的计数。</summary>
     internal const int RestChargeGain = 1;
+
+    /// <summary>
+    /// 火堆【听元首演讲】一次增加的**属性份数**（2026-12-09 拍板：本体共享一个池，每份 +1）。
+    /// 份数是对**本体所有分身**共享的成长池，不是每个分身各自一份。
+    /// </summary>
+    internal const int RestShareGain = 1;
+
+    /// <summary>
+    /// 属性份数上限（2026-12-10 用户改口径：**3 份**）—— 未强化 1/6 血，三次火堆强化后回到 2/3 血
+    /// （见 <see cref="CloneHpRatioSteps"/>）。原来"满 4 份 = 本体 100% 血上限"的补差距口径已废弃。
+    /// </summary>
+    internal const int MaxAttributeShares = 3;
+
+    /// <summary>
+    /// 战后回馈比例（%）：按**存活分身剩余生命之和**折算回血。
+    ///
+    /// 2026-12-09 用户拍板：按剩余血算，不按伤害占比 —— 瓦库托管打得不好，按伤害算等于惩罚玩家。
+    /// 2026-12-10 实机改数值：50% 太强（`剩余血之和=264 ⇒ 回馈 132`，复活后直接满血），**降到 25%**。
+    /// `CreatureCmd.Heal` 自带"不超过缺失生命"的截断，所以不会溢出。
+    /// </summary>
+    internal const int CloneRemainingHpRewardPercent = 25;
 
     /// <summary>【乐】的再生层数（用户 2026-12-04 口径：召唤时获得【再生 4】，不再每回合回 1 血）。</summary>
     internal const int RegenAmount = 4;
@@ -129,19 +151,26 @@ internal static class FourElementsPolicy
     };
 
     /// <summary>
-    /// 每个分身的血量 = 本体血上限的 **2/3**（向下取整，最少 1）。
+    /// 分身血量档位（2026-12-10 用户口径）：未强化 **1/6** → 1 份 **1/3** → 2 份 **1/2** → 3 份 **2/3**。
     ///
-    /// 2026-12-07 用户改口径：原来按 1/4 算（4 个分身加起来正好 = 本体），实机觉得分身太脆、被多段两下就没；
-    /// 改成 2/3 后单个分身能站住，四个分身的总血量明显超过本体（清怪 / 挡伤的价值才立得住）。
-    /// 分子分母写成常量，将来再调只改这里。
+    /// 历史：r457 直接把基础定成 2/3（当时觉得 1/4 太脆）；实机后发现"死亡触发白送 4 个 2/3 血分身"
+    /// 本身就太强，于是改回**成长曲线**：基础只有 1/6，靠火堆【听元首演讲】每份 +1 档，满 3 份才回到 2/3。
+    /// 用 (分子, 分母) 保持整数运算；改数值只改这张表（档数 = <see cref="MaxAttributeShares"/> + 1）。
     /// </summary>
-    internal const int CloneHpNumerator = 2;
+    internal static readonly (int Numerator, int Denominator)[] CloneHpRatioSteps =
+    {
+        (1, 6),
+        (1, 3),
+        (1, 2),
+        (2, 3),
+    };
 
-    /// <summary>见 <see cref="CloneHpNumerator"/>：分母 3。</summary>
-    internal const int CloneHpDenominator = 3;
-
-    internal static int ResolveCloneHp(int ownerMaxHp)
-        => Math.Max(1, ownerMaxHp * CloneHpNumerator / CloneHpDenominator);
+    internal static int ResolveCloneHp(int ownerMaxHp, int attributeShares = 0)
+    {
+        int index = Math.Clamp(attributeShares, 0, MaxAttributeShares);
+        (int numerator, int denominator) = CloneHpRatioSteps[index];
+        return Math.Max(1, (int)(((long)ownerMaxHp * numerator) / denominator));
+    }
 
     /// <summary>
     /// 死亡被拦下后本体回复的血量（= 血上限的 20%，最少 1）。
@@ -192,6 +221,17 @@ internal static class FourElementsPolicy
     internal static int ResolveChargeAfterRest(int currentCharges)
         => Math.Clamp(currentCharges + RestChargeGain, 0, MaxCharges);
 
+    /// <summary>火堆加属性份数（越过上限按上限收）。</summary>
+    internal static int ResolveShareAfterRest(int currentShares)
+        => Math.Clamp(currentShares + RestShareGain, 0, MaxAttributeShares);
+
+    /// <summary>
+    /// 战后回馈：存活分身剩余生命之和 × 50%（向下取整）。
+    /// 只算**活着**的分身（死亡的分身剩余 0，本来就不会进这个和）。
+    /// </summary>
+    internal static int ResolveCombatReward(int aliveClonesRemainingHpSum)
+        => Math.Max(0, aliveClonesRemainingHpSum) * CloneRemainingHpRewardPercent / 100;
+
     /// <summary>
     /// 死亡拦截的完整判据：功能开着 + 在战斗里 + 死的是遗物主人 + 还有计数。
     /// 任一不满足 => 交还原版死亡流程（<c>ShouldDieLate</c> 返回 true）。
@@ -202,6 +242,10 @@ internal static class FourElementsPolicy
     /// <summary>火堆选项是否可用（功能开着且没到上限）。</summary>
     internal static bool CanGainRestCharge(bool featureEnabled, int charges)
         => featureEnabled && charges < MaxCharges;
+
+    /// <summary>火堆【听元首演讲】是否可用（功能开着且属性份数没到上限）。</summary>
+    internal static bool CanGainRestShare(bool featureEnabled, int shares)
+        => featureEnabled && shares < MaxAttributeShares;
 
     /// <summary>【喜】是否还能塞牌（手牌已满就不塞，避免挤掉/丢弃别的手牌）。</summary>
     internal static bool ShouldAddJoy(int handCount) => handCount + JoyPerTurn <= HandLimit;

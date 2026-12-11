@@ -6,28 +6,12 @@ namespace LocalMultiControl.Tests;
 
 /// <summary>
 /// 「四权之神」（2026-12-04 用户拍板：只实装"死亡爆 4 个分身"）纯逻辑用例：
-/// 分身血量（2026-12-07 起 = 本体 2/3）/ 保命回血 / 计数上限 / 死亡拦截判据 / 【喜】手牌上限 /
-/// 【哀】选牌（Transform 档取最平庸的一张）。
+/// 分身血量（2026-12-10 起 = 1/6 → 1/3 → 1/2 → 2/3 成长）/ 战后回馈（1/4）/ 保命回血 / 计数上限 /
+/// 死亡拦截判据 / 【喜】手牌上限 / 【哀】选牌（Transform 档取最平庸的一张）。
 /// </summary>
 [TestFixture]
 public class FourElementsPolicyTests
 {
-    [Test]
-    public void 分身血量是本体三分之二且最少一点()
-    {
-        Assert.Multiple(() =>
-        {
-            Assert.That(FourElementsPolicy.CloneHpNumerator, Is.EqualTo(2), "2026-12-07 用户改口径：原来是 1/4");
-            Assert.That(FourElementsPolicy.CloneHpDenominator, Is.EqualTo(3));
-            Assert.That(FourElementsPolicy.ResolveCloneHp(80), Is.EqualTo(53), "80*2/3=53.3 向下取整");
-            Assert.That(FourElementsPolicy.ResolveCloneHp(81), Is.EqualTo(54));
-            Assert.That(FourElementsPolicy.ResolveCloneHp(3), Is.EqualTo(2));
-            Assert.That(FourElementsPolicy.ResolveCloneHp(2), Is.EqualTo(1), "2*2/3=1.33 向下取整");
-            Assert.That(FourElementsPolicy.ResolveCloneHp(1), Is.EqualTo(1), "最少 1 点（1*2/3=0）");
-            Assert.That(FourElementsPolicy.ResolveCloneHp(0), Is.EqualTo(1), "异常输入也收在 1");
-        });
-    }
-
     [Test]
     public void 保命回血是两成且最少一点()
     {
@@ -137,6 +121,57 @@ public class FourElementsPolicyTests
             Assert.That(FourElementsPolicy.CanGainRestCharge(true, 3), Is.False);
             Assert.That(FourElementsPolicy.CanGainRestCharge(false, 0), Is.False, "开关关着不注入");
             Assert.That(FourElementsPolicy.CanGainRestCharge(true, 2), Is.True);
+        });
+    }
+
+    [Test]
+    public void 分身血量未强化六分之一满三份三分之二()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(FourElementsPolicy.MaxAttributeShares, Is.EqualTo(3), "2026-12-10 改口径：上限 4 → 3");
+            Assert.That(
+                FourElementsPolicy.CloneHpRatioSteps.Length,
+                Is.EqualTo(FourElementsPolicy.MaxAttributeShares + 1),
+                "档数必须等于份数上限 + 1（每份提一档）");
+            Assert.That(FourElementsPolicy.ResolveCloneHp(80, 0), Is.EqualTo(13), "80*1/6=13.3 向下取整");
+            Assert.That(FourElementsPolicy.ResolveCloneHp(80, 1), Is.EqualTo(26), "80*1/3=26.6");
+            Assert.That(FourElementsPolicy.ResolveCloneHp(80, 2), Is.EqualTo(40));
+            Assert.That(FourElementsPolicy.ResolveCloneHp(80, 3), Is.EqualTo(53), "满 3 份 = 2/3");
+            Assert.That(FourElementsPolicy.ResolveCloneHp(80, 9), Is.EqualTo(53), "越界按上限，不再冲到本体 100%");
+            Assert.That(FourElementsPolicy.ResolveCloneHp(80, -2), Is.EqualTo(13), "负数按 0 份算");
+            Assert.That(FourElementsPolicy.ResolveCloneHp(6, 0), Is.EqualTo(1), "6*1/6=1");
+            Assert.That(FourElementsPolicy.ResolveCloneHp(1, 0), Is.EqualTo(1), "最少 1 点");
+            Assert.That(FourElementsPolicy.ResolveCloneHp(0, 0), Is.EqualTo(1), "异常输入也收在 1");
+        });
+    }
+
+    [Test]
+    public void 休息处加属性份数按上限三收住()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(FourElementsPolicy.ResolveShareAfterRest(0), Is.EqualTo(1));
+            Assert.That(FourElementsPolicy.ResolveShareAfterRest(2), Is.EqualTo(3));
+            Assert.That(FourElementsPolicy.ResolveShareAfterRest(3), Is.EqualTo(3), "上限 3 份");
+            Assert.That(FourElementsPolicy.CanGainRestShare(true, 3), Is.False);
+            Assert.That(FourElementsPolicy.CanGainRestShare(false, 0), Is.False, "开关关着不注入");
+            Assert.That(FourElementsPolicy.CanGainRestShare(true, 2), Is.True);
+        });
+    }
+
+    [Test]
+    public void 战后回馈按存活分身剩余血的四分之一()
+    {
+        // 2026-12-10 实机改数值：50% → 25%（264 剩余血 ⇒ 132 回馈 = 复活后直接满血，太强）。
+        Assert.Multiple(() =>
+        {
+            Assert.That(FourElementsPolicy.CloneRemainingHpRewardPercent, Is.EqualTo(25));
+            Assert.That(FourElementsPolicy.ResolveCombatReward(0), Is.EqualTo(0), "全灭 / 没有分身");
+            Assert.That(FourElementsPolicy.ResolveCombatReward(3), Is.EqualTo(0), "向下取整");
+            Assert.That(FourElementsPolicy.ResolveCombatReward(264), Is.EqualTo(66), "实机那局的输入");
+            Assert.That(FourElementsPolicy.ResolveCombatReward(200), Is.EqualTo(50));
+            Assert.That(FourElementsPolicy.ResolveCombatReward(-5), Is.EqualTo(0), "异常输入不收成负数");
         });
     }
 

@@ -86,10 +86,13 @@ internal static class LocalWakuuFourElementsLocalization
             });
 
             string optionKeyPrefix = "OPTION_" + FourElementsRestOption.RestOptionId;
+            string attributeKeyPrefix = "OPTION_" + FourElementsAttributeRestOption.RestOptionId;
             locManager.GetTable(RestSiteTable).MergeWith(new Dictionary<string, string>
             {
                 [$"{optionKeyPrefix}.name"] = LocalModText.FourElementsRestOptionName,
                 [$"{optionKeyPrefix}.description"] = LocalModText.FourElementsRestOptionDescription,
+                [$"{attributeKeyPrefix}.name"] = LocalModText.FourElementsAttributeRestOptionName,
+                [$"{attributeKeyPrefix}.description"] = LocalModText.FourElementsAttributeRestOptionDescription,
             });
         }
         catch (Exception exception)

@@ -303,13 +303,15 @@ internal static class LocalModText
     /// </summary>
     public static string FourElementsRelicDescription => Select(
         "你被打死时消耗 1 次计数：回到 20% 生命、获得 1 层【无实体】，并分裂出分身"
-        + "（每场一次；之后的复活把已死的分身满血复活）。分身有你的 2/3 生命、继承你的第一个遗物、"
-        + "各带一种四权之力，并替你承受一半攻击伤害；每次复活还要在三种代价里选一个。"
+        + "（每场一次；之后的复活把已死的分身满血复活）。分身有你的 1/6 生命（火堆每份 +1 档，满 3 份 = 2/3）、"
+        + "继承你的第一个遗物、各带一种四权之力，并替你承受一半攻击伤害；"
+        + "战斗结束时，存活的分身会按剩余生命的 1/4 回馈给你。每次复活还要在三种代价里选一个。"
         + "详细规则见 设置 → 瓦库托管。",
         "When you are killed, spend 1 charge: heal to 20% HP, gain 1【Intangible】, and split into clones "
-        + "(once per combat; later revivals bring dead clones back to full HP). Clones have 2/3 of your max HP, "
-        + "inherit your first relic, carry one of the four powers, and absorb half of the attack damage you take. "
-        + "Each revival also costs one of three prices. See Settings → Vakuu for details.");
+        + "(once per combat; later revivals bring dead clones back to full HP). Clones have 1/6 of your max HP "
+        + "(each rest upgrade adds one step, 3 shares = 2/3), inherit your first relic, carry one of the four powers, "
+        + "and absorb half of the attack damage you take; at combat end, surviving clones give back a quarter of "
+        + "their remaining HP. Each revival also costs one of three prices. See Settings → Vakuu for details.");
 
     /// <summary>状态【分身守卫】（挂在本体身上、**不可见**）的名称（注入 powers 表，补键用）。</summary>
     public static string FourElementsCloneGuardPowerTitle => Select("分身守卫", "Clone Guard");
@@ -353,6 +355,21 @@ internal static class LocalModText
     public static string FourElementsRestOptionDescription => Select(
         "为【至今犹存的四权之神】+1 次死亡触发（当前 {Charges} / 上限 {Max}）。用掉这次休息。",
         "Add 1 death-trigger charge to【Four Elements The Great Enemy】(now {Charges} / max {Max}). Uses up this rest.");
+
+    /// <summary>
+    /// 休息处选项【听元首演讲】名称（2026-12-09：火堆给分身加属性，本体共享池。
+    /// 风味取自遗物风味里的"总统"梗）。
+    /// </summary>
+    public static string FourElementsAttributeRestOptionName => Select("听元首演讲", "Hear the President");
+
+    /// <summary>
+    /// 休息处选项【听元首演讲】描述（<c>{Shares}</c> / <c>{MaxShares}</c> 由选项用 <c>Add</c> 填充）。
+    /// </summary>
+    public static string FourElementsAttributeRestOptionDescription => Select(
+        "让【至今犹存的四权之神】的分身更强：分身生命上限提升一档（当前 {Shares} / {MaxShares} 份；"
+        + "1/6 → 1/3 → 1/2 → 2/3）。用掉这次休息。",
+        "Strengthen the clones of【Four Elements The Great Enemy】: raise clone max HP by one step "
+        + "(now {Shares} / {MaxShares}; 1/6 → 1/3 → 1/2 → 2/3). Uses up this rest.");
 
 
     /// <summary>【分裂精神】扣血档位按钮文案（不扣血 / 10% / 15% / 20%）。</summary>
