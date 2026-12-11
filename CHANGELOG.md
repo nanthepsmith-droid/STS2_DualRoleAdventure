@@ -4,6 +4,31 @@ Notable versions and key changes of `LocalMultiControl` / `DualRoleAdventure`. E
 
 ## [Unreleased]
 
+### 适配 / 修复（r460~r461；2026-12-11，游戏 0.115.0）
+
+- **支持游戏 0.115.0**：安装包结构不变，beta 载荷目录从 `lib\0.114.0` 换成 **`lib\0.115.0`**
+  （loader 按宿主版本挑一份，`lib\0.111.0` 不变）。
+- **修 3 处编译期改名**（0.115 改了签名/删了成员，不是玩法问题）：
+  `ModifyHpLostBeforeOsty` / `ModifyHpLostAfterOsty` 新增 `DamagePreviewTiming` 参数（【四权】分身守卫 /
+  【战灵】守卫 /【我挡】三处重写）；`ProgressState.NumberOfRuns` 删除 ⇒ `GetTotalNumberOfRuns()`
+  （新存档直连主机的路由补丁）；`MelodyCmd.PlayedThisTurn` 删除 ⇒ `HasMelody`（愚者战斗 UI 的可见性判断）。
+- **修【我挡】在 0.115 下"格挡白吃"**：0.115 的 `CreatureCmd.Damage` 会把伤害计算跑两遍
+  （预检 + `BeforeDamageReceived` 之后重算），而【我挡】要在重定向后替承伤者结算格挡 ⇒ 两遍都吃格挡、
+  真正掉血却按"格挡已空"算。现在只在**实结算那一遍**吃格挡；伤害预览也不再吃格挡。
+  锚点 `我挡承伤已结算`（`转移 / 格挡吃 / 实掉`）、`我挡：预检/预览遍不动格挡`。
+- **修离开商店后的黑屏（0.115 回归）**：0.115 新增 `RunManager.ExitRoom → 当前房间.BeforeExit`，
+  商店那条会**等所有玩家离店**；本地多控的假席位永远不会发离店消息 ⇒ 选下一个节点时转场永远停在黑幕上
+  （只有本 mod 的注入 UI 还可见可点）。本地多控下跳过这次等待（同机多席位天然瞬间离场）。
+  锚点 `[商店离店] … 跳过等全员离店`。
+- **修"放弃多人局"时这一局不进战绩 / 不计败场（0.115 回归）**：0.115 的
+  `AscensionHelper.GetDreadStreak(存档)` 按平台账号 id 找玩家，本地多控伪造的席位找不到 ⇒ 抛异常被吞，
+  同一段里的进度更新与战绩写入都没跑。本地多控下按 0 记 Dread 连胜。锚点 `[退局] 本地多控：存档里没有平台本地玩家`。
+- 工具：`game_update_prep -Snapshot` 归档现在同时写 `data_sts2_windows_x86_64\` 布局
+  （只拷根目录会让双载荷构建报 5383 个 CS0246）；`build_dual` / `build_all_mods` / `release_build`
+  的 beta 目录改为 0.115.0。
+- 实机（`2026-12-11-r461`）：`INIT_OK`、`patched 26/26 + 25/25`、3 次商店离店全部正常转场、
+  `turn loop died` 0、`ObjectDisposedException` 0。
+
 ### 新增 / 改进（r458~r459；2026-12-09~10）
 
 - **【四权之神】战后回馈**：战斗结束、发奖之前，按每个本体名下**存活分身剩余生命之和的 1/4** 给本体回血

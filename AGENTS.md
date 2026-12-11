@@ -139,13 +139,13 @@ The mod set is **dynamic** — never hand-maintain a repo list in the script:
   No pck export — this is a dll-only mod.（旧的 `copy_pck_to_game.ps1` 已删除，它会连带拷 json，见上。）
 - If the copy fails with *permission denied*, the game is running and holds the DLL lock; retry after it closes.
 
-### Dual-version packaging（正式版 0.111.x / beta 0.114.x，2026-11-17 起）
+### Dual-version packaging（正式版 0.111.x / beta 0.115.x，2026-11-17 起；0.115.0 自 2026-12-11 r460 起）
 
 - 形态 = **薄 loader + 每个分支一份完整载荷**（与生态里内容 mod 一致：HextechRunes / Koishi 都是 `lib\<版本>\` 多份 dll）：
   ```
   <slot>\<id>.dll                        ← loader（工程 `Loader\`，唯一被游戏加载的程序集）
   <slot>\lib\0.111.0\<id>.Payload.dll    ← 由 `stable/0.111` 代码线构建（git 1824cb5，支持 0.111 的最后代码点）
-  <slot>\lib\0.114.0\<id>.Payload.dll    ← 由 master（beta 线）构建（2026-11-25 起，此前是 0.113.0）
+  <slot>\lib\0.115.0\<id>.Payload.dll    ← 由 master（beta 线）构建（2026-12-11 起，此前是 0.114.0）
   ```
 - 主工程（= beta 载荷）**必须对着 beta 程序集编**（切到正式版后默认 `Sts2Dir` 是 0.111 ⇒ 编不过）：
   `build_all_mods.ps1` 自动设 `$env:STS2_DIR=<MainBetaGameDir>`；手动构建时自己设。
@@ -218,6 +218,8 @@ dotnet build LocalMultiControl.csproj -c Release    # 4) 编译错误 = 成员�
   `Scripts/Tools/baselines/game-version-baseline.json` 要**随提交进 git**（更新前那笔）。
 - 旧 dll 归档在 `D:\Download\pain\game-archives\<version>\`（仓库外、不进 git）：需要 diff 新旧反编译树时
   拿它再跑一次 ilspycmd 即可。存档 zip 也在同目录（历史上更新/关内容 mod 曾把存档改名成 `*.VAL.corrupt`）。
+  手工归档时**必须**照游戏布局再放一份 `data_sts2_windows_x86_64\sts2.dll`（`-Snapshot` 现已自动做）——
+  只拷根目录会让 `build_dual.ps1` 报 5383 个 CS0246（2026-12-11 踩过）。
 - 版本号**只认 `<game>\release_info.json`**（`sts2.dll` 的 AssemblyVersion 恒为 `0.1.0.0`）。
 - 本机 ilspycmd 现为 **11.0.0.9375**（脚本 `-InstallIlspy` 的默认版本是 9.1.0.7988）；反编译失败时先换版本试。
 - 第三方 / `compat-mods` 侧：更新后开局跑一局，用
