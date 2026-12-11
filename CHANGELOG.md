@@ -4,7 +4,9 @@ Notable versions and key changes of `LocalMultiControl` / `DualRoleAdventure`. E
 
 ## [Unreleased]
 
-### 适配 / 修复（r460~r461；2026-12-11，游戏 0.115.0）
+## [1.50.3] - 2026-12-11
+
+### 适配 / 修复（r460~r462；2026-12-11，游戏 0.115.0）
 
 - **支持游戏 0.115.0**：安装包结构不变，beta 载荷目录从 `lib\0.114.0` 换成 **`lib\0.115.0`**
   （loader 按宿主版本挑一份，`lib\0.111.0` 不变）。
@@ -21,13 +23,20 @@ Notable versions and key changes of `LocalMultiControl` / `DualRoleAdventure`. E
   （只有本 mod 的注入 UI 还可见可点）。本地多控下跳过这次等待（同机多席位天然瞬间离场）。
   锚点 `[商店离店] … 跳过等全员离店`。
 - **修"放弃多人局"时这一局不进战绩 / 不计败场（0.115 回归）**：0.115 的
-  `AscensionHelper.GetDreadStreak(存档)` 按平台账号 id 找玩家，本地多控伪造的席位找不到 ⇒ 抛异常被吞，
-  同一段里的进度更新与战绩写入都没跑。本地多控下按 0 记 Dread 连胜。锚点 `[退局] 本地多控：存档里没有平台本地玩家`。
+  `AscensionHelper.GetDreadStreak(存档)` 按平台账号 id 找玩家，而本 mod 的回环服务把平台报成
+  `PlatformType.None`（占位本地玩家 id 恒为 1），席位却是本机 Steam id ⇒ **必然**找不到人并抛异常，
+  被外层 catch 吞成一条 ERROR，同一段里的进度更新与战绩写入都没跑。
+  现在认不到时改用主平台（Steam）的席位照常算 Dread 连胜（单局内放弃 / 主菜单放弃都覆盖），
+  两个平台都认不到才按 0 记。锚点 `[退局] 本地多控：存档平台认不到本地玩家`。
+  （r461 首版把"本地多控会话已启用"当闸门，实测失效：主菜单点放弃时进局那次 `CleanUp` 已把会话关掉。）
 - 工具：`game_update_prep -Snapshot` 归档现在同时写 `data_sts2_windows_x86_64\` 布局
   （只拷根目录会让双载荷构建报 5383 个 CS0246）；`build_dual` / `build_all_mods` / `release_build`
   的 beta 目录改为 0.115.0。
 - 实机（`2026-12-11-r461`）：`INIT_OK`、`patched 26/26 + 25/25`、3 次商店离店全部正常转场、
   `turn loop died` 0、`ObjectDisposedException` 0。
+- 实机（`2026-12-11-r462`）：中途退局 → 主菜单「放弃多人局」走通 ——
+  `[退局] 本地多控：存档平台认不到本地玩家…streak=0` + `整局进度写入已校正本地玩家识别` +
+  `Created Run History entry!`（存档 `1796991889.run`），无 `Failed to upload run history/metrics`。
 
 ### 新增 / 改进（r458~r459；2026-12-09~10）
 

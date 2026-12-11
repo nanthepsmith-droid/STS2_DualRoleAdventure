@@ -1162,7 +1162,7 @@ public partial class Entry
     //   `await MerchantSynchronizer.WaitForAllPlayersLeaving()`，而本地多控的假席位永远不会发
     //   `ExitingMerchantRoomMessage` ⇒ `MoveToMapCoordAction` 卡在 `began executing` ⇒ 停在转场黑幕。
     //   修法 = `MerchantSynchronizerLeaveWaitPatch`（本地多控跳过等待）；锚点 `[商店离店]`。
-    private const string BuildMarker = "Revival v1.50.2 (game v0.115.0, marker=2026-12-11-r461)";
+    private const string BuildMarker = "Revival v1.50.3 (game v0.115.0, marker=2026-12-11-r462)";
 
     private static Harmony? _harmony;
 
