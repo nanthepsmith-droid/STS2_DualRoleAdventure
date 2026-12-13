@@ -323,6 +323,8 @@ internal static class LocalMultiControlRuntime
         HellwarSummonCombatRuntime.ResetForRun("RunManager.CleanUp");
         // 四权之神：退局兜底 —— 在册分身登记 / 在途生成标记一并复位。
         FourElementsCloneFactory.ResetRun("[四权之神]", "RunManager.CleanUp");
+        // 四权之神 · 血量召唤（方案 3）：退局兜底 —— 防重入与按钮探针缓存复位。
+        LocalWakuuFourElementsSummon.ResetForRun("RunManager.CleanUp");
         _wakuuAutoEndIssued.Clear();
         _allPlayersAutoEndedRounds.Clear();
         WakuuRoundSwitchLedger.Reset();

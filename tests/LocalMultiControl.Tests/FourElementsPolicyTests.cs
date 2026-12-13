@@ -176,6 +176,37 @@ public class FourElementsPolicyTests
     }
 
     [Test]
+    public void 血量召唤按当前血一半扣且至少留一点()
+    {
+        // 2026-12-12 用户拍板（方案 3）：成本 = 当前血 × 50%，向下取整，至少留 1 点，绝不自杀。
+        Assert.Multiple(() =>
+        {
+            Assert.That(FourElementsPolicy.ActiveSummonHpCostPercent, Is.EqualTo(50));
+            Assert.That(FourElementsPolicy.ResolveActiveSummonCost(80), Is.EqualTo(40), "满血 80 ⇒ 扣 40");
+            Assert.That(FourElementsPolicy.ResolveActiveSummonCost(81), Is.EqualTo(40), "向下取整");
+            Assert.That(FourElementsPolicy.ResolveActiveSummonCost(3), Is.EqualTo(1), "3 ⇒ 扣 1 剩 2");
+            Assert.That(FourElementsPolicy.ResolveActiveSummonCost(2), Is.EqualTo(1), "2 ⇒ 扣 1 剩 1");
+            Assert.That(FourElementsPolicy.ResolveActiveSummonCost(1), Is.EqualTo(0), "1 点血扣不出东西");
+            Assert.That(FourElementsPolicy.ResolveActiveSummonCost(0), Is.EqualTo(0), "异常输入不扣");
+            Assert.That(FourElementsPolicy.ResolveActiveSummonCost(-5), Is.EqualTo(0));
+        });
+    }
+
+    [Test]
+    public void 血量召唤每场一次且不消耗计数只判血量与开关()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(FourElementsPolicy.CanActiveSummon(true, true, false, 80), Is.True);
+            Assert.That(FourElementsPolicy.CanActiveSummon(false, true, false, 80), Is.False, "开关关着不显示");
+            Assert.That(FourElementsPolicy.CanActiveSummon(true, false, false, 80), Is.False, "战斗外不显示");
+            Assert.That(FourElementsPolicy.CanActiveSummon(true, true, true, 80), Is.False, "本场已召唤过");
+            Assert.That(FourElementsPolicy.CanActiveSummon(true, true, false, 1), Is.False, "1 点血扣不出成本");
+            Assert.That(FourElementsPolicy.CanActiveSummon(true, true, false, 2), Is.True, "2 点血还能扣 1 点");
+        });
+    }
+
+    [Test]
     public void 喜悦只在手牌有空位时塞()
     {
         Assert.Multiple(() =>

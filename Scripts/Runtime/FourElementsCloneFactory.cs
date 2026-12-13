@@ -248,8 +248,153 @@ internal static class FourElementsCloneFactory
         TaskHelper.RunSafely(SpawnClonesAsync(owner, tag));
     }
 
+    /// <summary>
+    /// 方案 3「血量召唤」：战斗内**主动**入口（战斗界面按钮点了之后走这里）。
+    ///
+    /// 口径（2026-12-12 用户拍板）：
+    /// <list type="bullet">
+    /// <item>成本 = **当前血量 × 50%**（向下取整，至少留 1 点，绝不自杀）；</item>
+    /// <item>**每场一次**，与死亡触发共用同一个"本场已召唤"标记；</item>
+    /// <item>**不消耗**遗物计数（计数只给死亡触发）；</item>
+    /// <item>召唤出来的是同一批分身（含四色 buff / 分身守卫 / 战后 25% 剩余血回馈；生命仍按火堆份数曲线）；</item>
+    /// <item>一个都没召出来（栏位已满 / 生成失败）⇒ **把血退回去**，不让玩家白付。</item>
+    /// </list>
+    /// </summary>
+    internal static async Task<int> SummonActivelyAsync(Player owner, string tag)
+    {
+        if (!LocalWakuuAutopilotConfig.FourElements || owner?.Creature == null)
+        {
+            return 0;
+        }
+
+        CombatState? state = owner.Creature.CombatState as CombatState;
+        if (state == null || !(CombatManager.Instance?.IsInProgress ?? false))
+        {
+            LocalMultiControlLogger.Info($"{tag} 血量召唤跳过（不在战斗内）: owner={owner.NetId}");
+            return 0;
+        }
+
+        if (!owner.Creature.IsAlive)
+        {
+            LocalMultiControlLogger.Info($"{tag} 血量召唤跳过（本体已死）: owner={owner.NetId}");
+            return 0;
+        }
+
+        if (_spawningOwners.Contains(owner.NetId))
+        {
+            LocalMultiControlLogger.Info($"{tag} 血量召唤忽略（上一次召唤还在进行中）: owner={owner.NetId}");
+            return 0;
+        }
+
+        if (HasSpawnAttemptedThisCombat(state, owner.NetId))
+        {
+            LocalMultiControlLogger.Info(
+                $"{tag} 血量召唤跳过（本场战斗已经召唤过分身；再触发只复活已死分身）: owner={owner.NetId}");
+            return 0;
+        }
+
+        // 先看栏位：满了就别扣血（死亡触发是先扣计数再看栏位，主动入口反过来对玩家更友好）。
+        if (FourElementsPolicy.ResolveSpawnCount(_clones.Count) <= 0)
+        {
+            LocalMultiControlLogger.Info(
+                $"{tag} 血量召唤跳过（分身栏位已满，不扣血）: owner={owner.NetId}, "
+                + $"在册分身={_clones.Count}/{FourElementsPolicy.MaxCombatClones}");
+            return 0;
+        }
+
+        int before = owner.Creature.CurrentHp;
+        int cost = FourElementsPolicy.ResolveActiveSummonCost(before);
+        if (cost <= 0)
+        {
+            LocalMultiControlLogger.Info(
+                $"{tag} 血量召唤跳过（血量太低，扣不出成本）: owner={owner.NetId}, hp={before}/{owner.Creature.MaxHp}");
+            return 0;
+        }
+
+        owner.Creature.SetCurrentHpInternal(before - cost);
+        LocalMultiControlLogger.Info(
+            $"{tag} 血量召唤：主动扣血 {cost}（当前血量的 {FourElementsPolicy.ActiveSummonHpCostPercent}%，至少留 1）: "
+            + $"owner={owner.NetId}, hp {before} -> {owner.Creature.CurrentHp}/{owner.Creature.MaxHp}, "
+            + $"不消耗遗物计数（剩余恢复次数={DescribeCharges(owner)}）");
+
+        // 与死亡触发共用"本场已召唤"标记；先记下再召唤（SpawnClonesAsync 的复活分支已用 spawnNewClones 显式绕过）。
+        EnsureCombatLedger(state);
+        _spawnAttemptedOwners.Add(owner.NetId);
+
+        int spawned = await SpawnClonesAsync(owner, tag, spawnNewClones: true);
+        if (spawned <= 0)
+        {
+            // 一个都没出来（生成异常 / 栏位在等待期间被占）⇒ 退血，避免玩家白付。
+            try
+            {
+                await CreatureCmd.Heal(owner.Creature, cost);
+                LocalMultiControlLogger.Warn(
+                    $"{tag} 血量召唤没有召出任何分身 ⇒ 已退回 {cost} 点生命: owner={owner.NetId}, "
+                    + $"hp={owner.Creature.CurrentHp}/{owner.Creature.MaxHp}");
+            }
+            catch (Exception exception)
+            {
+                LocalMultiControlLogger.Warn(
+                    $"{tag} 血量召唤退血失败（已忽略）: owner={owner.NetId}, error={exception.Message}");
+            }
+        }
+
+        return spawned;
+    }
+
+    /// <summary>日志用：遗物剩余恢复次数（读取失败返回"?"）。</summary>
+    private static string DescribeCharges(Player owner)
+    {
+        try
+        {
+            LocalWakuuFourElementsRelic? relic = owner.Relics
+                .OfType<LocalWakuuFourElementsRelic>()
+                .FirstOrDefault();
+            return relic == null ? "（无遗物）" : relic.Charges.ToString();
+        }
+        catch
+        {
+            return "?";
+        }
+    }
+
+    /// <summary>
+    /// 主动召唤（方案 3）按钮的可见性判据（由战斗界面按钮的探针调用）。
+    /// 只做**便宜的闸门**，遗物/血量这类读取由调用方决定是否已经做到（这里的读取都很轻）。
+    /// </summary>
+    internal static bool ShouldShowActiveSummonButton(Player owner, CombatState? state)
+    {
+        if (owner?.Creature == null || state == null)
+        {
+            return false;
+        }
+
+        if (owner.Relics.All((relic) => relic is not LocalWakuuFourElementsRelic))
+        {
+            return false;
+        }
+
+        // 栏位已满 / 正在生成时不显示（点了也只会打一条"跳过"日志，不如干脆不露）。
+        if (FourElementsPolicy.ResolveSpawnCount(_clones.Count) <= 0 || _spawningOwners.Contains(owner.NetId))
+        {
+            return false;
+        }
+
+        bool inCombat = CombatManager.Instance?.IsInProgress ?? false;
+        bool alreadySummoned = HasSpawnAttemptedThisCombat(state, owner.NetId);
+        return FourElementsPolicy.CanActiveSummon(
+            LocalWakuuAutopilotConfig.FourElements,
+            inCombat,
+            alreadySummoned,
+            owner.Creature.CurrentHp);
+    }
+
     /// <summary>爆出分身（一次最多 4 个，受剩余空位限制）；返回实际生成的数量（失败只 WARN，不抛）。</summary>
-    internal static async Task<int> SpawnClonesAsync(Player owner, string tag)
+    /// <param name="spawnNewClones">
+    /// 方案 3 用：true = 即使"本场已召唤"也走**新建分身**分支（调用方已确认这是主动召唤的首次）；
+    /// false（默认，死亡触发路径）= 已召唤过就只复活已死分身。
+    /// </param>
+    internal static async Task<int> SpawnClonesAsync(Player owner, string tag, bool spawnNewClones = false)
     {
         if (!LocalWakuuAutopilotConfig.FourElements || owner?.Creature == null)
         {
@@ -280,7 +425,8 @@ internal static class FourElementsCloneFactory
 
             // 用户 2026-12-04 口径：**每场战斗只召唤一次分身**；但**再次复活时要把已死的分身一并复活**
             // （见 ReviveDeadClonesAsync）。分身总数不超过本 mod 的本地多控人数上限 12（只补剩余空位）。
-            if (_spawnAttemptedOwners.Contains(owner.NetId))
+            // 方案 3（主动召唤）会传 spawnNewClones:true 显式要求"新建"——它自己已经判过"本场没召唤过"。
+            if (!spawnNewClones && _spawnAttemptedOwners.Contains(owner.NetId))
             {
                 return await ReviveDeadClonesAsync(state, owner, tag);
             }

@@ -52,8 +52,8 @@ internal static class LocalModText
         "Local Dread run enabled: use +/- to set player count");
 
     public static string EnteredBlitzSelfCoopHint => Select(
-        "已进入本地多角色闪电战：按 +/- 调整人数",
-        "Local Blitz run enabled: use +/- to set player count");
+        "已进入本地多角色极速模式：按 +/- 调整人数",
+        "Local Blitz run enabled: use +/- to adjust player count.");
 
     public static string GhostHandsOn => Select(
         "队友手牌已显示（Ctrl+方向键 调整位置，F8 关闭）",
@@ -245,12 +245,9 @@ internal static class LocalModText
     /// 2026-12-05 用户要求**缩短**：具体规则（四档 / 两个大招 / 补计数口径）在设置页【瓦库托管 → 战灵召唤】里看。
     /// </summary>
     public static string HellwarEarringDescription => Select(
-        "休息处【分裂精神】为它增加计数；战斗中的每个回合开始可以花计数召唤战神（1 / 2 / 3 / 4 计数，"
-        + "12 计数还能开两个大招）。战斗结束后计数补满，【终极九连环】扣掉的计数上限不补。"
-        + "详细规则见 设置 → 瓦库托管。",
-        "Rest-site【Split Spirit】adds charges; at the start of each combat turn you may spend charges to summon a war god "
-        + "(1 / 2 / 3 / 4; with 12 you can also open the two ultimates). Charges refill after combat; "
-        + "the cap cut by【Ultimate Nine-Chain】is not refunded. See Settings → Vakuu for details.");
+        "消耗计数召唤战神和你并肩作战。计数会在战斗结束后补充回上限。可以在休息处使用【分裂精神】增加计数上限",
+        "Spend charges to summon War Gods to fight beside you. Charges refill to "
+        + "the cap after combat. Use [Split Spirit] at rest sites to raise the cap.");
 
     /// <summary>
     /// 遗物【地狱耳环】的风味文本（2026-10-09 用户指定，逐字取自《海虎》的旁白段）。
@@ -302,16 +299,12 @@ internal static class LocalModText
     /// 完整规则在设置页【瓦库托管 → 四权之神】里看；遗物描述不支持 Markdown，别用 `**`）。
     /// </summary>
     public static string FourElementsRelicDescription => Select(
-        "你被打死时消耗 1 次计数：回到 20% 生命、获得 1 层【无实体】，并分裂出分身"
-        + "（每场一次；之后的复活把已死的分身满血复活）。分身有你的 1/6 生命（火堆每份 +1 档，满 3 份 = 2/3）、"
-        + "继承你的第一个遗物、各带一种四权之力，并替你承受一半攻击伤害；"
-        + "战斗结束时，存活的分身会按剩余生命的 1/4 回馈给你。每次复活还要在三种代价里选一个。"
-        + "详细规则见 设置 → 瓦库托管。",
-        "When you are killed, spend 1 charge: heal to 20% HP, gain 1【Intangible】, and split into clones "
-        + "(once per combat; later revivals bring dead clones back to full HP). Clones have 1/6 of your max HP "
-        + "(each rest upgrade adds one step, 3 shares = 2/3), inherit your first relic, carry one of the four powers, "
-        + "and absorb half of the attack damage you take; at combat end, surviving clones give back a quarter of "
-        + "their remaining HP. Each revival also costs one of three prices. See Settings → Vakuu for details.");
+        "被打死后消耗1计数恢复20%血、获得1无实体、爆4个遗分体，但是要选1个代价。也可以不消耗计数点【血量召唤】消耗50%血直接召唤。战斗结束时遗分体还你1/4的血。",
+        "When killed, spend 1 charge to heal to 20% HP, gain 1 Intangible and split "
+        + "into 4 clones, but you must pay one of three prices. You can also press "
+        + "[Summon (HP)] to split by paying 50% of your current HP without spending "
+        + "a charge. At combat end, surviving clones return a quarter of their HP "
+        + "to you.");
 
     /// <summary>状态【分身守卫】（挂在本体身上、**不可见**）的名称（注入 powers 表，补键用）。</summary>
     public static string FourElementsCloneGuardPowerTitle => Select("分身守卫", "Clone Guard");
@@ -371,6 +364,12 @@ internal static class LocalModText
         "Strengthen the clones of【Four Elements The Great Enemy】: raise clone max HP by one step "
         + "(now {Shares} / {MaxShares}; 1/6 → 1/3 → 1/2 → 2/3). Uses up this rest.");
 
+
+    /// <summary>
+    /// 战斗界面「血量召唤」按钮文案（方案 3，2026-12-12）：主动扣当前血 50% 召唤分身。
+    /// 按钮宽度有限（140px），文案要短。
+    /// </summary>
+    public static string FourElementsSummonButtonName => Select("血量召唤", "Summon (HP)");
 
     /// <summary>【分裂精神】扣血档位按钮文案（不扣血 / 10% / 15% / 20%）。</summary>
     public static string HellwarSplitHpRatioLabel(string ratioKey)

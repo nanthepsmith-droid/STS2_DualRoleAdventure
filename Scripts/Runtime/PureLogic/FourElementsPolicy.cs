@@ -101,6 +101,15 @@ internal static class FourElementsPolicy
     /// </summary>
     internal const int CloneRemainingHpRewardPercent = 25;
 
+    /// <summary>
+    /// 方案 3「血量召唤」消耗当前生命的百分比（2026-12-12 用户拍板：**50%**）。
+    ///
+    /// 口径：扣的是**当前血量**（血越少扣得越少，残血时也能用），向下取整，且**至少留 1 点**——
+    /// 这是"主动入口"，不能让它变成一次自杀。与死亡触发的关系见 <see cref="CanActiveSummon"/>：
+    /// **不消耗遗物计数**，但和死亡触发共用"本场已召唤"标记（每场只能召唤一次分身）。
+    /// </summary>
+    internal const int ActiveSummonHpCostPercent = 50;
+
     /// <summary>【乐】的再生层数（用户 2026-12-04 口径：召唤时获得【再生 4】，不再每回合回 1 血）。</summary>
     internal const int RegenAmount = 4;
 
@@ -216,6 +225,45 @@ internal static class FourElementsPolicy
 
         return remaining;
     }
+
+    /// <summary>
+    /// 方案 3「血量召唤」：**主动**召唤一次要扣多少当前血。
+    ///
+    /// 规则（2026-12-12 用户拍板）：当前血 × 50%（向下取整），**最多扣到只剩 1 点**。
+    /// <list type="bullet">
+    /// <item>80/80 ⇒ 40（剩 40）；</item>
+    /// <item>3 ⇒ 1（剩 2）；</item>
+    /// <item>1 或更低 ⇒ 0（扣不出东西 ⇒ 由 <see cref="CanActiveSummon"/> 直接拦掉）。</item>
+    /// </list>
+    /// </summary>
+    internal static int ResolveActiveSummonCost(int currentHp)
+    {
+        if (currentHp <= 1)
+        {
+            return 0;
+        }
+
+        int cost = currentHp * ActiveSummonHpCostPercent / 100;
+        return Math.Clamp(cost, 0, currentHp - 1);
+    }
+
+    /// <summary>
+    /// 方案 3「血量召唤」是否可发动（按钮显隐 / 点击校验同一口径）：
+    /// 功能开着 + 在战斗里 + **本场还没召唤过分身** + 血量足够扣出 ≥1 点成本（至少留 1 血）。
+    ///
+    /// ⚠ "本场已召唤"与死亡触发**共用**同一个标记（用户 2026-12-12 口径）：
+    /// 先主动召唤 ⇒ 这场再被打死时只复活已死分身、不再爆新的；反之亦然。
+    /// 主动召唤**不消耗**遗物计数（计数只给死亡触发用）。
+    /// </summary>
+    internal static bool CanActiveSummon(
+        bool featureEnabled,
+        bool inCombat,
+        bool alreadySummonedThisCombat,
+        int currentHp)
+        => featureEnabled
+           && inCombat
+           && !alreadySummonedThisCombat
+           && ResolveActiveSummonCost(currentHp) > 0;
 
     /// <summary>火堆加计数（越过上限按上限收）。</summary>
     internal static int ResolveChargeAfterRest(int currentCharges)

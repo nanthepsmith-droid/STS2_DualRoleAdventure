@@ -82,6 +82,9 @@ internal static class LocalCombatSwitchButtons
     /// <summary>r364「强行结束回合」：条件显示的战斗内按钮（见 <see cref="LocalMultiControlRuntime.ShouldShowForceEndButton"/>）。</summary>
     private const string ForceEndButtonName = "LocalCombatForceEndButton";
 
+    /// <summary>2026-12-12「四权之神 · 血量召唤」：条件显示的战斗内按钮（见 <see cref="LocalWakuuFourElementsSummon"/>）。</summary>
+    private const string FourElementsSummonButtonName = "LocalCombatFourElementsSummonButton";
+
     private const string TrackerName = "LocalCombatSwitchTracker";
     private static readonly Vector2 PingShowPosRatio = new Vector2(1536f, 932f) / NGame.devResolution;
     private static readonly Vector2 EndTurnAnchorOffset = new Vector2(-28f, -42f);
@@ -97,6 +100,9 @@ internal static class LocalCombatSwitchButtons
 
     /// <summary>「强行结束回合」按钮位置（再往上叠一层，不跟切人钮 / 我们联合抢横向空间）。</summary>
     private static readonly Vector2 ForceEndButtonOffset = new Vector2(0f, -80f);
+
+    /// <summary>「血量召唤」按钮位置（再往上叠一层）。</summary>
+    private static readonly Vector2 FourElementsSummonButtonOffset = new Vector2(0f, -120f);
 
     public static void Ensure(NCombatUi combatUi)
     {
@@ -184,11 +190,30 @@ internal static class LocalCombatSwitchButtons
                 LocalMultiControlRuntime.RequestForceEndHostedTurns("combat-ui-force-end-button")));
         container.AddChild(forceEndButton);
 
+        // 2026-12-12「四权之神 · 血量召唤」（方案 3）：条件显示（持遗物 + 玩家回合 + 本场未召唤 + 血够扣）。
+        LocalSimpleTextButton summonButton = new LocalSimpleTextButton
+        {
+            Name = FourElementsSummonButtonName,
+            ButtonText = LocalModText.FourElementsSummonButtonName,
+            FocusMode = Control.FocusModeEnum.None,
+            FontSize = 18,
+            Size = new Vector2(140f, 32f),
+            CustomMinimumSize = new Vector2(140f, 32f),
+            Position = FourElementsSummonButtonOffset,
+            Visible = false
+        };
+        summonButton.Connect(
+            MegaCrit.Sts2.Core.Nodes.GodotExtensions.NClickableControl.SignalName.Released,
+            Callable.From<MegaCrit.Sts2.Core.Nodes.GodotExtensions.NClickableControl>((_) =>
+                LocalWakuuFourElementsSummon.OnButtonPressed()));
+        container.AddChild(summonButton);
+
         combatUi.AddChildSafely(container);
         EnsureTracker(combatUi);
         LocalMultiControlLogger.Info("战斗界面已创建 Ping 右侧上下切人按钮。");
         LocalMultiControlLogger.Info($"战斗界面已创建「{LocalModText.UniteButtonName}」按钮（按条件显示）。");
         LocalMultiControlLogger.Info($"战斗界面已创建「{LocalModText.ForceEndHostedButtonName}」按钮（按条件显示）。");
+        LocalMultiControlLogger.Info($"战斗界面已创建「{LocalModText.FourElementsSummonButtonName}」按钮（按条件显示）。");
     }
 
     private static void EnsureTracker(NCombatUi combatUi)
@@ -239,6 +264,13 @@ internal static class LocalCombatSwitchButtons
         if (forceEndButton != null)
         {
             forceEndButton.Visible = shouldShow && LocalMultiControlRuntime.ShouldShowForceEndButton();
+        }
+
+        // 2026-12-12「四权之神 · 血量召唤」：自己再判一层（开关 / 前台回合 / 持遗物 / 本场未召唤 / 血够扣）。
+        Control? summonButton = container.GetNodeOrNull<Control>(FourElementsSummonButtonName);
+        if (summonButton != null)
+        {
+            summonButton.Visible = shouldShow && LocalWakuuFourElementsSummon.ShouldShowButton();
         }
 
         if (!shouldShow)
