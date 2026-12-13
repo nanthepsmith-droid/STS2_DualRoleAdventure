@@ -985,7 +985,12 @@ public partial class Entry
     // r456（2026-12-07）回补：① 【瓦库的爹】风味改「老霸道了」/「whosyourdaddy」；
     //   ② 幽灵手牌 F8 开关并可改键（`ControlAction.ToggleGhostHands`，并进 `NGameInputPatch`）。
     //   （号位标签依赖 master 的光环伴生节点、四权分词血量属 beta 专属 ⇒ 均未回补。）
-    private const string BuildMarker = "Revival v1.47.43 (game v0.111.0, marker=2026-12-07-r457-stable)";
+    // r469（2026-12-13 回补，1.51 P2 可改键扩展）：战斗界面「强行结束回合」并入可改键
+    //   （`ControlAction.ForceEndTurn`，默认 **End**；F12 会撞 Steam 截图）；按下走
+    //   `RequestForceEndHostedTurns("hotkey:force-end-turn")`，出牌/选牌在飞时只弹提示不生效。
+    // r471（2026-12-13 回补）：改键按钮文字只停在「请按键…」—— Store 新增 `Changed` 事件，
+    //   捕获结束（成功 / Esc / 超时 / 冲突）与恢复默认时由设置页刷新回当前按键。
+    private const string BuildMarker = "Revival v1.47.44 (game v0.111.0, marker=2026-12-13-r471-stable)";
 
     private static Harmony? _harmony;
 

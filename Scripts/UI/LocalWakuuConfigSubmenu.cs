@@ -641,6 +641,16 @@ internal sealed partial class LocalWakuuConfigSubmenu : NSubmenu
             LocalModText.Select(
                 "默认 F8（局内外都生效）。幽灵手牌 = 屏幕角落镜像显示其他席位手牌的小窗，用来提前看到队友有什么牌。改键方式同上；Ctrl+方向键微调窗口位置不受这里影响。",
                 "Defaults to F8 (works in and out of a run). Ghost hands = a small mirror of the other seats' hands in a screen corner, so you can see what your teammates hold. Same rebinding flow; Ctrl+arrow nudging of the window position is unaffected.")));
+        column.AddChild(CreateHotkeyRow(
+            ControlAction.ForceEndTurn,
+            LocalModText.Select("快捷键：强行结束托管回合", "Hotkey: Force End Hosted Turns"),
+            LocalModText.Select(
+                "默认 End（只在局内生效；不用 F12 是因为 Steam 拿它截图）。等同战斗界面上的「强行结束回合」按钮：让托管席位（瓦库 / 战神）本回合停手，"
+                + "真人席位不受影响。出牌或选牌进行中按下只会提示、不会生效。改键方式同上。",
+                "Defaults to End (in runs only; F12 is left free because Steam uses it for "
+                + "screenshots). Same as the \"Force End\" button in combat: stops hosted seats "
+                + "(Vakuu / war gods) for this turn; human seats are untouched. While a card "
+                + "play or selection is in flight it only shows a notice. Same rebinding flow.")));
         AddToggleRow(column,
             LocalModText.Select("召唤物血量显示", "Summon HP Display"),
             LocalModText.Select(
@@ -1245,6 +1255,27 @@ internal sealed partial class LocalWakuuConfigSubmenu : NSubmenu
             LocalControlBindingsStore.BeginCapture(action);
             rebindButton.ButtonText = LocalModText.Select("请按键…（Esc 取消）", "Press a key… (Esc cancels)");
         }));
+
+        // 捕获结束（成功绑定 / Esc 取消 / 超时 / 冲突）后把文字刷新回当前按键。
+        // 2026-12-13 用户实机反馈：原来只有点击那一刻改成「请按键…」，之后一直停在那一句。
+        void RefreshHotkeyText()
+        {
+            if (!IsInstanceValid(rebindButton))
+            {
+                return;
+            }
+
+            bool capturingThis = LocalControlBindingsStore.IsCapturing
+                && LocalControlBindingsStore.PendingCaptureAction == action;
+            if (!capturingThis)
+            {
+                rebindButton.ButtonText = DescribeHotkey(action);
+            }
+        }
+
+        LocalControlBindingsStore.Changed += RefreshHotkeyText;
+        rebindButton.TreeExiting += () => LocalControlBindingsStore.Changed -= RefreshHotkeyText;
+
         buttons.AddChild(rebindButton);
 
         LocalSimpleTextButton resetButton = new()
@@ -1275,7 +1306,10 @@ internal sealed partial class LocalWakuuConfigSubmenu : NSubmenu
         return action switch
         {
             ControlAction.SwitchNext => LocalModText.Select("默认 Tab / ] / R / /", "Default Tab / ] / R / /"),
-            _ => LocalModText.Select("默认 Shift+Tab / [ / T", "Default Shift+Tab / [ / T"),
+            ControlAction.SwitchPrevious => LocalModText.Select("默认 Shift+Tab / [ / T", "Default Shift+Tab / [ / T"),
+            ControlAction.ToggleGhostHands => LocalModText.Select("默认 F8", "Default F8"),
+            ControlAction.ForceEndTurn => LocalModText.Select("默认 End", "Default End"),
+            _ => LocalModText.Select("未设置", "Not set"),
         };
     }
 

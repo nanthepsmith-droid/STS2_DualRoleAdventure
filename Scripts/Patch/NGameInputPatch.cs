@@ -52,6 +52,21 @@ internal static class NGameInputPatch
             return;
         }
 
+        // 强行结束托管回合（2026-12-13 §P2 可改键扩展）：战斗界面「强行结束回合」按钮的键盘等价物。
+        // 默认 End —— 原版只把 E 绑成结束回合、F1~F11 是调试键，End 全仓库无人占用；
+        // ⚠ 不能用 F12：Steam 默认拿它截图（2026-12-13 用户实机反馈）。
+        // 是否真的能结束由 `RequestForceEndHostedTurns` 的闸门判（出牌/选牌在飞会给出提示）。
+        bool isForceEndTurn = LocalControlBindingsStore.TryGetCustom(ControlAction.ForceEndTurn, out ControlKeyBinding forceEndBinding)
+            ? MatchesBinding(forceEndBinding, keyEvent, keycode, physicalKeycode)
+            : keycode == Key.End || physicalKeycode == Key.End;
+
+        if (isForceEndTurn && LocalSelfCoopContext.IsEnabled && RunManager.Instance.IsInProgress)
+        {
+            LocalMultiControlLogger.Info("检测到强行结束托管回合热键");
+            LocalMultiControlRuntime.RequestForceEndHostedTurns("hotkey:force-end-turn");
+            return;
+        }
+
         // Tab cycles forward, Shift+Tab cycles backward; legacy keys kept as aliases.
         bool isTab = keycode == Key.Tab || physicalKeycode == Key.Tab;
 
