@@ -3,7 +3,10 @@ using System.Collections.Generic;
 
 namespace LocalMultiControl.Scripts.Runtime;
 
-/// <summary>可改键的动作（2026-12-01 候选-5 的第一步：只做切人两个动作；2026-12-07 补上第三个别名动作）。</summary>
+/// <summary>
+/// 可改键的动作（2026-12-01 候选-5 的第一批：只做切人两个动作；2026-12-07 补上幽灵手牌；
+/// 2026-12-13 补上「强行结束托管回合」，对应 TODO.md §P2·可改键扩展）。
+/// </summary>
 internal enum ControlAction
 {
     /// <summary>切到下一个受控角色（原版默认 Tab / ] / R / /）。</summary>
@@ -14,6 +17,9 @@ internal enum ControlAction
 
     /// <summary>开关幽灵手牌（旧版写死 F8）。</summary>
     ToggleGhostHands,
+
+    /// <summary>强行结束托管席位（战神 / 瓦库形态）本回合 —— 战斗界面按钮的键盘等价物（默认 F12）。</summary>
+    ForceEndTurn,
 }
 
 /// <summary>
@@ -173,6 +179,7 @@ internal static class ControlBindingPolicy
             ControlAction.SwitchNext => "切到下一位",
             ControlAction.SwitchPrevious => "切到上一位",
             ControlAction.ToggleGhostHands => "开关幽灵手牌",
+            ControlAction.ForceEndTurn => "强行结束托管回合",
             _ => action.ToString(),
         };
     }

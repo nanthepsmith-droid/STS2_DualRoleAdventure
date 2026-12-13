@@ -1162,7 +1162,14 @@ public partial class Entry
     //   `await MerchantSynchronizer.WaitForAllPlayersLeaving()`，而本地多控的假席位永远不会发
     //   `ExitingMerchantRoomMessage` ⇒ `MoveToMapCoordAction` 卡在 `began executing` ⇒ 停在转场黑幕。
     //   修法 = `MerchantSynchronizerLeaveWaitPatch`（本地多控跳过等待）；锚点 `[商店离店]`。
-    private const string BuildMarker = "Revival v1.50.3 (game v0.115.0, marker=2026-12-12-r468)";
+    // r469（2026-12-13，1.51 P2 可改键扩展）：战斗界面「强行结束回合」登记成可改键动作
+    //   `ControlAction.ForceEndTurn`（与切人/幽灵手牌同一套 Store + 冲突检测），默认 **End**
+    //   （F12 会撞 Steam 截图，实机反馈后改；End 原版未占用）；按下走 `RequestForceEndHostedTurns("hotkey:force-end-turn")`，
+    //   出牌/选牌在飞时只弹提示不生效。设置页 → 其它设置 → 「快捷键：强行结束托管回合」。
+    // r471（2026-12-13 实机反馈）：改键按钮文字一直停在「请按键…（Esc 取消）」——
+    //   `LocalControlBindingsStore.Changed` 在捕获结束（成功 / Esc / 超时 / 冲突）与恢复默认时广播，
+    //   设置页那一行据此把文字刷新回当前按键。
+    private const string BuildMarker = "Revival v1.50.3 (game v0.115.0, marker=2026-12-13-r471)";
 
     private static Harmony? _harmony;
 

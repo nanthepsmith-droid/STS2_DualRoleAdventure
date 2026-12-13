@@ -71,4 +71,31 @@ public class ControlBindingPolicyTests
         var candidate = new ControlKeyBinding((int)'Q');
         Assert.That(ControlBindingPolicy.FindConflict(ControlAction.SwitchNext, in candidate, bindings), Is.Null);
     }
+
+    [Test]
+    public void 每个可改键动作都有中文说明()
+    {
+        // 新加动作忘了补 DescribeAction ⇒ 日志 / 提示里会出现英文枚举名（如 ForceEndTurn）。
+        foreach (ControlAction action in System.Enum.GetValues<ControlAction>())
+        {
+            Assert.That(
+                ControlBindingPolicy.DescribeAction(action),
+                Is.Not.EqualTo(action.ToString()),
+                $"{action} 缺少中文说明");
+        }
+    }
+
+    [Test]
+    public void 强行结束托管回合参与冲突检测()
+    {
+        var bindings = new Dictionary<ControlAction, ControlKeyBinding>
+        {
+            [ControlAction.ForceEndTurn] = new((int)'Q'),
+        };
+
+        var candidate = new ControlKeyBinding((int)'Q');
+        Assert.That(
+            ControlBindingPolicy.FindConflict(ControlAction.SwitchNext, in candidate, bindings),
+            Is.EqualTo(ControlAction.ForceEndTurn));
+    }
 }

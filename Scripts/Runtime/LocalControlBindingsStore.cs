@@ -30,6 +30,13 @@ internal static class LocalControlBindingsStore
 
     public static string ConfigFilePath => ProjectSettings.GlobalizePath(FileName);
 
+    /// <summary>
+    /// 绑定集或「等待按键」状态发生变化（成功绑定 / 恢复默认 / Esc 取消 / 超时）。
+    /// 设置页用它把按钮文字从「请按键…」刷新回当前按键 —— 2026-12-13 用户实机反馈：
+    /// 原来只有点击那一刻改了文字，捕获结束后按钮一直停在「请按键…（Esc 取消）」。
+    /// </summary>
+    public static event Action? Changed;
+
     /// <summary>是否正处在"等玩家按下一个键"的状态（此时按键会被吃掉，不触发切人）。</summary>
     public static bool IsCapturing => _pendingCapture.HasValue;
 
@@ -103,7 +110,13 @@ internal static class LocalControlBindingsStore
 
     public static void CancelCapture()
     {
+        if (_pendingCapture == null)
+        {
+            return;
+        }
+
         _pendingCapture = null;
+        NotifyChanged();
     }
 
     /// <summary>
@@ -122,6 +135,7 @@ internal static class LocalControlBindingsStore
         if (System.Environment.TickCount64 - _captureStartedMs > CaptureTimeoutMs)
         {
             _pendingCapture = null;
+            NotifyChanged();
             message = "改键已超时取消";
             LocalMultiControlLogger.Info("自定义快捷键：捕获超时，已自动取消");
             return true;
@@ -131,6 +145,7 @@ internal static class LocalControlBindingsStore
         if (key == (int)Key.Escape)
         {
             _pendingCapture = null;
+            NotifyChanged();
             message = "已取消改键";
             LocalMultiControlLogger.Info("自定义快捷键：玩家按 Esc 取消了本次改键");
             return true;
@@ -138,6 +153,7 @@ internal static class LocalControlBindingsStore
 
         if (!ControlBindingPolicy.TryCapture(key, shift, ctrl, alt, out ControlKeyBinding binding, out string reject))
         {
+            // 不退出捕获态：玩家可以再按一个合法的键（原来就是这个行为）。
             message = "这个键不能用作快捷键：" + reject;
             LocalMultiControlLogger.Warn($"自定义快捷键：拒绝绑定（{reject}）");
             return true;
@@ -147,6 +163,7 @@ internal static class LocalControlBindingsStore
         if (conflict is { } other)
         {
             _pendingCapture = null;
+            NotifyChanged();
             message = $"该组合已被「{ControlBindingPolicy.DescribeAction(other)}」占用";
             LocalMultiControlLogger.Warn($"自定义快捷键：冲突，{ControlBindingPolicy.DescribeAction(action)} 与 {ControlBindingPolicy.DescribeAction(other)} 都用这一组");
             return true;
@@ -245,6 +262,24 @@ internal static class LocalControlBindingsStore
         catch (Exception exception)
         {
             LocalMultiControlLogger.Warn($"自定义快捷键写入失败（本次改动只在内存生效）: {exception.Message}");
+        }
+        finally
+        {
+            // 写盘失败也要通知：绑定已在内存生效，界面文字必须跟上。
+            NotifyChanged();
+        }
+    }
+
+    /// <summary>广播「绑定 / 捕获态变化」，异常不外溢（界面刷新失败不能影响改键本身）。</summary>
+    private static void NotifyChanged()
+    {
+        try
+        {
+            Changed?.Invoke();
+        }
+        catch (Exception exception)
+        {
+            LocalMultiControlLogger.Warn($"自定义快捷键变化通知失败（界面可能不同步）: {exception.Message}");
         }
     }
 
