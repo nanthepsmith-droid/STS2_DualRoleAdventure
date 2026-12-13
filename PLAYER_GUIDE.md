@@ -308,7 +308,7 @@ The "Other settings" section at the end of the settings page (applies even witho
 - **Switch arrows (top bar)** (on): the ◀ button on each top-bar seat switches to it; turn it off to restore the player number (switching still works via `Tab` / numpad / right-click / the party panel).
 - **Summon HP display** and **seat status badge (Tainted / Sandpit)** (both on): show each seat's summon HP bars and own status stacks next to its top bar; display only.
 - **Seat number labels** (default ON): in combat every local seat's portrait gets a small badge above its head — `P3` = human seat 3, `B3` = Vakuu seat 3 (same numbering as the top bar's `Player 3` / `Bot 3`, not left-to-right portrait order). The seat you are controlling is gold, Vakuu seats pale cyan, other humans white. Temporary seats (War Gods / Four Elements clones) get none, and a seat's badge disappears when it dies or escapes.
-- **Rebindable hotkeys**: "Hotkey: Switch Next / Previous / Toggle Ghost Hands" — click "Rebind…" and press a key (`Esc` or 30s idle cancels; after rebinding only the new key works, "Reset" restores defaults). Numpad `1`~`12` are seat jumps and are not rebindable.
+- **Rebindable hotkeys**: "Hotkey: Switch Next / Previous / Toggle Ghost Hands / Force End Hosted Turns" — click "Rebind…" and press a key (`Esc` or 30s idle cancels; after rebinding only the new key works, "Reset" restores defaults). Numpad `1`~`12` are seat jumps and are not rebindable.
 - **Skip other players' turn-start draw animations** (off): with many players, only the character you are viewing plays the draw animation; the rest resolve instantly (data unchanged).
 
 ## During a run
@@ -320,9 +320,10 @@ The "Other settings" section at the end of the settings page (applies even witho
 - **Combat:** play each character's turn, switching freely; end turn per character. Enemy intent **damage numbers are recomputed for the character you are currently controlling** (matching what they will actually take; 300 ms cache).
 - **"Force End" button (combat)**: a button appears above the end-turn button **only while some hosted seat
   (Vakuu form / War God) still has cards to play and is not ready yet**. One click makes those hosted seats stop
-  for this turn and end their turns — useful when you cannot switch into them. Human-controlled seats are never
-  touched (they still use the vanilla end-turn button). While a card is being played or picked, the click only
-  shows a hint and does nothing (so it cannot cut a selection chain in half).
+  for this turn and end their turns — useful when you cannot switch into them. The default `End` key does the same
+  (rebindable in settings). Human-controlled seats are never touched (they still use the vanilla end-turn button).
+  While a card is being played or picked, the key/click only shows a hint and does nothing (so it cannot cut a
+  selection chain in half).
 - **Turn-start animations:** with many players, "Other settings" offers **"Skip other players' turn-start draw animations"** (on by default) —
   only the character you are viewing plays its draw animation, the rest resolve instantly (data is unaffected).
 - **Rewards:** loot is generated per character and shown as one combined list, each entry prefixed with its owner (e.g. `Player 2` / `Bot 3`). Claim with the matching character. **Clicking another seat's card/potion reward switches the foreground to that seat first**, so cards and potions cannot land in the wrong deck/slot (Vakuu's auto-claim does not switch).
@@ -358,6 +359,7 @@ Shows your backgrounded characters' hands behind and above your active hand, so 
 | numpad `1`~`9` `/` `*` `-` | during a run | jump to seat 1–12 (`/`=10, `*`=11, `-`=12; toggle in settings, on by default) |
 | `+` / `-` | lobby | change local character count (2–12) |
 | `F8` | combat | toggle ghost hands overlay (rebindable) |
+| `End` | combat | force-end hosted seats this turn (same as the "Force End" button; rebindable) |
 | `Ctrl+Arrows` (+`Shift`) | combat, overlay on | move ghost hands (fine steps with Shift) |
 | `Y` / `LT+Y` | character select, controller | toggle Vakuu for one / all characters |
 | `LT + D-pad` | character select, controller | count and edit-slot controls |
