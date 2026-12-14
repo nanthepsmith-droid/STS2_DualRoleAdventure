@@ -120,6 +120,9 @@ internal static class NPauseMenuRestartRoomPatch
     private static async Task RestartRoomAsync(NPauseMenu pauseMenu)
     {
         _isRestarting = true;
+        // r475（P3 SL）：从按下按钮那一刻起封住所有输入（含后面退回主菜单的旧链路），
+        // 免得"等写盘 ≤10s + 拆局 + 重建"这段时间里手一抖点进房间 / 打出一张牌。
+        LocalInputSwallowGuard.Begin("pause-restart-room");
         try
         {
             DisablePauseMenuButtons(pauseMenu);
@@ -160,6 +163,8 @@ internal static class NPauseMenuRestartRoomPatch
         finally
         {
             _isRestarting = false;
+            // 成功 / 失败 / 异常三条路径都在这里解闸（超时兜底在 guard 内部，双保险）。
+            LocalInputSwallowGuard.End("pause-restart-room-done");
         }
     }
 

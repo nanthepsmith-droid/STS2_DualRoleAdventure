@@ -1,6 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
+using LocalMultiControl.Scripts.Models.Relics;
+using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Multiplayer.Game;
 using MegaCrit.Sts2.Core.Nodes;
 using MegaCrit.Sts2.Core.Runs;
@@ -91,6 +94,8 @@ internal static class LocalInPlaceSaveLoader
             }
 
             LogSnapshot(Source, runManager, saveData);
+            // r475：四权之神计数 / 分身登记 / 临时席位的拆局前现场（回归 P1 的判读锚点）。
+            LogCarryOverState("拆局前");
             // —— 阶段 2：黑幕 → 拆局 → 一口气重建（中间不能有 await 之外的长空档，守卫 0.5s 轮询）
             await game.Transition.FadeOut();
             tornDown = true;
@@ -112,6 +117,8 @@ internal static class LocalInPlaceSaveLoader
             }
 
             LocalMultiControlLogger.Info($"原地读档完成: source={Source}, players={playerIds.Count}, wakuu={wakuuPlayerIds.Count}");
+            // r475：读档后的现场 —— 计数应回到存档点的值，分身登记 / 临时席位应为 0（回归 P1 证据）。
+            LogCarryOverState("读档后");
             return true;
         }
         catch (Exception exception)
@@ -165,6 +172,46 @@ internal static class LocalInPlaceSaveLoader
 
         LocalMultiControlLogger.Info($"原地读档：写盘已完成。 source={source}");
         return true;
+    }
+
+    /// <summary>
+    /// 四权之神计数 / 分身登记 / 临时席位的现场（r475，回归 P1 的判读锚点）。
+    ///
+    /// 读档会重放整局 ⇒ 要能一眼看出"计数是不是回到存档点的值""分身 / 战神席位有没有残留"：
+    /// <list type="bullet">
+    /// <item>拆局前：这些**本就存在**（计数 ≥1、可能还有在册分身）；</item>
+    /// <item>读档后：计数 = 存档点的值（≤ 拆局前），分身登记与临时席位必须是 <c>0</c>。</item>
+    /// </list>
+    /// </summary>
+    private static void LogCarryOverState(string phase)
+    {
+        try
+        {
+            RunState? runState = RunManager.Instance.DebugOnlyGetState();
+            List<string> relicParts = new();
+            if (runState != null)
+            {
+                foreach (Player player in runState.Players)
+                {
+                    LocalWakuuFourElementsRelic? relic =
+                        player.Relics.OfType<LocalWakuuFourElementsRelic>().FirstOrDefault();
+                    if (relic != null)
+                    {
+                        relicParts.Add($"{player.NetId}:charges={relic.Charges}/shares={relic.AttributeShares}");
+                    }
+                }
+            }
+
+            LocalMultiControlLogger.Info(
+                $"原地读档：{phase}现场快照: 四权之神=[{string.Join(",", relicParts)}], "
+                + $"分身登记={FourElementsCloneFactory.SpawnedClones.Count}, "
+                + $"临时席位={LocalSelfCoopContext.TemporarySeatIds.Count}, "
+                + $"局内玩家={runState?.Players.Count}");
+        }
+        catch (Exception exception)
+        {
+            LocalMultiControlLogger.Warn($"原地读档：{phase}现场快照记录失败（不影响流程）: {exception.Message}");
+        }
     }
 
     /// <summary>

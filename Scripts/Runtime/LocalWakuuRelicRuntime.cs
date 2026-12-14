@@ -648,13 +648,19 @@ internal static class LocalWakuuRelicRuntime
                 {
                     if (TryGetAutoplayUnsafeReason(combatState, player, out string unsafeReason))
                     {
-                        LocalMultiControlRuntime.RecordFlowBlockSignal(
-                            "autoplay_skipped_due_to_phase",
-                            unsafeReason,
-                            player.NetId,
-                            "wakuu-autoplay-loop",
-                            combatState.RoundNumber,
-                            dedupePerRoundPlayer: true);
+                        // r476：拆局 / 结算导致的不可出牌（局或战斗已经不在了）不算流程阻塞信号 ——
+                        // 否则原地读档拆局后，旧循环这一轮会往新会话的台账写一条，下一秒「进局复位自检」假正例。
+                        if (FlowBlockSignalPolicy.ShouldRecordAutoplaySkip(unsafeReason))
+                        {
+                            LocalMultiControlRuntime.RecordFlowBlockSignal(
+                                "autoplay_skipped_due_to_phase",
+                                unsafeReason,
+                                player.NetId,
+                                "wakuu-autoplay-loop",
+                                combatState.RoundNumber,
+                                dedupePerRoundPlayer: true);
+                        }
+
                         LocalMultiControlLogger.Warn(
                             $"瓦库自动出牌已熔断跳过本次执行: player={player.NetId}, round={combatState.RoundNumber}, reason={unsafeReason}, played={cardsPlayed}");
                         haltedByGuard = true;

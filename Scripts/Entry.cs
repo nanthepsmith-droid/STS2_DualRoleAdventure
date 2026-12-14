@@ -1191,7 +1191,21 @@ public partial class Entry
     //   ② 退回旧链路后**主菜单 BGM 一直压在本局上**：菜单音乐是 `NAudioManager` 独立播的，
     //      原版各"离开主菜单"入口都会 `StopMusic()`，我们直接建大厅读档绕过了它们 ⇒
     //      `EnterLoadedRunAsync` 在读档前统一 `NAudioManager.Instance?.StopMusic()`。
-    private const string BuildMarker = "Revival v1.50.3 (game v0.115.0, marker=2026-12-14-r474)";
+    // r475（2026-12-14，1.51 P3 第二版）：**读档期间严格吞输入** ——「重开本房 / 原地读档」整条链路
+    //   （等写盘 ≤10s + 拆局 + 重建）画面可能还在、暂停菜单刚被关掉，手一抖就能点进房间 / 打出一张牌；
+    //   r473~r474 只靠 `FadeOut` 黑幕兜着。现在三层闸门：
+    //   ① 全屏 `LocalInputSwallowGuard`（挂在 `NGame` 最后一个子节点上，`_input` 倒序先拿到 →
+    //     `SetInputAsHandled()`；`MouseFilter=Stop` 兜底；每帧挪回最后一个子节点，防 `LoadRun` 新节点插队；
+    //     **60s 超时自动解除 + WARN**，绝不允许把玩家永久锁死）；
+    //   ② 原版热键 `NHotkeyManager._UnhandledInput` 前缀闸门（手柄按键不走 GUI，只靠遮罩不确定）；
+    //   ③ 我们自己的 `NInputManager`（控制器 / LT 组合）与 `NGame._Input`（切人 / 强行结束回合 / 幽灵手牌 /
+    //     改键捕获）同一闸门跳过。
+    //   同轮补 P1 回归锚点：拆局前 / 读档后各打一条 `现场快照`（四权之神 charges/shares、分身登记、临时席位）。
+    // r476（2026-12-14，r475 局日志判读）：托管出牌熔断的「拆局类」原因（`run-not-in-progress` /
+    //   `combat-not-in-progress` / `combat-over-or-ending`）不再记进流程阻塞台账（纯逻辑 `FlowBlockSignalPolicy`）——
+    //   原地读档拆局后，旧局的瓦库出牌循环还会熔断一次，原来会往**刚清空**的台账写一条 ⇒
+    //   下一秒「进局复位自检」假报 `残留: flow-block-signals=1, flow-block-dedupe=1, flow-block-window=set`。
+    private const string BuildMarker = "Revival v1.50.3 (game v0.115.0, marker=2026-12-14-r476)";
 
     private static Harmony? _harmony;
 
