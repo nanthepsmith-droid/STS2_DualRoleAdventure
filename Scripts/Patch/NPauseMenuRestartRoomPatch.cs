@@ -126,9 +126,7 @@ internal static class NPauseMenuRestartRoomPatch
             LocalSelfCoopSaveTag.MarkCurrentProfile(
                 LocalSelfCoopContext.LocalPlayerIds.Take(LocalSelfCoopContext.DesiredLocalPlayerCount).ToList(),
                 LocalSelfCoopContext.GetWakuuPlayerIdsSnapshot());
-            LocalSelfCoopContext.Disable("pause-restart-room");
 
-            LocalMultiControlLogger.Info("收到 ESC 重启房间请求，准备回到主菜单并快速读档。");
             NGame? game = NGame.Instance;
             if (game == null)
             {
@@ -137,6 +135,16 @@ internal static class NPauseMenuRestartRoomPatch
                 return;
             }
 
+            // r473（P3 局内 SL 第一版）：先试**原地读档**（局内拆局重读，不经过主菜单）；
+            // 任何前置不成立 / 中途失败都落到下面那条旧链路，玩家感知与旧版一致（回主菜单再读档）。
+            LocalMultiControlLogger.Info("收到 ESC 重启房间请求：先尝试原地读档（不经过主菜单）。");
+            if (await LocalInPlaceSaveLoader.TryReloadInPlaceAsync())
+            {
+                return;
+            }
+
+            LocalMultiControlLogger.Warn("原地读档未完成，退回「回主菜单 + 快速读档」旧链路。");
+            LocalSelfCoopContext.Disable("pause-restart-room");
             await game.ReturnToMainMenu();
             bool loaded = await LocalQuickRestartLoader.TryLoadDirectlyAsync();
             if (!loaded)

@@ -8,6 +8,7 @@ using MegaCrit.Sts2.Core.Helpers;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Multiplayer.Game.Lobby;
 using MegaCrit.Sts2.Core.Nodes;
+using MegaCrit.Sts2.Core.Nodes.Audio;
 using MegaCrit.Sts2.Core.Runs;
 using MegaCrit.Sts2.Core.Saves;
 using MegaCrit.Sts2.Core.Saves.Runs;
@@ -50,17 +51,45 @@ internal static class LocalQuickRestartLoader
                 return false;
             }
 
-            LocalLoopbackHostGameService netService = new LocalLoopbackHostGameService(primaryPlayerId);
-            LocalSelfCoopContext.Enable(netService);
+            return await EnterLoadedRunAsync(saveData, primaryPlayerId, "quick-restart", playFadeOut: true);
+        }
+        catch (Exception exception)
+        {
+            LocalMultiControlLogger.Error($"ESC 快速重启直接读档失败: {exception}");
+            return false;
+        }
+    }
 
-            LoadRunLobby lobby = new LoadRunLobby(netService, NoopLoadRunLobbyListener.Instance, saveData);
-            lobby.AddLocalHostPlayer();
+    /// <summary>
+    /// 用**已经读好的存档**建局域网回环会话并进局（「回主菜单读档」与「原地读档」共用同一条链路）。
+    ///
+    /// 调用约定（两条链路都一样）：
+    /// 1. 读档窗口已开（`OpenLoadReplayWindow`）、席位快照已恢复（`UseSavedPlayerIds` / `UseSavedWakuuPlayerIds`）；
+    /// 2. `RunManager.State == null`（原版 `SetUpSavedMultiplayer` 会在 State 非空时直接抛）；
+    /// 3. 没有遗留的读档界面（本方法自己建 `LoadRunLobby`，不经过界面）。
+    /// </summary>
+    /// <param name="playFadeOut">
+    /// 自己播转场黑幕。原地读档在拆局之前已经 `FadeOut` 过，这里传 false（否则会二次淡出、多等 0.8 秒）。
+    /// </param>
+    internal static async Task<bool> EnterLoadedRunAsync(
+        SerializableRun saveData,
+        ulong primaryPlayerId,
+        string source,
+        bool playFadeOut)
+    {
+        LocalLoopbackHostGameService netService = new LocalLoopbackHostGameService(primaryPlayerId);
+        LocalSelfCoopContext.Enable(netService);
 
-            NGame game = NGame.Instance ?? throw new InvalidOperationException("NGame.Instance is null.");
-            game.RemoteCursorContainer.Initialize(lobby.InputSynchronizer, lobby.PlayerIds);
-            game.ReactionContainer.InitializeNetworking(netService);
+        LoadRunLobby lobby = new LoadRunLobby(netService, NoopLoadRunLobbyListener.Instance, saveData);
+        lobby.AddLocalHostPlayer();
 
-            // R3 B5 复核：按主席位 id 在存档里**查人**（lookup 型两两比较），不是身份判定 ⇒ 不走 `LocalSeatSource`。
+        NGame game = NGame.Instance ?? throw new InvalidOperationException("NGame.Instance is null.");
+        game.RemoteCursorContainer.Initialize(lobby.InputSynchronizer, lobby.PlayerIds);
+        game.ReactionContainer.InitializeNetworking(netService);
+
+        // R3 B5 复核：按主席位 id 在存档里**查人**（lookup 型两两比较），不是身份判定 ⇒ 不走 `LocalSeatSource`。
+        if (playFadeOut)
+        {
             SerializablePlayer localPlayer = saveData.Players.First((player) => player.NetId == primaryPlayerId);
             if (localPlayer.CharacterId != null)
             {
@@ -72,23 +101,23 @@ internal static class LocalQuickRestartLoader
             {
                 await game.Transition.FadeOut();
             }
+        }
 
-            RunState runState = RunState.FromSerializable(saveData);
-            await RunManager.Instance.SetUpSavedMultiplayer(runState, lobby);
-            await game.LoadRun(runState, saveData.PreFinishedRoom);
-            lobby.CleanUp(disconnectSession: false);
-            await game.Transition.FadeIn();
-            LocalMultiControlLogger.Info("ESC 快速重启已直接完成读档并进入游戏。");
-            return true;
-        }
-        catch (Exception exception)
-        {
-            LocalMultiControlLogger.Error($"ESC 快速重启直接读档失败: {exception}");
-            return false;
-        }
+        // r473（实机：重开本房后还响主菜单 BGM）：菜单音乐是 `NAudioManager` 独立播的，
+        // 原版每个"离开主菜单"的入口（继续游戏 / 角色选择 / 每日 / 自定义 …）都会自己 `StopMusic()`；
+        // 我们直接建大厅读档、绕过那些界面 ⇒ 必须自己停，否则菜单曲会一直压在本局之上。
+        NAudioManager.Instance?.StopMusic();
+
+        RunState runState = RunState.FromSerializable(saveData);
+        await RunManager.Instance.SetUpSavedMultiplayer(runState, lobby);
+        await game.LoadRun(runState, saveData.PreFinishedRoom);
+        lobby.CleanUp(disconnectSession: false);
+        await game.Transition.FadeIn();
+        LocalMultiControlLogger.Info($"{source}: 已直接完成读档并进入游戏。");
+        return true;
     }
 
-    private sealed class NoopLoadRunLobbyListener : ILoadRunLobbyListener
+    internal sealed class NoopLoadRunLobbyListener : ILoadRunLobbyListener
     {
         internal static readonly NoopLoadRunLobbyListener Instance = new NoopLoadRunLobbyListener();
 

@@ -274,7 +274,19 @@ internal static class LocalMultiControlRuntime
         Session.InitializeFromRunState(runState);
         if (Session.CurrentControlledPlayerId.HasValue)
         {
-            ApplyControlContext("run-launched");
+            // r473（原地读档）：此时**旧局的 UI 节点还在**（没有经过主菜单），个别刷新可能踩到上一局的
+            // 事件 / 商店 / 战斗节点。这一条只影响"进局那一刻的前台 UI 刷新"，不该把整个读档流程带崩
+            // （实机就是这里抛 `ArgumentOutOfRangeException` ⇒ 原地读档整条退回主菜单那一趟）。
+            // 首个房间由 `LoadIntoLatestMapCoord` 建好之后，切一次席位即可完整重建 UI。
+            try
+            {
+                ApplyControlContext("run-launched");
+            }
+            catch (Exception exception)
+            {
+                LocalMultiControlLogger.Warn(
+                    $"进局应用控制上下文失败（继续进局；切一次席位可重建前台 UI）: {exception}");
+            }
         }
         else
         {
@@ -3616,6 +3628,39 @@ internal static class LocalMultiControlRuntime
         }
     }
 
+    /// <summary>
+    /// 按**席位**在事件同步器里找这一席的事件实例（找不到 = null）。
+    ///
+    /// 为什么不用 `synchronizer.GetEventForPlayer`：它按 slot 索引 `_playerEvents`，而那个列表只在
+    /// `BeginEvent` 里填充；`RunManager.Launch` 的 postfix 早于它（r473 原地读档实机就在这里抛
+    /// `ArgumentOutOfRangeException`：新的 EventSynchronizer 还是空的，而 `NEventRoom.Instance`
+    /// 仍是旧节点）。按 Owner 找天然容忍"同步器还没准备事件"。
+    /// </summary>
+    private static EventModel? FindPlayerEvent(EventSynchronizer synchronizer, Player player)
+    {
+        try
+        {
+            foreach (EventModel item in synchronizer.Events)
+            {
+                if (item?.Owner == null)
+                {
+                    continue;
+                }
+
+                if (ReferenceEquals(item.Owner, player))
+                {
+                    return item;
+                }
+            }
+        }
+        catch (Exception exception)
+        {
+            LocalMultiControlLogger.Warn($"按席位查找事件实例失败（按无事件处理）: {exception.Message}");
+        }
+
+        return null;
+    }
+
     private static void RefreshEventRoomForControlledPlayer(ulong playerId)
     {
         if (LocalSelfCoopContext.UseSingleEventFlow)
@@ -3639,7 +3684,17 @@ internal static class LocalMultiControlRuntime
             return;
         }
 
-        EventModel targetEvent = synchronizer.GetEventForPlayer(player);
+        EventModel? targetEvent = FindPlayerEvent(synchronizer, player);
+
+        // r473（原地读档实机）：`RunManager.Launch` 的 postfix **早于** `NGame.LoadRun` 切换场景 ——
+        // `SetUpSavedMultiplayer` 已经建好新的 `EventSynchronizer`，但它的 `_playerEvents` 要等
+        // `BeginEvent` 才会填充；而此刻 `NEventRoom.Instance` 可能还是**上一次（上一局/读档前的）**节点。
+        // 旧实现直接 `GetEventForPlayer` 按 slot 索引空列表 ⇒ `ArgumentOutOfRangeException`（原地读档栽在这）。
+        // 找不到本席位的事件实例 ⇒ 说明现在没有可刷新的东西（真正的房间紧接着由 `LoadIntoLatestMapCoord` 建）。
+        if (targetEvent == null)
+        {
+            return;
+        }
 
         // 共享事件默认所有角色共用同一界面；但自定义布局的共享事件（如假商人）把商店库存
         // 绑定在“进房时前台角色”的事件实例上，不按角色重建的话，购买会扣错金币、遗物进错兜。

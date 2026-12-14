@@ -994,7 +994,12 @@ public partial class Entry
     //   牌堆已空时打出去什么都不结算 ⇒ 卡表 + 判据进纯逻辑 `WakuuPileSelectionPolicy`，
     //   与 `ResolveAutoplayHand`（候选集）+ `HasHostedPlayableCards`（收口/结束回合门）同源，
     //   锚点 `托管口径跳过空堆选牌`。（愚者射击牌/扎穿/主宰属 beta 专属 ⇒ 未回补。）
-    private const string BuildMarker = "Revival v1.47.45 (game v0.111.0, marker=2026-12-14-r472-stable)";
+    // r473（2026-12-14 回补，1.51 P3 第一版）：**原地读档** ——「重开本房」不再绕主菜单
+    //   （`FadeOut → RunManager.CleanUp() → 重建回环会话+LoadRunLobby → SetUpSavedMultiplayer → LoadRun`）；
+    //   前置判据 `InPlaceReloadPolicy`，拆局前等写盘 + 校验存档，失败交回旧链路（`LMC_INPLACE_RELOAD=0` 可强制旧路）。
+    // r474（2026-12-14 回补）：① 原地版 `Launch` postfix 的事件刷新改按 Owner 找实例（不再按 slot 索引空表）；
+    //   ② 读档前统一 `NAudioManager.StopMusic()`（菜单曲是独立播放器，原版各入口自己停，我们直接建大厅绕过了）。
+    private const string BuildMarker = "Revival v1.47.46 (game v0.111.0, marker=2026-12-14-r474-stable)";
 
     private static Harmony? _harmony;
 
