@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
@@ -990,7 +990,11 @@ public partial class Entry
     //   `RequestForceEndHostedTurns("hotkey:force-end-turn")`，出牌/选牌在飞时只弹提示不生效。
     // r471（2026-12-13 回补）：改键按钮文字只停在「请按键…」—— Store 新增 `Changed` 事件，
     //   捕获结束（成功 / Esc / 超时 / 冲突）与恢复默认时由设置页刷新回当前按键。
-    private const string BuildMarker = "Revival v1.47.44 (game v0.111.0, marker=2026-12-13-r471-stable)";
+    // r472（2026-12-14 回补，1.51 P2「托管少打选空堆的牌」）：【降灵】这类"从指定牌堆选牌"的牌在
+    //   牌堆已空时打出去什么都不结算 ⇒ 卡表 + 判据进纯逻辑 `WakuuPileSelectionPolicy`，
+    //   与 `ResolveAutoplayHand`（候选集）+ `HasHostedPlayableCards`（收口/结束回合门）同源，
+    //   锚点 `托管口径跳过空堆选牌`。（愚者射击牌/扎穿/主宰属 beta 专属 ⇒ 未回补。）
+    private const string BuildMarker = "Revival v1.47.45 (game v0.111.0, marker=2026-12-14-r472-stable)";
 
     private static Harmony? _harmony;
 

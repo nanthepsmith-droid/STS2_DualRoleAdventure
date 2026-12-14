@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using MegaCrit.Sts2.Core.Combat;
 using MegaCrit.Sts2.Core.Entities.Cards;
@@ -320,6 +320,125 @@ internal static class WakuuCardValue
         }
 
         return sawAny;
+    }
+
+    // ------------------------------------------------------------------
+    // 空堆选牌：从指定牌堆选牌、而该堆此刻没有可选的牌
+    // ------------------------------------------------------------------
+
+    /// <summary>
+    /// 这张牌是不是"**从指定牌堆选牌，而该堆此刻没有可选的牌**"（2026-12-13 r471 局登记）。
+    /// 打出去只会白花 1 费 + 1 张牌（【降灵】抽牌堆空时仍按 `score=60` 打出，选牌返回空集合）。
+    ///
+    /// 判据本体（卡表 + 空堆判断 + 锚点文案）在纯逻辑 <see cref="WakuuPileSelectionPolicy"/>；
+    /// 这里只负责读游戏信号（`PileType.Draw/Discard` 的牌数、`CardType` 过滤、队友牌堆）。
+    ///
+    /// ⚠ 必须"此刻"现读：牌堆每打一张牌就变（抽牌 / 弃牌 / 洗回），不能记进"本回合名单"。
+    /// ⚠ 认不出（第三方卡不在表里）或读不到（异常）一律**不拦** —— 宁可白打一张，也不要错杀能用的牌。
+    /// ⚠ 与 <c>HasHostedPlayableCards</c> 共用同一份判据（r422/r429 教训：过滤点必须同源）。
+    /// </summary>
+    internal static bool IsEmptyPileSelection(CardModel card, Player owner)
+    {
+        return TryDescribeEmptyPileSelection(card, owner, out _);
+    }
+
+    /// <summary>
+    /// 同 <see cref="IsEmptyPileSelection"/>，额外给出日志用的原因（如 `抽牌堆=0` / `抽牌堆无攻击牌`）。
+    /// </summary>
+    internal static bool TryDescribeEmptyPileSelection(CardModel card, Player owner, out string reason)
+    {
+        reason = string.Empty;
+        try
+        {
+            if (!WakuuPileSelectionPolicy.TryDescribe(card.Id.Entry, out WakuuPileSelectionSpec spec))
+            {
+                return false;
+            }
+
+            int selectable = spec.TargetsAllyPile
+                ? MaxSelectableOverOtherPlayers(in spec, owner)
+                : CountSelectableInPile(in spec, owner);
+
+            if (!WakuuPileSelectionPolicy.ShouldSkip(in spec, selectable))
+            {
+                return false;
+            }
+
+            reason = WakuuPileSelectionPolicy.DescribeEmptyReason(in spec);
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    /// <summary>某个玩家身上那个牌堆里**符合过滤条件**的牌数（读不到 = 0）。</summary>
+    private static int CountSelectableInPile(in WakuuPileSelectionSpec spec, Player player)
+    {
+        CardPile? pile = spec.Pile == WakuuPileSelectionPile.Draw
+            ? PileType.Draw.GetPile(player)
+            : PileType.Discard.GetPile(player);
+        if (pile == null)
+        {
+            return 0;
+        }
+
+        IReadOnlyList<CardModel> cards = pile.Cards;
+        if (spec.Filter == WakuuPileSelectionFilter.Any)
+        {
+            return cards.Count;
+        }
+
+        int count = 0;
+        foreach (CardModel card in cards)
+        {
+            bool matched = spec.Filter switch
+            {
+                WakuuPileSelectionFilter.Skill => card.Type == CardType.Skill,
+                WakuuPileSelectionFilter.Attack => card.Type == CardType.Attack,
+                _ => true,
+            };
+
+            if (matched)
+            {
+                count++;
+            }
+        }
+
+        return count;
+    }
+
+    /// <summary>
+    /// 【指导】这类"选**队友**牌堆"的牌：只要还有任一队友的牌堆里有可选的牌就不算空
+    /// （具体打给谁由大脑的目标选择决定，这里只回答"有没有得选"；一个队友都没有时退回看自己）。
+    /// </summary>
+    private static int MaxSelectableOverOtherPlayers(in WakuuPileSelectionSpec spec, Player owner)
+    {
+        ICombatState? combatState = owner.Creature?.CombatState;
+        if (combatState == null)
+        {
+            return CountSelectableInPile(in spec, owner);
+        }
+
+        int best = 0;
+        bool sawOther = false;
+        foreach (Player player in combatState.Players)
+        {
+            if (ReferenceEquals(player, owner))
+            {
+                continue;
+            }
+
+            sawOther = true;
+            int count = CountSelectableInPile(in spec, player);
+            if (count > best)
+            {
+                best = count;
+            }
+        }
+
+        return sawOther ? best : CountSelectableInPile(in spec, owner);
     }
 
     /// <summary>这张牌在斩杀敌人时是否有额外收益（加最大生命 / 加金币 / 额外卡牌奖励）。</summary>
