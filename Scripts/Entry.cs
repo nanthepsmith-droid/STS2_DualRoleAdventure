@@ -1169,7 +1169,13 @@ public partial class Entry
     // r471（2026-12-13 实机反馈）：改键按钮文字一直停在「请按键…（Esc 取消）」——
     //   `LocalControlBindingsStore.Changed` 在捕获结束（成功 / Esc / 超时 / 冲突）与恢复默认时广播，
     //   设置页那一行据此把文字刷新回当前按键。
-    private const string BuildMarker = "Revival v1.50.3 (game v0.115.0, marker=2026-12-13-r471)";
+    // r472（2026-12-14，1.51 P2「托管少打选空堆的牌」）：【降灵】这类"从指定牌堆选牌"的牌在牌堆已空时
+    //   打出去什么都不结算（r471 局实证：抽牌堆空仍按 `score=60` 打出 + `chose cards []`）。
+    //   卡表（SEANCE / CHARGE / SECRET_TECHNIQUE / SECRET_WEAPON / WISH / LOCKED_IN / TUTOR / DREDGE，
+    //   带伤害/格挡/洗牌兜底的牌一律不进）在纯逻辑 `WakuuPileSelectionPolicy`；
+    //   判据与 `ResolveAutoplayHand`（候选集，两个大脑都覆盖）+ `HasHostedPlayableCards`（收口/结束回合门）
+    //   同源，锚点 `托管口径跳过空堆选牌`。
+    private const string BuildMarker = "Revival v1.50.3 (game v0.115.0, marker=2026-12-14-r472)";
 
     private static Harmony? _harmony;
 

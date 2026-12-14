@@ -515,6 +515,11 @@ internal static class LocalWakuuRelicRuntime
         {
             _zeroXCostSkipLogged.Remove(key);
         }
+
+        foreach (string key in _emptyPileSkipLogged.Where((key) => !key.StartsWith(prefix, StringComparison.Ordinal)).ToList())
+        {
+            _emptyPileSkipLogged.Remove(key);
+        }
     }
 
     /// <summary>
@@ -1294,7 +1299,9 @@ internal static class LocalWakuuRelicRuntime
                 // 2026-12-06：X 费攻击牌 X=0（没能量、也没【X 化合物】）打出去 0 伤害 ⇒ 不算"有活干"。
                 && !WakuuCardValue.IsZeroValueXCostAttack(card, player)
                 // 2026-12-05 D：**带【消耗】的**斩杀收益牌斩不掉时留着不打（口径 ①③④；致死线时这里会放行）。
-                && !WakuuCardValue.ShouldHoldKillBonusCard(player, card, seatCombat))
+                && !WakuuCardValue.ShouldHoldKillBonusCard(player, card, seatCombat)
+                // 2026-12-13：**从指定牌堆选牌、而该堆此刻是空的**（【降灵】在抽牌堆空时打出去只花费用）。
+                && !WakuuCardValue.IsEmptyPileSelection(card, player))
             {
                 anyPlayable = true;
                 break;
@@ -1310,6 +1317,8 @@ internal static class LocalWakuuRelicRuntime
             RemoveHeldKillBonusCards(player, round, handPile.Cards);
             // r454：零 X 攻击牌被跳过的留痕（同一条口径）。
             RemoveZeroValueXCostCards(player, round, handPile.Cards);
+            // r472：空堆选牌被跳过的留痕（同一条口径 —— 闸门必须带被挡原因）。
+            RemoveEmptyPileSelectionCards(player, round, handPile.Cards);
         }
 
         return anyPlayable;
@@ -1481,6 +1490,63 @@ internal static class LocalWakuuRelicRuntime
     private static readonly HashSet<string> _zeroXCostSkipLogged = new();
 
     /// <summary>
+    /// 把"**从指定牌堆选牌、而该堆此刻是空的**"的牌从候选集里剔除（2026-12-13 r471 局登记）。
+    ///
+    /// 【降灵】Seance / 【秘密技法】/【秘密武器】/【指导】/【许愿】/【冲锋！！】/【锁定】/【清淤】这类的
+    /// `OnPlay` 只有一次 `FromCombatPile`：牌堆空时选牌返回空集合 ⇒ 牌照扣、能量照花，**什么都不结算**
+    /// （r471 局实证：【降灵】抽牌堆已空仍按 `score=60` 打出，随后 `Player 4097 chose cards []`）。
+    ///
+    /// 卡表与判据在纯逻辑 <see cref="WakuuPileSelectionPolicy"/>，游戏信号在
+    /// <c>WakuuCardValue.TryDescribeEmptyPileSelection</c>；这里只做"剔除 + 打锚点"。
+    /// 与 <see cref="HasHostedPlayableCards"/> 同源（那边"无牌可出"时也会借这条日志），
+    /// 否则"托管不出牌 / 收口说还有牌"就会像 r422 那样空转。
+    ///
+    /// 没有这类牌时**零拷贝返回原列表**（行为与旧版逐字相同），命中时按 `回合:席位` 去重打锚点。
+    /// </summary>
+    private static IReadOnlyList<CardModel> RemoveEmptyPileSelectionCards(Player wakuu, int round, IReadOnlyList<CardModel> cards)
+    {
+        List<CardModel>? kept = null;
+        List<string>? skipped = null;
+        for (int i = 0; i < cards.Count; i++)
+        {
+            CardModel card = cards[i];
+            if (!WakuuCardValue.TryDescribeEmptyPileSelection(card, wakuu, out string emptyReason))
+            {
+                kept?.Add(card);
+                continue;
+            }
+
+            (skipped ??= new List<string>()).Add($"{card.Id.Entry}({emptyReason})");
+            if (kept == null)
+            {
+                kept = new List<CardModel>(cards.Count);
+                for (int j = 0; j < i; j++)
+                {
+                    kept.Add(cards[j]);
+                }
+            }
+        }
+
+        if (skipped == null)
+        {
+            return cards;
+        }
+
+        string key = $"{round}:{wakuu.NetId}";
+        if (_emptyPileSkipLogged.Add(key))
+        {
+            LocalMultiControlLogger.Info(
+                $"托管口径跳过空堆选牌（选牌牌堆为空，打出去只花费用不结算）: player={wakuu.NetId}, round={round}, "
+                + $"跳过={skipped.Count}张[{string.Join(", ", skipped)}], 手牌={cards.Count}");
+        }
+
+        return kept!;
+    }
+
+    /// <summary>空堆选牌跳过日志的去重键（`回合:席位`）。</summary>
+    private static readonly HashSet<string> _emptyPileSkipLogged = new();
+
+    /// <summary>
     /// 能量保留判据的统一入口（大脑与 <see cref="HasHostedPlayableCards"/> 共用）。
     /// 只在 `vakuuBrain=scored` 且身上有冰淇淋 / 佩尔之泪时生效，其余情况恒 false（行为零变化）。
     /// </summary>
@@ -1546,6 +1612,10 @@ internal static class LocalWakuuRelicRuntime
 
         // 2026-12-06：X 费攻击牌 X=0（没能量、也没【X 化合物】）⇒ 0 伤害，不喂给大脑（同上，两处同源）。
         cards = RemoveZeroValueXCostCards(wakuu, round, cards);
+
+        // 2026-12-13：从指定牌堆选牌、而该堆此刻是空的（【降灵】抽牌堆空时打出去只花费用）⇒ 不喂给大脑
+        // （同上，两处同源；每次取候选集现读 —— 抽牌/弃牌会让牌堆在回合内变）。
+        cards = RemoveEmptyPileSelectionCards(wakuu, round, cards);
 
         foreach (CardModel card in cards)
         {
