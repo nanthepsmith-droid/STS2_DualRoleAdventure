@@ -1175,7 +1175,23 @@ public partial class Entry
     //   带伤害/格挡/洗牌兜底的牌一律不进）在纯逻辑 `WakuuPileSelectionPolicy`；
     //   判据与 `ResolveAutoplayHand`（候选集，两个大脑都覆盖）+ `HasHostedPlayableCards`（收口/结束回合门）
     //   同源，锚点 `托管口径跳过空堆选牌`。
-    private const string BuildMarker = "Revival v1.50.3 (game v0.115.0, marker=2026-12-14-r472)";
+    // r473（2026-12-14，1.51 P3 第一版）：**原地读档** ——「重开本房」不再绕主菜单：
+    //   `FadeOut → RunManager.CleanUp() → 重建回环会话+LoadRunLobby → SetUpSavedMultiplayer → LoadRun`，
+    //   结果与旧链路一致（回到最近存档点=本房入口），少一趟主菜单往返。
+    //   前置判据 `InPlaceReloadPolicy`（会话开 / 进局 / State 非空 / 非客户端 / 环境变量可关）；
+    //   拆局前先等写盘（`SaveManager.CurrentRunSaveTask`，上限 10s）并校验存档属于本队；
+    //   失败 ⇒ 交回旧链路（回主菜单 + 快速读档），不停在半销毁状态。
+    //   ⚠ `LMC_INPLACE_RELOAD=0` 可强制走旧链路。
+    // r474（2026-12-14 原地读档实机两修）：
+    //   ① 原地版首次实机就整条退回主菜单：`RunManager.Launch` 的 postfix 里 `ApplyControlContext`
+    //      → `RefreshEventRoomForControlledPlayer` 用 `EventSynchronizer.GetEventForPlayer`（按 slot 索引
+    //      `_playerEvents`）—— 新同步器的那个列表要等 `BeginEvent` 才填充，而此刻 `NEventRoom.Instance`
+    //      还是**上一局的节点** ⇒ `ArgumentOutOfRangeException`。改为按 Owner 找本席位事件实例
+    //      （`FindPlayerEvent`），找不到就不刷新；并把 run-launched 的上下文应用整段兜住（只 WARN）。
+    //   ② 退回旧链路后**主菜单 BGM 一直压在本局上**：菜单音乐是 `NAudioManager` 独立播的，
+    //      原版各"离开主菜单"入口都会 `StopMusic()`，我们直接建大厅读档绕过了它们 ⇒
+    //      `EnterLoadedRunAsync` 在读档前统一 `NAudioManager.Instance?.StopMusic()`。
+    private const string BuildMarker = "Revival v1.50.3 (game v0.115.0, marker=2026-12-14-r474)";
 
     private static Harmony? _harmony;
 
