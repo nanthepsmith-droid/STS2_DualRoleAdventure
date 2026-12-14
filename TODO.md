@@ -8,7 +8,23 @@
 > **现状**（分支 / marker / 未推送提交数 / 版本 / 部署位）只看
 > `D:\Download\pain\开发进度记录.md` 顶部最新「🔚 本轮收工」块，本文件不复制。
 
-> 更新：**2026-12-13**（顶部更新流水只留最近 3 段；本次新增 r469~r471 流水；最旧的 r458~r459 流水段已切出）。
+> 更新：**2026-12-14**（顶部更新流水只留最近 3 段；本次新增 r472~r476 流水；最旧的 r460~r461 流水段已切出）。
+>
+> **2026-12-14（r472~r476，P2 选空堆 + P3 原地读档 + 读档吞输入）**：
+> ① **托管少打「选空堆」的牌**（r472）：`WakuuPileSelectionPolicy` 列 8 张原版牌（降灵 / 冲锋！！ / 秘密技法 /
+>   秘密武器 / 许愿 / 锁定 / 指导 / 清淤），空牌堆时留手；实机 `跳过=2张[SEANCE(抽牌堆=0)…]`、9 次真降灵无误杀。
+> ② **局内原地读档**（r473~r474）：「重开本房」改 `FadeOut → CleanUp → 重建回环会话 → LoadRun`，不绕主菜单；
+>   r474 修事件刷新按 slot 索引空表（改按 Owner 找实例）+ 读档前 `NAudioManager.StopMusic()`；4 次实机全绿、
+>   0 退回主菜单；`LMC_INPLACE_RELOAD=0` 应急开关。
+> ③ **读档期间严格吞输入**（r475）：`LocalInputSwallowGuard`（`_input` 倒序 + `SetInputAsHandled` +
+>   `MouseFilter=Stop` + 每帧挪最后一个子节点，60s 超时自动解除）+ `NHotkeyManager._UnhandledInput` 热键闸门 +
+>   自家 `NInputManager` / `NGame._Input` 同闸门；`RestartRoomAsync` 开闸 / finally 解闸。实机 `吞掉事件=139, 持续=3298ms`。
+> ④ **回归 P1 + r476**：`LocalInPlaceSaveLoader` 拆局前 / 读档后各一条「现场快照」（四权之神 charges/shares、
+>   分身登记、临时席位）；实机 r475/r476 拆局前 分身登记=4 / 临时席位=4 → 读档后 0 / 0、计数 1/0 保持。
+>   r476 修「进局复位自检假报残留」：拆局后旧循环的 `combat-not-in-progress` 等 teardown 类熔断不再记流程阻塞台账
+>   （纯逻辑 `FlowBlockSignalPolicy`）⇒ r476 实机 `进局复位自检: 无残留`。
+> ⑤ 版本无关 ⇒ 已回补 `stable/0.111`（`88d3a9c` + `fefe07f`，v1.47.47 / marker `2026-12-14-r476-stable`）。
+>   详见 `开发进度记录.md` 第二百一十五段。
 >
 > **2026-12-13（r469~r471，可改键扩展 + 待查-16 实机关单）**：
 > ① **「强行结束回合」并入可改键**（r469/r470）：新 `ControlAction.ForceEndTurn`，设置页「其它设置」一行，
@@ -33,21 +49,8 @@
 > ③ 过程教训：P2.5 的「人工精简」= **真人改写**，AI 只出清单 + 回填（r466 擅自压短 27 条已全部回退，r467）。
 >   详见 `开发进度记录.md` 第二百一十二段。
 >
-> **2026-12-11（r460~r461，游戏 0.115.0 适配 + 实机黑屏修复）**：
-> ① **0.115 编译期适配**：`ModifyHpLostBeforeOsty/AfterOsty` 加 `DamagePreviewTiming`（分身守卫 / 战灵守卫 / 我挡）、
->   `ProgressState.NumberOfRuns` → `GetTotalNumberOfRuns()`、`MelodyCmd.PlayedThisTurn` → `HasMelody`；
->   字符串/反射目标 STALE=0。
-> ② **实机黑屏**（用户报"离开商店后进下一个房间全黑、只有我方注入 UI 在"）：真因 = 0.115 新增
->   `RunManager.ExitRoom → MerchantRoom.BeforeExit` 会 `await WaitForAllPlayersLeaving()`，假席位永远不发
->   `ExitingMerchantRoomMessage` ⇒ `MoveToMapCoordAction` 卡在 `began executing`。修 =
->   `MerchantSynchronizerLeaveWaitPatch`（本地多控跳过等待）；锚点 `[商店离店]`。
-> ③ **【我挡】0.115 双算**：`GetDamageResults` 被算两遍 ⇒ 带副作用的格挡结算会吃两次；
->   新增 `WakuuShieldDamagePass` 只在实结算遍吃格挡（锚点 `我挡承伤已结算` / `预检/预览遍不动格挡`）。
-> ④ **退局战绩**：`AscensionHelper.GetDreadStreak(SerializableRun)` 按平台账号 id 找玩家，本地席位找不到 ⇒
->   这局不进历史 / 不计败场；新增守卫按 0 记。锚点 `[退局]`。
-> ⑤ 工具：归档加 `data_sts2_windows_x86_64\` 布局（否则双载荷构建全红）；beta 载荷目录 0.114.0 → **0.115.0**。
-> 实机 r461（19.4 MB，3 幕）：`patched 26/26 + 25/25 = 253`、3 次商店离店全部正常转场、`turn loop died` 0、
-> `ObjectDisposedException` 0；r459 的分身曲线 / 25% 回馈同局验过。详见第二百一十段。
+> 📦 **r460~r461 流水段**（2026-12-11，0.115.0 适配 + 实机黑屏修复）已于 2026-12-14 切出 →
+> 同上归档文件末尾「归档（2026-12-14·第二百一十五段）：§顶部更新流水（r460~r461）」。
 
 
 > 📦 **更早的更新流水**（2026-11-10 ~ 2026-11-29，r337~r416 共 20 段）已切出 →
@@ -149,10 +152,12 @@
 
 ### P3 · 局内存读档 SL（单独一段，2~4 轮 + 多轮实机；对应 §候选加法 2026-12-01 第 1 条）
 
-> 2026-12-14：**第一版落地并实机关单**（r473~r474）。口径确定为「**原地重载**」—— 结果与「重开本房」完全一致
-> （回到最近存档点 = 本房入口），只是不再绕主菜单。入口沿用暂停菜单的「重开本房」按钮。
-> 实机 4 次：全部走原地路径、0 次退回主菜单、无 BGM 残留、`turn loop died` 0 / 我方 ERROR 0。
-> 细节进 `开发进度记录.md` 第二百一十四段；坑进 skill `references/local-multicontrol-pitfalls.md`。
+> 2026-12-14：**第一版落地并实机关单**（r473~r474）；同日第二版把剩余两项补齐并实机关单（r475~r476）。
+> 口径确定为「**原地重载**」—— 结果与「重开本房」完全一致（回到最近存档点 = 本房入口），只是不再绕主菜单。
+> 入口沿用暂停菜单的「重开本房」按钮。r473~r474 实机 4 次：全部走原地路径、0 次退回主菜单、无 BGM 残留。
+> r475~r476 实机：`吞掉事件=139/26, 持续≈3.2s` 无超时；拆局前 分身登记=4 / 临时席位=4 → 读档后 0 / 0、
+> 计数 1/0 保持；`进局复位自检: 无残留`；`turn loop died` 0 / 我方 ERROR 0。
+> 细节进 `开发进度记录.md` 第二百一十四 / 二百一十五段；坑进 skill `references/local-multicontrol-pitfalls.md`。
 
 - [x] 存档写盘完成探针（`SaveManager.CurrentRunSaveTask`，上限 10s）→ 校验存档属于本场本地队伍
       （`LocalSelfCoopSaveTag` + `IsSaveOwnedByLocalSelfCoop`）；**没有**单独"卸四个同步器"这一步 ——
@@ -160,12 +165,18 @@
 - [x] `RunManager.CleanUp()` → 重建回环服务 + `LoadRunLobby` → `SetUpSavedMultiplayer` → `LoadRun` → 切回原席位
       （席位快照取自 tag；实机每次 `控制上下文已更新: … -> …, source=run-launched`、瓦库席位恢复）。
       未采用「用标志保住回环服务」：回环服务重建成本几乎为零，新建一份比复用旧（已 Disconnect）的稳。
-- [ ] **SL 期间吞输入**：目前只靠 `FadeOut` 黑幕 + 暂停菜单被 `CleanUp` 清掉（4 次实机无误操作），
-      **严格模态吞输入还没做** —— 若后续出现"读档中点到了什么"，再补一个全屏 `MouseFilter=Stop` 遮罩。
+- [x] **SL 期间吞输入**：✅ r475~r476（2026-12-14 实机关单）。全屏 `LocalInputSwallowGuard`（挂 `NGame` 最后
+      一个子节点，`_input` 倒序 + `SetInputAsHandled` + `MouseFilter=Stop` + 每帧挪回最后一个子节点，
+      **60s 超时自动解除 + WARN**）+ 原版热键 `NHotkeyManager._UnhandledInput` 闸门 + 自家
+      `NInputManager` / `NGame._Input`（切人 / 强行结束回合 / 幽灵手牌 / 改键捕获）同闸门；
+      `RestartRoomAsync` 开闸 / `finally` 解闸。实机 r475/r476：`吞掉事件=139/26, 持续≈3.2s`，无超时。
+- [x] 读档后误报「进局复位自检发现残留」：✅ r476（2026-12-14 实机关单）。拆局后旧循环的
+      `combat-not-in-progress` 等 teardown 类熔断不再记流程阻塞台账（纯逻辑 `FlowBlockSignalPolicy`）。
 - [x] 失败兜底 = 回主菜单（不停在半销毁状态），带固定锚点（`原地读档不适用，交回旧链路: reason=…` /
       `原地读档失败（tornDown=True）…`）；救急开关 `LMC_INPLACE_RELOAD=0`
-- [ ] 回归 P1：读档后四权之神计数 / 分身不残留 —— **尚未覆盖**（实机那局没有分身）；临时席位（战神）已覆盖：
-      每次读档后旧席位清掉、重招正常、无堆积
+- [x] 回归 P1：✅ r475~r476（2026-12-14 实机关单）。拆局前 / 读档后各一条「现场快照」锚点
+      （`原地读档：拆局前现场快照` / `读档后现场快照`）；实机拆局前 `分身登记=4, 临时席位=4` → 读档后
+      `0 / 0`、`四权之神 charges=1/shares=0` 保持；临时席位（战神）照旧每次读档后清空、重招正常、无堆积
 
 ### P4 · 收口发版（1~2 轮）
 
