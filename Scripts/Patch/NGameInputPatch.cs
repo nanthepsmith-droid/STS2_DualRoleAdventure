@@ -18,6 +18,12 @@ internal static class NGameInputPatch
     {
         LocalGamepadAxisRouter.EnsurePollerAttached();
 
+        // r475（P3 SL）：读档期间连我们自己的热键（切人 / 强行结束回合 / 幽灵手牌 / 改键捕获）也一并吞掉。
+        if (LocalInputSwallowGuard.IsActive)
+        {
+            return;
+        }
+
         if (inputEvent is not InputEventKey keyEvent || !keyEvent.IsReleased())
         {
             return;

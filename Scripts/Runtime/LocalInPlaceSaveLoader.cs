@@ -91,6 +91,8 @@ internal static class LocalInPlaceSaveLoader
             }
 
             LogSnapshot(Source, runManager, saveData);
+            // r475：临时席位 / 局内玩家的拆局前现场（读档后不残留的判读锚点）。
+            LogCarryOverState("拆局前");
             // —— 阶段 2：黑幕 → 拆局 → 一口气重建（中间不能有 await 之外的长空档，守卫 0.5s 轮询）
             await game.Transition.FadeOut();
             tornDown = true;
@@ -112,6 +114,8 @@ internal static class LocalInPlaceSaveLoader
             }
 
             LocalMultiControlLogger.Info($"原地读档完成: source={Source}, players={playerIds.Count}, wakuu={wakuuPlayerIds.Count}");
+            // r475：读档后的现场 —— 临时席位应为 0。
+            LogCarryOverState("读档后");
             return true;
         }
         catch (Exception exception)
@@ -165,6 +169,27 @@ internal static class LocalInPlaceSaveLoader
 
         LocalMultiControlLogger.Info($"原地读档：写盘已完成。 source={source}");
         return true;
+    }
+
+    /// <summary>
+    /// 临时席位 / 局内玩家的现场（r475，读档后不残留的判读锚点）。
+    ///
+    /// 0.111 线没有四权之神 / 分身（beta 专属，未回补）⇒ 这里只记临时席位与局内玩家数；
+    /// 读档后临时席位必须是 <c>0</c>。
+    /// </summary>
+    private static void LogCarryOverState(string phase)
+    {
+        try
+        {
+            RunState? runState = RunManager.Instance.DebugOnlyGetState();
+            LocalMultiControlLogger.Info(
+                $"原地读档：{phase}现场快照: 临时席位={LocalSelfCoopContext.TemporarySeatIds.Count}, "
+                + $"局内玩家={runState?.Players.Count}");
+        }
+        catch (Exception exception)
+        {
+            LocalMultiControlLogger.Warn($"原地读档：{phase}现场快照记录失败（不影响流程）: {exception.Message}");
+        }
     }
 
     /// <summary>

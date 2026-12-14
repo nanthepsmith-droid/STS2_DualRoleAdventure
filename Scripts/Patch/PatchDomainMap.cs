@@ -279,6 +279,8 @@ internal static class PatchDomainMap
             // 待查-1（r318）：宝藏房共享手牌"已存在就不重复加"，把原版那句 `Tried to add hand … twice!` 的纯日志噪声关掉
             ["NHandImageCollectionDuplicateAddPatch"] = PatchDomain.Ui,
             ["NInputManagerPatch"] = PatchDomain.Ui,
+            // r475：读档期间吞原版热键（闸门只在「重开本房 / 原地读档」飞的时候关，平时零影响）
+            ["NHotkeyManagerInputSwallowPatch"] = PatchDomain.Ui,
             ["NMerchantInventoryPatch"] = PatchDomain.Ui,
             ["NMultiplayerPlayerIntentHandlerPatch"] = PatchDomain.Ui,
             ["NMultiplayerPlayerStateReadyPatch"] = PatchDomain.Ui,

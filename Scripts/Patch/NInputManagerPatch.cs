@@ -13,6 +13,12 @@ internal static class NInputManagerPatch
     [HarmonyPrefix]
     private static bool Prefix(InputEvent inputEvent)
     {
+        // r475（P3 SL）：读档期间吞掉控制器输入（原版热键那条另由 `NHotkeyManagerInputSwallowPatch` 拦）。
+        if (LocalInputSwallowGuard.IsActive)
+        {
+            return false;
+        }
+
         if (!LocalSelfCoopContext.IsEnabled)
         {
             return true;

@@ -999,7 +999,17 @@ public partial class Entry
     //   前置判据 `InPlaceReloadPolicy`，拆局前等写盘 + 校验存档，失败交回旧链路（`LMC_INPLACE_RELOAD=0` 可强制旧路）。
     // r474（2026-12-14 回补）：① 原地版 `Launch` postfix 的事件刷新改按 Owner 找实例（不再按 slot 索引空表）；
     //   ② 读档前统一 `NAudioManager.StopMusic()`（菜单曲是独立播放器，原版各入口自己停，我们直接建大厅绕过了）。
-    private const string BuildMarker = "Revival v1.47.46 (game v0.111.0, marker=2026-12-14-r474-stable)";
+    // r475（2026-12-14 回补，1.51 P3 第二版）：**读档期间严格吞输入** —— 全屏 `LocalInputSwallowGuard`
+    //   （挂 NGame 最后一个子节点，`_input` 倒序先拿到 → `SetInputAsHandled()`；`MouseFilter=Stop` 兜底；
+    //   每帧挪回最后一个子节点防 `LoadRun` 新节点插队；**60s 超时自动解除 + WARN**）+ 原版热键
+    //   `NHotkeyManager._UnhandledInput` 前缀闸门 + 自家 `NInputManager` / `NGame._Input`（切人 / 强行结束回合 /
+    //   幽灵手牌 / 改键捕获）同一闸门跳过；`RestartRoomAsync` 开闸 / finally 解闸。
+    //   同轮补 P1 回归锚点：拆局前 / 读档后各打一条 `现场快照`（四权之神 charges/shares、分身登记、临时席位）。
+    // r476（2026-12-14 回补，r475 局日志判读）：拆局类熔断原因（`run-not-in-progress` /
+    //   `combat-not-in-progress` / `combat-over-or-ending`）不记流程阻塞台账（纯逻辑 `FlowBlockSignalPolicy`）——
+    //   原地读档拆局后旧循环还会熔断一次，原来会往刚清空的台账写一条 ⇒ 下一秒「进局复位自检」假报
+    //   `残留: flow-block-signals=1, flow-block-dedupe=1, flow-block-window=set`。
+    private const string BuildMarker = "Revival v1.47.47 (game v0.111.0, marker=2026-12-14-r476-stable)";
 
     private static Harmony? _harmony;
 
