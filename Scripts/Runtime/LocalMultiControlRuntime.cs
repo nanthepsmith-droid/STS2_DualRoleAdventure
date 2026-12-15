@@ -3840,6 +3840,21 @@ internal static class LocalMultiControlRuntime
             return;
         }
 
+        // r479（待查-19 收尾）：原地读档时 `RunManager.Launch` 的 postfix 早于本房重建 ——
+        // 旧的 `NRestSiteRoom` 节点还在树里，而新的 `RestSiteSynchronizer` 还没 `BeginRestSite`
+        // （`_restSites` 为空）⇒ 下面 `LocalOptionHovered(null)` 按槽位索引空表会抛 IndexOutOfRange。
+        // 同步器未就绪就静默跳过，等新房间建好后的就绪回调（`NRestSiteRoomReadyPatch`）再刷新。
+        try
+        {
+            _ = RunManager.Instance.RestSiteSynchronizer.GetLocalOptions();
+        }
+        catch (Exception exception)
+        {
+            LocalMultiControlLogger.Info(
+                $"休息区UI刷新跳过（休息区同步器尚未就绪，等新房间就绪回调再处理）: player={playerId}, error={exception.Message}");
+            return;
+        }
+
         try
         {
             RunManager.Instance.RestSiteSynchronizer.LocalOptionHovered(null);
