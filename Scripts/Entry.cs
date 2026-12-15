@@ -1012,7 +1012,10 @@ public partial class Entry
     // r477（2026-12-15 回补，待查-20）：全局选择器闸门改**可换代闸门盒**（纯逻辑 `SelectorScopeGateBox`）——
     //   战神出牌途中战斗结束 ⇒ 出牌循环 finally 永不执行 ⇒ 原静态 `SemaphoreSlim` 被死任务永久占住；
     //   换战斗 / 退局复位与租约账本**同源换代**作废旧闸门（等待者改排新闸门），等待带「疑似死等」探针与 60s 超时放行。
-    private const string BuildMarker = "Revival v1.47.48 (game v0.111.0, marker=2026-12-15-r477-stable)";
+    // r478（2026-12-15 回补，待查-19）：火堆房间就绪回调在**当前席位已答完**时不再调 TryRefresh（纯逻辑
+    //   `RestSiteReadyRefreshPolicy`）—— 原版重建会先删光选项按钮，瓦库当场自动作答 / 读档前已答过时
+    //   重建结果就是空列表 + 空转重试 7 次；检查日志补「前台 / 第一玩家 / 已答完席位」探针。
+    private const string BuildMarker = "Revival v1.47.49 (game v0.111.0, marker=2026-12-15-r478-stable)";
 
     private static Harmony? _harmony;
 

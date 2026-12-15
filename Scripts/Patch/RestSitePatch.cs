@@ -391,14 +391,64 @@ internal static class NRestSiteRoomReadyPatch
             switchedToPrimary = true;
         }
 
-        RestSiteUiRefreshUtil.TryRefresh($"rest-site-enter-primary-{attempt}");
+        RestSiteSynchronizer restSiteSynchronizer = RunManager.Instance.RestSiteSynchronizer;
+        ulong? localSeatId = LocalSeatSource.ContextSeatId();
+        ulong primaryPlayerIdForProbe = LocalSelfCoopContext.PrimaryPlayerId;
+        bool hasChosenOption = false;
+        if (localSeatId.HasValue)
+        {
+            try
+            {
+                hasChosenOption = restSiteSynchronizer.GetChosenOptionIndex(localSeatId.Value).HasValue;
+            }
+            catch (Exception exception)
+            {
+                LocalMultiControlLogger.Warn(
+                    $"读取休息区已选选项失败（按未答完处理）: player={localSeatId.Value}, error={exception.Message}");
+            }
+        }
 
         int optionCount = room.Options.Count;
-        int localOptionCount = RunManager.Instance.RestSiteSynchronizer.GetLocalOptions().Count;
-        if (optionCount > 0 || localOptionCount > 0 || attempt >= 6)
+        int localOptionCount = restSiteSynchronizer.GetLocalOptions().Count;
+        bool seatFinished = RestSiteReadyRefreshPolicy.IsSeatFinished(hasChosenOption, localOptionCount);
+        if (RestSiteReadyRefreshPolicy.ShouldRefresh(seatFinished, localOptionCount))
         {
+            RestSiteUiRefreshUtil.TryRefresh($"rest-site-enter-primary-{attempt}");
+        }
+        else if (seatFinished)
+        {
+            // 待查-19（r478）：当前席位已经答完（瓦库在 BeginRestSite 当场自动作答 / 读档前答过）⇒ 绝不调
+            // TryRefresh —— 原版 `UpdateRestSiteOptions` 会先 QueueFree 掉全部按钮再按剩余选项重建，
+            // 已答完的席位重建结果就是空列表（r454 日志 `休息区选项已刷新 ×7` → `options=0, localOptions=0`）。
             LocalMultiControlLogger.Info(
-                $"休息区进入后选项检查: attempt={attempt}, options={optionCount}, localOptions={localOptionCount}, switchedToPrimary={switchedToPrimary}");
+                $"休息区就绪刷新跳过（当前席位已答完，避免清空选项列表）: source=rest-site-enter-primary-{attempt}, "
+                + $"前台={localSeatId?.ToString() ?? "null"}, 第一玩家={primaryPlayerIdForProbe}, "
+                + $"selected={hasChosenOption}, options={optionCount}, localOptions={localOptionCount}");
+        }
+
+        if (!RestSiteReadyRefreshPolicy.ShouldRetry(seatFinished, optionCount, localOptionCount, attempt, maxAttempts: 6))
+        {
+            // 待查-19 探针：前台 / 第一玩家 / 已答完席位（读档进火堆时用来区分是谁的选项被清空了）。
+            List<ulong> finishedSeatIds = new List<ulong>();
+            foreach (ulong seatId in LocalMultiControlRuntime.SessionState.OrderedPlayerIds)
+            {
+                try
+                {
+                    if (restSiteSynchronizer.GetChosenOptionIndex(seatId).HasValue)
+                    {
+                        finishedSeatIds.Add(seatId);
+                    }
+                }
+                catch (Exception)
+                {
+                }
+            }
+
+            LocalMultiControlLogger.Info(
+                $"休息区进入后选项检查: attempt={attempt}, options={optionCount}, localOptions={localOptionCount}, "
+                + $"switchedToPrimary={switchedToPrimary}, 前台={localSeatId?.ToString() ?? "null"}, "
+                + $"第一玩家={primaryPlayerIdForProbe}, seatFinished={seatFinished}, "
+                + $"已答完={RestSiteReadyRefreshPolicy.DescribeFinishedSeats(finishedSeatIds)}");
 
             // 房间已就绪：第三方席位在 BeginRestSite 当场答完的选择这时才画得出来（纯表现兜底）。
             LocalRestSiteSeatBubble.TryApplyPending($"rest-site-ready-{attempt}");
