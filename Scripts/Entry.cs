@@ -1009,7 +1009,10 @@ public partial class Entry
     //   `combat-not-in-progress` / `combat-over-or-ending`）不记流程阻塞台账（纯逻辑 `FlowBlockSignalPolicy`）——
     //   原地读档拆局后旧循环还会熔断一次，原来会往刚清空的台账写一条 ⇒ 下一秒「进局复位自检」假报
     //   `残留: flow-block-signals=1, flow-block-dedupe=1, flow-block-window=set`。
-    private const string BuildMarker = "Revival v1.47.47 (game v0.111.0, marker=2026-12-14-r476-stable)";
+    // r477（2026-12-15 回补，待查-20）：全局选择器闸门改**可换代闸门盒**（纯逻辑 `SelectorScopeGateBox`）——
+    //   战神出牌途中战斗结束 ⇒ 出牌循环 finally 永不执行 ⇒ 原静态 `SemaphoreSlim` 被死任务永久占住；
+    //   换战斗 / 退局复位与租约账本**同源换代**作废旧闸门（等待者改排新闸门），等待带「疑似死等」探针与 60s 超时放行。
+    private const string BuildMarker = "Revival v1.47.48 (game v0.111.0, marker=2026-12-15-r477-stable)";
 
     private static Harmony? _harmony;
 
