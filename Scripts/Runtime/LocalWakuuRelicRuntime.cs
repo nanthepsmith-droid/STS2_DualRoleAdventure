@@ -77,7 +77,10 @@ internal static class LocalWakuuRelicRuntime
     // r83：托管遗物缺失兜底的去重集合（每个玩家每次运行只 WARN 一次 / 只调度补发一次）。
     private static readonly HashSet<ulong> _takeoverRelicMissingWarned = new();
     private static readonly HashSet<ulong> _takeoverRelicRestoreScheduled = new();
-    private static readonly SemaphoreSlim SelectorScopeGate = new(1, 1);
+    // r477：**可换代闸门盒**。原来是一个静态只读 SemaphoreSlim —— 战神出牌途中战斗结束时
+    // 出牌循环的 finally 永不执行 ⇒ 闸门被死任务永久占住；换战斗复位只清了租约账本没动闸门 ⇒
+    // 下一场战神轮到自己时死等（2026-12-15 实机待查-20）。现在复位时换代作废旧闸门 + 等待带探针/超时放行。
+    private static readonly SelectorScopeGateBox _selectorScopeGate = new();
 
     /// <summary>
     /// 已入队、还没跑完的瓦库出牌动作（key = 玩家 NetId；每个瓦库同一时刻最多一个，逐张 await）。
@@ -590,7 +593,8 @@ internal static class LocalWakuuRelicRuntime
         // 会把"放弃一张无目标牌"这种没出牌的一轮也算进去 ⇒ 战神会在什么都没打的情况下说台词
         // （用户现象原话"2 个战神一直「唔」"）。这里让台词只在真有牌落地时播。
         int playsSucceeded = 0;
-        bool gateHeld = false;
+        // r477：闸门票据（并发档 / 超时放行时为"未持有"票据，finally 里 Release 为空操作）。
+        SelectorScopeGateBox.Ticket gateTicket = SelectorScopeGateBox.Ticket.NotHeld();
         // r422 诊断：本次循环是不是被"相位不安全"闸门拦下的（拦下时已有自己的锚点，不再报判据不一致）。
         bool haltedByGuard = false;
         // 改进-2 / 方案 D：路径在整轮里是常量（只由开关/场景决定），所以在进作用域之前就定下来。
@@ -614,8 +618,15 @@ internal static class LocalWakuuRelicRuntime
         {
             LocalMultiControlLogger.Info(
                 $"瓦库选择器闸门等待: player={player.NetId}, round={combatState.RoundNumber}, source={choiceContext.GetType().Name}, inFlight={SelectorScopeInFlight()}");
-            await SelectorScopeGate.WaitAsync();
-            gateHeld = true;
+            gateTicket = await _selectorScopeGate.EnterAsync(
+                () => (long)Time.GetTicksMsec(),
+                waitedMs => LocalMultiControlLogger.Warn(
+                    $"瓦库选择器闸门疑似死等: player={player.NetId}, round={combatState.RoundNumber}, waitedMs={waitedMs}, inFlight={SelectorScopeInFlight()}"));
+            if (gateTicket.TimedOut)
+            {
+                LocalMultiControlLogger.Warn(
+                    $"瓦库选择器闸门超时放行（按并发档语义继续，宁可短暂重叠不可卡死）: player={player.NetId}, round={combatState.RoundNumber}, waitedMs={gateTicket.WaitMs}, timeoutMs={SelectorScopeGateBox.WaitTimeoutMs}, inFlight={SelectorScopeInFlight()}");
+            }
         }
 
         long scopeLease = _selectorScopeLeases.Acquire((long)Time.GetTicksMsec());
@@ -625,7 +636,9 @@ internal static class LocalWakuuRelicRuntime
         LocalMultiControlLogger.Info(
             (overlapping
                 ? "瓦库出牌作用域已进入（并发档，未占全局闸门）: "
-                : "瓦库选择器闸门已进入: ")
+                : gateTicket.Held
+                    ? "瓦库选择器闸门已进入: "
+                    : "瓦库选择器闸门已进入（超时放行，未占闸门）: ")
             + $"player={player.NetId}, round={combatState.RoundNumber}, waitMs={gateWaitMs}, inFlight={inFlight}, selectorStackCount={gateEnterSnapshot.Count}, selectorStackTop={gateEnterSnapshot.TopType}");
 
         // r262：本次**正在尝试打出**的牌 —— 出牌抛异常时由 catch 把它记入"本局别让托管打"名单
@@ -843,16 +856,14 @@ internal static class LocalWakuuRelicRuntime
             // 只有真的抢到闸门才释放它（并发档从头到尾没占）。
             // r358：按**令牌**归还 —— 租约若已被"超龄剪枝 / 换战斗复位"清掉，这里是空操作，不会把计数减成负数。
             int remainInFlight = _selectorScopeLeases.Release(scopeLease);
-            if (gateHeld)
-            {
-                SelectorScopeGate.Release();
-            }
+            // r477：只归还自己占到的那一代闸门；并发档 / 超时放行 / 已被复位作废的票据均为空操作。
+            gateTicket.Release();
 
             ulong elapsedMs = Time.GetTicksMsec() - enterTick;
             SelectorStackSnapshot releaseSnapshot = SnapshotSelectorStack();
             LocalMultiControlLogger.Info(
                 (overlapping ? "瓦库出牌作用域已退出（并发档）: " : "瓦库选择器闸门已释放: ")
-                + $"player={player.NetId}, round={combatState.RoundNumber}, elapsedMs={elapsedMs}, inFlight={remainInFlight}, selectorStackCount={releaseSnapshot.Count}, selectorStackTop={releaseSnapshot.TopType}");
+                + $"player={player.NetId}, round={combatState.RoundNumber}, elapsedMs={elapsedMs}, inFlight={remainInFlight}, gateHeld={gateTicket.Held}, selectorStackCount={releaseSnapshot.Count}, selectorStackTop={releaseSnapshot.TopType}");
             ProbeAndRecoverSelectorStack($"wakuu-selector-finally-{player.NetId}-{combatState.RoundNumber}", allowRecover: true);
         }
 
@@ -2753,11 +2764,14 @@ internal static class LocalWakuuRelicRuntime
     internal static int ResetSelectorScopeLeases(string source)
     {
         int cleared = _selectorScopeLeases.ResetAll();
-        if (cleared > 0)
+        // r477：闸门与账本同源作废 —— 不管账本还剩几条（可能已被超龄剪枝清成 0），
+        // 复位都换代：旧闸门（可能被死任务永久占住）整体作废，等待者改排新闸门。
+        int previousGateGeneration = _selectorScopeGate.Rotate(out bool gateWasHeld);
+        if (cleared > 0 || gateWasHeld)
         {
             LocalMultiControlLogger.Warn(
                 "已清掉遗留的出牌作用域租约（这些任务不会返回，留着会让非并发档席位永远被 selector-scope-busy 挡回）: "
-                + $"cleared={cleared}, source={source}");
+                + $"cleared={cleared}, gateWasHeld={gateWasHeld}, gateGeneration={previousGateGeneration}->{previousGateGeneration + 1}, source={source}");
         }
 
         return cleared;
