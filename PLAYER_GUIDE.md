@@ -276,7 +276,7 @@ Turn on **"War God Summon"** (`hellwarGod`; takes effect at the **start of the n
   **only** when too close (moving a portrait **carries its pets along**; after another mod reflows the formation, the next
   human turn start settles it back).
 - **Preset war gods (v2)**: preset table = `%APPDATA%\SlayTheSpire2\hellwar_presets.json` (our "War God Forge" editor can build it visually);
-  the mod **ships 18 presets** (Rare 5 / Epic 5 / Ancient 8) so you don't need to place the file yourself — your own file **overrides same-`id` entries**.
+  the mod **ships 21 presets** (Rare 6 / Epic 6 / Ancient 9) so you don't need to place the file yourself — your own file **overrides same-`id` entries**.
   A preset referencing content **missing on your machine** (character / card / relic) is **skipped as a whole** (named in the log); the rest still work.
   Decks support per-card upgrades `+` and **enchantments** `[enchant]` / `[enchant:count]` (an unknown enchant is skipped, the card is still given);
   the **bonus HP may be negative** (= lower max HP, never below 1).
@@ -285,6 +285,38 @@ Turn on **"War God Summon"** (`hellwarGod`; takes effect at the **start of the n
 
 ⚠ Two things to know: ① "Auto" per tier = **the first usable preset of that tier** (mark one as its "default" in the editor to pin it);
 ② war gods **never** receive combat rewards — only human seats do.
+
+### Four Elements The Great Enemy (inside "Vakuu autopilot", **off by default**; beta build only)
+
+Turn on **"Four Elements The Great Enemy"** (`fourElements`; takes effect at the **start of the next run**). It relies on
+the【Joy】/【Sadness】cards that only exist in the beta build (0.114+), so the 0.111 stable build does not have it.
+Every **human seat** then starts the run with the relic **【Four Elements The Great Enemy】**; the number on the relic
+= remaining charges (starts at 1, cap 3):
+
+- **When killed** it spends 1 charge: you return to **20% HP** and gain 1 Intangible; on the **first** revival of that
+  combat you **split into 4 clones** (one element each), played by Vakuu autopilot, **no party slot and no combat
+  rewards**, gone when combat ends.
+- **The four elements**: Joy — a【Joy】is added to its hand each turn (+1 energy, draw 1, exhaust);
+  Wrath — deals and takes double damage; Sorrow — at the end of each player turn one card in its hand becomes
+  【Sadness】(unplayable + retain); Delight — gains Regen 4 when it appears.
+- **Clone HP follows the rest-site steps**: unboosted = **1/6** of your max HP, each boost adds another 1/6
+  (1/6 → 1/3 → 1/2 → 2/3). Each clone inherits your **first relic**.
+- **Price of revival**: every revival you must pick one of 心灵腐化 / 懒惰 / 衰朽 (the vanilla Knowledge Demon list;
+  no repeats within one combat).
+- **Reviving again in the same combat**: dead clones come back at **full HP** (no second summon; 12 clones total,
+  empty slots only).
+- **"Summon (HP)" button** (combat, conditional): shown while you hold the relic, it is your turn, nothing was summoned
+  this combat and the HP cost is affordable. It spends **50% of your current HP** (rounded down, never below 1 HP),
+  **once per combat**, **without spending a charge**; it shares the "summoned this combat" flag with the death trigger
+  (summon first ⇒ a later death only revives the dead clones). No HP is spent when all clone slots are full, and the
+  HP is refunded if no clone could be created.
+- **Clone Guard**: living clones **take half of the attack damage** for you (the other half is negated); it does
+  nothing while the War God guard is already active (they do not stack).
+- **Two new rest-site options**:【Backlight】adds **+1 death-trigger charge** (uses up that rest);
+  【Hear the President】raises **clone max HP by one step** (cap 3, uses up that rest).
+- **Post-combat refund**: before rewards are handed out, you heal by **1/4 of the surviving clones' total remaining HP**.
+
+⚠ All clones dying is **not** your death — the combat continues.
 
 ### Co-op Bots compatibility (optional)
 
@@ -337,6 +369,12 @@ The "Other settings" section at the end of the settings page (applies even witho
 - **Overlay ownership:** with multiple players on one screen, the mod's summon / choice overlays are titled "—— 角色N" so you can tell whose they are.
 - **Map:** picking the next node auto-completes the "everyone must vote" step.
 - **Save & continue:** quit normally; `Multiplayer → Load` resumes the run and auto-readies all local characters.
+- **Restart room (in-run save load):** pause menu → "Restart Room" now reloads **in place** — it tears down the current
+  run and reloads the latest save (i.e. this room's entrance) without a trip through the main menu. While the reload
+  runs (usually a few seconds) **all mouse / keyboard / controller input is swallowed**; it comes back as soon as the
+  load finishes, and it **auto-releases after 60 seconds** at the latest. On failure it falls back to the old
+  "main menu + quick load" path instead of stopping half-torn-down; emergency switch: env var `LMC_INPLACE_RELOAD=0`
+  forces the old path.
 
 ## Ghost hands overlay (optional)
 
@@ -349,7 +387,7 @@ Shows your backgrounded characters' hands behind and above your active hand, so 
 
 ## Hotkey reference
 
-> These are the **default** binds; the two switch actions and the ghost-hands toggle can be rebound under "Other settings → Hotkeys"
+> These are the **default** binds; the two switch actions, the ghost-hands toggle and "force end hosted turns" can be rebound under "Other settings → Hotkeys"
 > (after rebinding only the new key works; "Reset" restores the defaults).
 
 | Key | Context | Action |
