@@ -42,7 +42,8 @@ internal static class FourElementsContentPatch
             LocalMultiControlLogger.Info(
                 $"[四权之神] 遗物已就绪: entry={relic.Id.Entry}, 计数显示={relic.ShowCounter}, "
                 + $"初始计数={FourElementsPolicy.InitialCharges}, 上限={FourElementsPolicy.MaxCharges}, "
-                + $"分身数={FourElementsPolicy.CloneCount}");
+                + $"分身数={FourElementsPolicy.CloneCount}, "
+                + $"满档额外白板={FourElementsPolicy.FullSharesBonusCloneCount}");
         }
         catch (Exception exception)
         {

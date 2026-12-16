@@ -58,7 +58,7 @@ internal static class FourElementsCloneFactory
 {
     private sealed class Registration
     {
-        internal Registration(Player player, ulong ownerNetId, FourElementsBuffKind buff, int ordinal)
+        internal Registration(Player player, ulong ownerNetId, FourElementsBuffKind? buff, int ordinal)
         {
             Player = player;
             OwnerNetId = ownerNetId;
@@ -70,10 +70,13 @@ internal static class FourElementsCloneFactory
 
         internal ulong OwnerNetId { get; }
 
-        /// <summary>这个分身固定带的那一种 buff（重复复活时要按它补回 Power）。</summary>
-        internal FourElementsBuffKind Buff { get; }
+        /// <summary>
+        /// 这个分身固定带的那一种 buff（重复复活时要按它补回 Power）；
+        /// <c>null</c> = 满档额外那只**无 buff 白板**（2026-12-15 用户追加）。
+        /// </summary>
+        internal FourElementsBuffKind? Buff { get; }
 
-        /// <summary>第几个分身（1~4，日志用）。</summary>
+        /// <summary>第几个分身（1~4，满档白板为 5；日志用）。</summary>
         internal int Ordinal { get; }
 
         internal int SpawnRound { get; init; }
@@ -125,6 +128,24 @@ internal static class FourElementsCloneFactory
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// 这个临时席位是不是**带【哀】buff 的四权之神分身**（2026-12-15 用户追加：【哀】分身单独失语，
+    /// 出牌收尾台词从「唔」替换成「…」；其余三只与战灵照旧）。
+    /// 只认在册分身的 <see cref="Registration.Buff"/>，战灵 / 普通临时席位一律 false。
+    /// </summary>
+    internal static bool IsSorrowClone(ulong netId)
+    {
+        foreach (Registration registration in _clones)
+        {
+            if (registration.Player.NetId == netId)
+            {
+                return registration.Buff == FourElementsBuffKind.Sorrow;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -294,7 +315,7 @@ internal static class FourElementsCloneFactory
         }
 
         // 先看栏位：满了就别扣血（死亡触发是先扣计数再看栏位，主动入口反过来对玩家更友好）。
-        if (FourElementsPolicy.ResolveSpawnCount(_clones.Count) <= 0)
+        if (FourElementsPolicy.ResolveSpawnCount(_clones.Count, ResolveAttributeShares(owner)) <= 0)
         {
             LocalMultiControlLogger.Info(
                 $"{tag} 血量召唤跳过（分身栏位已满，不扣血）: owner={owner.NetId}, "
@@ -375,7 +396,8 @@ internal static class FourElementsCloneFactory
         }
 
         // 栏位已满 / 正在生成时不显示（点了也只会打一条"跳过"日志，不如干脆不露）。
-        if (FourElementsPolicy.ResolveSpawnCount(_clones.Count) <= 0 || _spawningOwners.Contains(owner.NetId))
+        if (FourElementsPolicy.ResolveSpawnCount(_clones.Count, ResolveAttributeShares(owner)) <= 0
+            || _spawningOwners.Contains(owner.NetId))
         {
             return false;
         }
@@ -431,7 +453,8 @@ internal static class FourElementsCloneFactory
                 return await ReviveDeadClonesAsync(state, owner, tag);
             }
 
-            int spawnCount = FourElementsPolicy.ResolveSpawnCount(_clones.Count);
+            int desiredCount = FourElementsPolicy.ResolveDesiredSpawnCount(shares);
+            int spawnCount = FourElementsPolicy.ResolveSpawnCount(_clones.Count, shares);
             _spawnAttemptedOwners.Add(owner.NetId);
             if (spawnCount <= 0)
             {
@@ -441,8 +464,13 @@ internal static class FourElementsCloneFactory
                 return 0;
             }
 
+            string bonusSuffix = desiredCount > FourElementsPolicy.CloneCount
+                ? $"(+{desiredCount - FourElementsPolicy.CloneCount})"
+                : string.Empty;
             LocalMultiControlLogger.Info(
-                $"{tag} 开始爆分身: owner={owner.NetId}, 份数={spawnCount}/{FourElementsPolicy.CloneCount}, "
+                $"{tag} 开始爆分身: owner={owner.NetId}, "
+                + $"份数={spawnCount}/{FourElementsPolicy.CloneCount}{bonusSuffix}, "
+                + $"期望总数={desiredCount}, 白板={(desiredCount > FourElementsPolicy.CloneCount ? "1" : "0")}, "
                 + $"基础血={baseHp}（本体上限={owner.Creature.MaxHp}）, 实际血={hp}, "
                 + $"属性份={shares}/{FourElementsPolicy.MaxAttributeShares}, "
                 + $"已有分身={_clones.Count}/{FourElementsPolicy.MaxCombatClones}, "
@@ -455,8 +483,15 @@ internal static class FourElementsCloneFactory
                     break;
                 }
 
-                // 第 i+1 个分身只带一种 buff（1 喜 / 2 怒 / 3 哀 / 4 乐）。
-                if (TrySpawnOne(state, owner, hp, i + 1, FourElementsPolicy.ResolveBuffForClone(i + 1), tag))
+                // 第 i+1 个分身只带一种 buff（1 喜 / 2 怒 / 3 哀 / 4 乐；满档第 5 只 = 无 buff 白板）。
+                if (TrySpawnOne(
+                        state,
+                        owner,
+                        hp,
+                        i + 1,
+                        FourElementsPolicy.ResolveCloneBuff(i + 1, shares),
+                        desiredCount,
+                        tag))
                 {
                     spawned++;
                 }
@@ -586,7 +621,8 @@ internal static class FourElementsCloneFactory
         Player owner,
         int hp,
         int ordinal,
-        FourElementsBuffKind buff,
+        FourElementsBuffKind? buff,
+        int expectedTotal,
         string tag)
     {
         Player? clone = null;
@@ -618,7 +654,7 @@ internal static class FourElementsCloneFactory
             _clones.Add(new Registration(clone, owner.NetId, buff, ordinal) { SpawnRound = state.RoundNumber });
 
             LocalMultiControlLogger.Info(
-                $"{tag} 分身 {ordinal}/{FourElementsPolicy.CloneCount} 已生成: seat={seatId}, "
+                $"{tag} 分身 {ordinal}/{expectedTotal} 已生成: seat={seatId}, "
                 + $"hp={clone.Creature.CurrentHp}/{clone.Creature.MaxHp}, buff={DescribeBuff(buff)}, "
                 + $"遗物={clone.Relics.Count} 件, 卡组={clone.Deck.Cards.Count} 张, "
                 + $"临时席位=[{string.Join(",", LocalSelfCoopContext.TemporarySeatIds)}]");
@@ -640,7 +676,7 @@ internal static class FourElementsCloneFactory
         CombatState state,
         Player clone,
         IReadOnlyList<RelicModel> copiedRelics,
-        FourElementsBuffKind buff,
+        FourElementsBuffKind? buff,
         string tag)
     {
         Creature? creature = clone.Creature;
@@ -677,12 +713,20 @@ internal static class FourElementsCloneFactory
     /// 挂**这一份**分身唯一的一种 buff（2026-12-04 用户改口径：四个 buff 对应四个分身，不再每个分身都带四种）。
     /// 喜 / 怒 / 哀 三个自有 Power + 原版【再生 4】（乐）。
     /// </summary>
-    private static async Task ApplyBuffPowerAsync(Player clone, FourElementsBuffKind buff, string tag)
+    private static async Task ApplyBuffPowerAsync(Player clone, FourElementsBuffKind? buff, string tag)
     {
         Creature creature = clone.Creature;
+        if (buff is not FourElementsBuffKind kind)
+        {
+            // 满档额外那只白板：不挂四色 buff（重复复活也一样，照登记里的 null 补回"无 buff"）。
+            LocalMultiControlLogger.Info(
+                $"{tag} 分身为无 buff 白板（满档额外遗分体，不挂四色 buff）: seat={clone.NetId}");
+            return;
+        }
+
         HookPlayerChoiceContext choiceContext = new(clone, clone.NetId, GameActionType.CombatPlayPhaseOnly);
 
-        switch (buff)
+        switch (kind)
         {
             case FourElementsBuffKind.Joy:
                 await PowerCmd.Apply<FourElementsJoyPower>(choiceContext, creature, 1m, creature, null, silent: true);
@@ -701,7 +745,7 @@ internal static class FourElementsCloneFactory
         }
 
         LocalMultiControlLogger.Info(
-            $"{tag} 分身 buff 已就位: seat={clone.NetId}, buff={DescribeBuff(buff)}");
+            $"{tag} 分身 buff 已就位: seat={clone.NetId}, buff={DescribeBuff(kind)}");
     }
 
     /// <summary>
@@ -749,10 +793,15 @@ internal static class FourElementsCloneFactory
         }
     }
 
-    /// <summary>日志用的 buff 名（与遗物描述、测试同一套称呼）。</summary>
-    internal static string DescribeBuff(FourElementsBuffKind buff)
+    /// <summary>日志用的 buff 名（与遗物描述、测试同一套称呼）；<c>null</c> = 满档额外白板。</summary>
+    internal static string DescribeBuff(FourElementsBuffKind? buff)
     {
-        return buff switch
+        if (buff is not FourElementsBuffKind kind)
+        {
+            return "无";
+        }
+
+        return kind switch
         {
             FourElementsBuffKind.Joy => "喜（每回合塞【喜悦】）",
             FourElementsBuffKind.Wrath => "怒（伤害双倍）",

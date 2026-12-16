@@ -65,6 +65,12 @@ internal static class FourElementsPolicy
     internal const int CloneCount = 4;
 
     /// <summary>
+    /// 属性份数满档（<see cref="MaxAttributeShares"/> 份 = 3/3）时额外多爆的**无 buff 白板**数量
+    /// （2026-12-15 用户追加：满档多一只没有 buff 的遗分体）。
+    /// </summary>
+    internal const int FullSharesBonusCloneCount = 1;
+
+    /// <summary>
     /// **分身总数上限** = 本 mod 的本地多控人数上限 **12**（原版联机写死 4，已被
     /// `LocalPlayerLimitNetworkPatch` 扩到 12；数值唯一来源 = <see cref="SelfCoopSessionState.MaxLocalPlayerCount"/>）。
     /// 2026-12-04 用户口径：之前没考虑栏位不足 —— 到达人数上限就不召唤（有空位就只补空位）。
@@ -188,12 +194,27 @@ internal static class FourElementsPolicy
     internal static int ResolveRescueHeal(int ownerMaxHp)
         => Math.Max(1, ownerMaxHp * RescueHealPercent / 100);
 
+    /// <summary>属性份数是否已满档（3/3；越界按满档算，与 <see cref="ResolveCloneHp"/> 的截断一致）。</summary>
+    internal static bool IsFullAttributeShares(int attributeShares)
+        => attributeShares >= MaxAttributeShares;
+
+    /// <summary>
+    /// 满档时这一次**期望**爆出的总数：普通 4 只（四色 buff 各一只）+ 满档额外 1 只无 buff 白板。
+    /// </summary>
+    internal static int ResolveDesiredSpawnCount(int attributeShares)
+        => CloneCount + (IsFullAttributeShares(attributeShares) ? FullSharesBonusCloneCount : 0);
+
     /// <summary>
     /// 这一场战斗还能召唤几个分身：总上限 <see cref="MaxCombatClones"/>，**只补剩余空位**。
     /// 已有 4 个 ⇒ 0（不召唤）；已有 2 个 ⇒ 2（不足 4 也照召）；已有 0 个 ⇒ 4。
+    /// 满档（<see cref="MaxAttributeShares"/> 份）期望总数 +1（白板排在第 5），但空位不足时**先保 4 只带 buff**
+    /// （2026-12-15 用户拍板：血量照满档曲线、栏位推荐档位优先）。
     /// </summary>
-    internal static int ResolveSpawnCount(int existingClones)
-        => Math.Clamp(MaxCombatClones - Math.Max(0, existingClones), 0, CloneCount);
+    internal static int ResolveSpawnCount(int existingClones, int attributeShares)
+        => Math.Clamp(
+            MaxCombatClones - Math.Max(0, existingClones),
+            0,
+            ResolveDesiredSpawnCount(attributeShares));
 
     /// <summary>
     /// 第 <paramref name="ordinal"/> 个分身（从 1 起）固定带哪种 buff。
@@ -209,6 +230,21 @@ internal static class FourElementsPolicy
             3 => FourElementsBuffKind.Sorrow,
             _ => FourElementsBuffKind.Music,
         };
+    }
+
+    /// <summary>
+    /// 实际生成第 <paramref name="ordinal"/> 个分身时挂的 buff：
+    /// 1~4 照 <see cref="ResolveBuffForClone"/>；满档第 5 只（<see cref="CloneCount"/> + 1）为
+    /// **无 buff 白板**（返回 <c>null</c>，2026-12-15 用户追加）。
+    /// </summary>
+    internal static FourElementsBuffKind? ResolveCloneBuff(int ordinal, int attributeShares)
+    {
+        if (ordinal > CloneCount && IsFullAttributeShares(attributeShares))
+        {
+            return null;
+        }
+
+        return ResolveBuffForClone(ordinal);
     }
 
     /// <summary>本场战斗还没选过的代价（保留 <see cref="CostOrder"/> 的顺序；全部选过 ⇒ 空表）。</summary>

@@ -41,15 +41,57 @@ public class FourElementsPolicyTests
         Assert.Multiple(() =>
         {
             Assert.That(FourElementsPolicy.MaxCombatClones, Is.EqualTo(12), "= 本 mod 的本地多控人数上限（原版 4 已扩到 12）");
-            Assert.That(FourElementsPolicy.ResolveSpawnCount(0), Is.EqualTo(4), "一次最多爆 4 个（四色 buff 各一个）");
-            Assert.That(FourElementsPolicy.ResolveSpawnCount(1), Is.EqualTo(4), "空位 ≥4 时仍按满编 4 个");
-            Assert.That(FourElementsPolicy.ResolveSpawnCount(8), Is.EqualTo(4), "12-8=4");
-            Assert.That(FourElementsPolicy.ResolveSpawnCount(9), Is.EqualTo(3), "只补剩余空位");
-            Assert.That(FourElementsPolicy.ResolveSpawnCount(10), Is.EqualTo(2));
-            Assert.That(FourElementsPolicy.ResolveSpawnCount(11), Is.EqualTo(1));
-            Assert.That(FourElementsPolicy.ResolveSpawnCount(12), Is.EqualTo(0), "满了不召唤");
-            Assert.That(FourElementsPolicy.ResolveSpawnCount(13), Is.EqualTo(0), "异常输入也不越上限");
-            Assert.That(FourElementsPolicy.ResolveSpawnCount(-3), Is.EqualTo(4), "异常输入收在满编");
+            Assert.That(FourElementsPolicy.ResolveSpawnCount(0, 0), Is.EqualTo(4), "一次最多爆 4 个（四色 buff 各一个）");
+            Assert.That(FourElementsPolicy.ResolveSpawnCount(1, 0), Is.EqualTo(4), "空位 ≥4 时仍按满编 4 个");
+            Assert.That(FourElementsPolicy.ResolveSpawnCount(8, 0), Is.EqualTo(4), "12-8=4");
+            Assert.That(FourElementsPolicy.ResolveSpawnCount(9, 0), Is.EqualTo(3), "只补剩余空位");
+            Assert.That(FourElementsPolicy.ResolveSpawnCount(10, 0), Is.EqualTo(2));
+            Assert.That(FourElementsPolicy.ResolveSpawnCount(11, 0), Is.EqualTo(1));
+            Assert.That(FourElementsPolicy.ResolveSpawnCount(12, 0), Is.EqualTo(0), "满了不召唤");
+            Assert.That(FourElementsPolicy.ResolveSpawnCount(13, 0), Is.EqualTo(0), "异常输入也不越上限");
+            Assert.That(FourElementsPolicy.ResolveSpawnCount(-3, 0), Is.EqualTo(4), "异常输入收在满编");
+        });
+    }
+
+    [Test]
+    public void 属性满档时额外多一只无buff白板()
+    {
+        // 2026-12-15 用户追加：属性份数打满 3/3 时，在 4 只四色分身之外再多 1 只白板。
+        Assert.Multiple(() =>
+        {
+            Assert.That(FourElementsPolicy.FullSharesBonusCloneCount, Is.EqualTo(1));
+            Assert.That(FourElementsPolicy.IsFullAttributeShares(0), Is.False);
+            Assert.That(FourElementsPolicy.IsFullAttributeShares(2), Is.False);
+            Assert.That(FourElementsPolicy.IsFullAttributeShares(3), Is.True, "3/3 = 满档");
+            Assert.That(FourElementsPolicy.IsFullAttributeShares(9), Is.True, "越界按满档算");
+
+            Assert.That(FourElementsPolicy.ResolveDesiredSpawnCount(0), Is.EqualTo(4));
+            Assert.That(FourElementsPolicy.ResolveDesiredSpawnCount(2), Is.EqualTo(4));
+            Assert.That(FourElementsPolicy.ResolveDesiredSpawnCount(3), Is.EqualTo(5), "满档期望总数 4+1");
+
+            Assert.That(FourElementsPolicy.ResolveSpawnCount(0, 3), Is.EqualTo(5), "空位够 ⇒ 4 带 buff + 1 白板");
+            Assert.That(FourElementsPolicy.ResolveSpawnCount(7, 3), Is.EqualTo(5), "12-7=5 刚好 5 只");
+            Assert.That(FourElementsPolicy.ResolveSpawnCount(8, 3), Is.EqualTo(4), "只剩 4 个空位 ⇒ 先保 4 只带 buff、白板不占位");
+            Assert.That(FourElementsPolicy.ResolveSpawnCount(9, 3), Is.EqualTo(3), "空位不足 ⇒ 只补带 buff 的前 N 只");
+            Assert.That(FourElementsPolicy.ResolveSpawnCount(12, 3), Is.EqualTo(0), "满员不召唤");
+            Assert.That(FourElementsPolicy.ResolveSpawnCount(0, 2), Is.EqualTo(4), "未满档不多给");
+
+            Assert.That(FourElementsPolicy.ResolveCloneBuff(1, 3), Is.EqualTo(FourElementsBuffKind.Joy));
+            Assert.That(FourElementsPolicy.ResolveCloneBuff(3, 3), Is.EqualTo(FourElementsBuffKind.Sorrow));
+            Assert.That(FourElementsPolicy.ResolveCloneBuff(4, 3), Is.EqualTo(FourElementsBuffKind.Music));
+            Assert.That(FourElementsPolicy.ResolveCloneBuff(5, 3), Is.Null, "满档第 5 只 = 无 buff 白板");
+            Assert.That(FourElementsPolicy.ResolveCloneBuff(5, 2), Is.EqualTo(FourElementsBuffKind.Music),
+                "未满档不会生成第 5 只（防御性仍给第 4 种，不为 null）");
+        });
+    }
+
+    [Test]
+    public void 日志里的白板buff描述为无()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(FourElementsCloneFactory.DescribeBuff(null), Is.EqualTo("无"));
+            Assert.That(FourElementsCloneFactory.DescribeBuff(FourElementsBuffKind.Sorrow), Does.Contain("哀"));
         });
     }
 

@@ -1213,7 +1213,10 @@ public partial class Entry
     //   重建结果就是空列表 + 空转重试 7 次；检查日志补「前台 / 第一玩家 / 已答完席位」探针。
     // r479（2026-12-15，待查-19 收尾）：原地读档 `Launch` 的上下文刷新在休息区同步器还没 `BeginRestSite` 时
     //   先查 `GetLocalOptions()`，未就绪就静默跳过（消掉误报 WARN `刷新休息区UI失败: Index was out of range`）。
-    private const string BuildMarker = "Revival v1.50.3 (game v0.115.0, marker=2026-12-15-r479)";
+    // r480（2026-12-15，四权之神追加）：属性份数打满 3/3 时额外多爆 1 只**无 buff 白板**遗分体（空位不足先保
+    //   4 只带 buff；血量照满档 2/3；重复复活照登记补回「无 buff」）；带【哀】buff 的分身**单独失语** ——
+    //   出牌收尾台词从「唔」换成「…」（`relics` 表注入 `LMC_FOUR_ELEMENTS_SORROW.line`，其余席位不变）。
+    private const string BuildMarker = "Revival v1.50.3 (game v0.115.0, marker=2026-12-15-r480)";
 
     private static Harmony? _harmony;
 

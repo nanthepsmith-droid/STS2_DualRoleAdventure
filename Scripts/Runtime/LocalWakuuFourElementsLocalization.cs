@@ -29,6 +29,12 @@ internal static class LocalWakuuFourElementsLocalization
     internal const string PowersTable = "powers";
     internal const string RestSiteTable = "rest_site_ui";
 
+    /// <summary>
+    /// 【哀】遗分体专属台词「…」在 <c>relics</c> 表里的键（2026-12-15 用户追加：哀分身单独失语）。
+    /// ⚠ 必须注入：<c>LocString</c> 缺键会抛 <c>LocException</c>（取用处用 <c>LocString.Exists</c> 兜底）。
+    /// </summary>
+    internal const string SorrowLineKey = "LMC_FOUR_ELEMENTS_SORROW.line";
+
     private static bool _localeCallbackSubscribed;
 
     public static void Initialize()
@@ -71,6 +77,8 @@ internal static class LocalWakuuFourElementsLocalization
                 [$"{relicEntry}.description"] = LocalModText.FourElementsRelicDescription,
                 [$"{relicEntry}.eventDescription"] = LocalModText.FourElementsRelicDescription,
                 [$"{relicEntry}.flavor"] = LocalModText.FourElementsRelicFlavor,
+                // 2026-12-15：带【哀】buff 的分身失语台词「…」（其余临时席位仍用战神的「唔」）。
+                [SorrowLineKey] = LocalModText.FourElementsSorrowLine,
             });
 
             locManager.GetTable(PowersTable).MergeWith(new Dictionary<string, string>

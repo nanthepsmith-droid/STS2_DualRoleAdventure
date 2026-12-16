@@ -341,6 +341,13 @@ internal static class LocalModText
         "每个回合结束时，把手牌里的一张变成【悲伤】。",
         "At the end of each turn, transform one card in hand into【Sadness】.");
 
+    /// <summary>
+    /// 【哀】遗分体专属的失语台词（2026-12-15 用户追加：带【哀】的分身只会「…」，不说战神的「唔」）。
+    /// 注入 <c>relics</c> 表（键见 <see cref="LocalWakuuFourElementsLocalization.SorrowLineKey"/>），
+    /// 由 <see cref="LocalWakuuRelicRuntime"/> 按席位分流取用。
+    /// </summary>
+    public static string FourElementsSorrowLine => Select("…", "...");
+
     /// <summary>休息处选项【逆光】名称（2026-12-05 用户改名，原名【四权裂生】）。</summary>
     public static string FourElementsRestOptionName => Select("逆光", "Backlight");
 

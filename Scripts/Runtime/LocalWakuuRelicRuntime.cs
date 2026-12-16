@@ -888,17 +888,32 @@ internal static class LocalWakuuRelicRuntime
 
     /// <summary>
     /// 出牌收尾台词（R11）：战神（临时席位）按席位分流到自定义台词「唔」，其余沿用低语耳环原台词。
+    /// 2026-12-15 用户追加：带【哀】buff 的四权之神分身**单独失语**，只说「…」（按 NetId 查登记里的 buff，
+    /// 其余三只分身 / 战灵 / 白板分身仍说「唔」）。
     ///
-    /// ⚠ 台词键必须已注入本地化表（见 <see cref="LocalWakuuHellwarLocalization"/>）：<c>LocString</c> 缺键会抛
+    /// ⚠ 台词键必须已注入本地化表（见 <see cref="LocalWakuuHellwarLocalization"/> /
+    /// <see cref="LocalWakuuFourElementsLocalization"/>）：<c>LocString</c> 缺键会抛
     /// <c>LocException</c>，而这一行**不在任何 try/catch 内**（冒穿会让看门狗记一条"重启失败"噪声）。
     /// 所以用 <see cref="LocString.Exists"/> 兜底回落到原台词。
     /// </summary>
     private static LocString ResolveAutoplayLine(Player player, bool reachedPlayLimit)
     {
-        if (LocalSelfCoopContext.IsTemporarySeat(player.NetId)
-            && LocString.Exists(LocalWakuuHellwarLocalization.RelicsTable, LocalWakuuHellwarLocalization.WarGodLineKey))
+        if (LocalSelfCoopContext.IsTemporarySeat(player.NetId))
         {
-            return new LocString(LocalWakuuHellwarLocalization.RelicsTable, LocalWakuuHellwarLocalization.WarGodLineKey);
+            if (FourElementsCloneFactory.IsSorrowClone(player.NetId)
+                && LocString.Exists(
+                    LocalWakuuFourElementsLocalization.RelicsTable,
+                    LocalWakuuFourElementsLocalization.SorrowLineKey))
+            {
+                return new LocString(
+                    LocalWakuuFourElementsLocalization.RelicsTable,
+                    LocalWakuuFourElementsLocalization.SorrowLineKey);
+            }
+
+            if (LocString.Exists(LocalWakuuHellwarLocalization.RelicsTable, LocalWakuuHellwarLocalization.WarGodLineKey))
+            {
+                return new LocString(LocalWakuuHellwarLocalization.RelicsTable, LocalWakuuHellwarLocalization.WarGodLineKey);
+            }
         }
 
         return reachedPlayLimit
