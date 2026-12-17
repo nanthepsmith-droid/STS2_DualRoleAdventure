@@ -1218,7 +1218,7 @@ public partial class Entry
     //   出牌收尾台词从「唔」换成「…」（`relics` 表注入 `LMC_FOUR_ELEMENTS_SORROW.line`，其余席位不变）。
     // r481（2026-12-16，四权之神追加）：乐分身额外挂无效果标记状态【四权·乐】（实际再生仍由原版 RegenPower 提供）；
     //   满档白板分身挂无效果标记状态【昔想】—— 两个状态都只在 ArtPack 配了图后显示（避免无图 ERROR）。
-    private const string BuildMarker = "Revival v1.50.3 (game v0.115.0, marker=2026-12-16-r481)";
+    private const string BuildMarker = "Revival v1.51.0 (game v0.115.0, marker=2026-12-17-r482)";
 
     private static Harmony? _harmony;
 

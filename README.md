@@ -72,7 +72,7 @@ present, it cannot make the content itself cheaper.
 
 **Steam Workshop:** several separate "local multi-control" items exist, each on its own release cadence: the original author's item ([3747538947](https://steamcommunity.com/sharedfiles/filedetails/?id=3747538947)), [GuyGinat's community continuation](https://steamcommunity.com/sharedfiles/filedetails/?id=3772900244), and [the other authorized fork](https://steamcommunity.com/sharedfiles/filedetails/?id=3810171053) described in the section above. Note: **this repository's builds are distributed only via this repository's Releases** (they are not shipped through any Workshop item).
 
-**Manual (this fork's builds):** download `DualRoleAdventure-v1.50.3.zip` from [Releases](https://github.com/nanthepsmith-droid/STS2_DualRoleAdventure/releases) and **extract the whole archive** so that it lands as:
+**Manual (this fork's builds):** download `DualRoleAdventure-v1.51.0.zip` from [Releases](https://github.com/nanthepsmith-droid/STS2_DualRoleAdventure/releases) and **extract the whole archive** so that it lands as:
 
 ```
 <Slay the Spire 2 install>\mods\DualRoleAdventure\

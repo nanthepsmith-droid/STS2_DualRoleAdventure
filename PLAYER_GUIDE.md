@@ -343,12 +343,12 @@ When the third-party **Co-op Bots** mod (online AI teammates) is installed, this
 The "Other settings" section at the end of the settings page (applies even without Vakuu Form autopilot):
 
 - **Active character aura** (on): a soft golden ring under the character you currently control — with 12 seats you can tell at a glance whose turn it is.
-- **Always show party HP / Block** (on): a non-active character's HP bar stays visible while below full HP or holding Block; hidden when full HP with no Block.
+- **Always show party HP / Block** (off): a non-active character's HP bar stays visible while below full HP or holding Block; hidden when full HP with no Block.
 - **Switch arrows (top bar)** (on): the ◀ button on each top-bar seat switches to it; turn it off to restore the player number (switching still works via `Tab` / numpad / right-click / the party panel).
 - **Summon HP display** and **seat status badge (Tainted / Sandpit)** (both on): show each seat's summon HP bars and own status stacks next to its top bar; display only.
 - **Seat number labels** (default ON): in combat every local seat's portrait gets a small badge above its head — `P3` = human seat 3, `B3` = Vakuu seat 3 (same numbering as the top bar's `Player 3` / `Bot 3`, not left-to-right portrait order). The seat you are controlling is gold, Vakuu seats pale cyan, other humans white. Temporary seats (War Gods / Four Elements clones) get none, and a seat's badge disappears when it dies or escapes.
 - **Rebindable hotkeys**: "Hotkey: Switch Next / Previous / Toggle Ghost Hands / Force End Hosted Turns" — click "Rebind…" and press a key (`Esc` or 30s idle cancels; after rebinding only the new key works, "Reset" restores defaults). Numpad `1`~`12` are seat jumps and are not rebindable.
-- **Skip other players' turn-start draw animations** (off): with many players, only the character you are viewing plays the draw animation; the rest resolve instantly (data unchanged).
+- **Skip other players' turn-start draw animations** (on): with many players, only the character you are viewing plays the draw animation; the rest resolve instantly (data unchanged).
 
 ## During a run
 

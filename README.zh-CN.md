@@ -68,7 +68,7 @@
 
 **Steam 创意工坊：** 工坊上有多个「本地多角色」条目，各自独立、更新节奏不同：原作者的[原条目](https://steamcommunity.com/sharedfiles/filedetails/?id=3747538947)、[GuyGinat 的社区接续条目](https://steamcommunity.com/sharedfiles/filedetails/?id=3772900244)，以及[上一节介绍的另一个已授权分支](https://steamcommunity.com/sharedfiles/filedetails/?id=3810171053)。注意：**本仓库的修正版只通过本仓库的 Releases 分发**（不随任何工坊条目更新）。
 
-**手动安装（本仓库构建）：** 从 [Releases](https://github.com/nanthepsmith-droid/STS2_DualRoleAdventure/releases) 下载 `DualRoleAdventure-v1.50.3.zip`，**整个解压**后应是这样：
+**手动安装（本仓库构建）：** 从 [Releases](https://github.com/nanthepsmith-droid/STS2_DualRoleAdventure/releases) 下载 `DualRoleAdventure-v1.51.0.zip`，**整个解压**后应是这样：
 
 ```
 <杀戮尖塔2安装目录>\mods\DualRoleAdventure\

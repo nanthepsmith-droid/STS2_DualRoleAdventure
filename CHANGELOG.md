@@ -4,6 +4,8 @@ Notable versions and key changes of `LocalMultiControl` / `DualRoleAdventure`. E
 
 ## [Unreleased]
 
+## [1.51.0] - 2026-12-17
+
 ### 新增 / 改进（r480~r481；2026-12-15~17）
 
 - **【至今犹存的四权之神】属性份数满档（3/3）额外多 1 只遗分体**：在 4 只带四色之力的分身之外再多召 1 只
