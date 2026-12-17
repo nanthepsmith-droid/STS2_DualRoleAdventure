@@ -292,6 +292,8 @@ Turn on **"Four Elements The Great Enemy"** (`fourElements`; takes effect at the
 the【Joy】/【Sadness】cards that only exist in the beta build (0.114+), so the 0.111 stable build does not have it.
 Every **human seat** then starts the run with the relic **【Four Elements The Great Enemy】**; the number on the relic
 = remaining charges (starts at 1, cap 3):
+(Status icons require the companion **DualRole Adventure Art Pack**; it shows【Joy/Wrath/Sorrow/Music】,
+【Bygone Wish】and the guard statuses with its own icons.)
 
 - **When killed** it spends 1 charge: you return to **20% HP** and gain 1 Intangible; on the **first** revival of that
   combat you **split into 4 clones** (one element each), played by Vakuu autopilot, **no party slot and no combat
@@ -299,6 +301,11 @@ Every **human seat** then starts the run with the relic **【Four Elements The G
 - **The four elements**: Joy — a【Joy】is added to its hand each turn (+1 energy, draw 1, exhaust);
   Wrath — deals and takes double damage; Sorrow — at the end of each player turn one card in its hand becomes
   【Sadness】(unplayable + retain); Delight — gains Regen 4 when it appears.
+  The Sorrow clone only says "…" after playing cards; the other clones still say "Mmm.".
+- **Max-share bonus clone**: once attribute shares reach **3/3**, one extra **buff-less** clone is summoned
+  alongside the four element clones (HP follows the max step 2/3; marked【Bygone Wish】to show it is the bonus
+  clone; buffed clones are kept first when slots are tight). Both the death trigger and the "Summon (HP)" button
+  follow the same rule.
 - **Clone HP follows the rest-site steps**: unboosted = **1/6** of your max HP, each boost adds another 1/6
   (1/6 → 1/3 → 1/2 → 2/3). Each clone inherits your **first relic**.
 - **Price of revival**: every revival you must pick one of 心灵腐化 / 懒惰 / 衰朽 (the vanilla Knowledge Demon list;
