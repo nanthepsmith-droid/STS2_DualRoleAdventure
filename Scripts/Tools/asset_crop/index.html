@@ -252,7 +252,7 @@
       <div id="empty">
         <strong>把一张图拖到这里</strong>
         <div>左侧选槽位 → 拖入图片 → 调整取景 → 导出</div>
-        <div>导出尺寸严格按槽位（卡面 250×190 / 卡面大图 1000×760 / 遗物 256×256 / 火堆选项 256×169）</div>
+        <div>导出尺寸严格按槽位（卡面 250×190 / 卡面大图 1000×760 / 遗物 256×256 / 能力图标 256×256 / 火堆选项 256×169）</div>
       </div>
       <div id="drop-hint">松手即以当前槽位载入</div>
       <div id="log"></div>
@@ -296,11 +296,22 @@ const FALLBACK_MANIFEST = {
     { id: "local_wakuu_hellwar_earring", name: "地狱耳环", file: "relics/hellwar_earring.png", width: 256, height: 256, outlineFile: "relics/hellwar_earring_outline.png" },
     { id: "local_wakuu_four_elements_relic", name: "至今犹存的四权之神", file: "relics/four_elements.png", width: 256, height: 256, outlineFile: "relics/four_elements_outline.png" }
   ],
+  powers: [
+    { id: "four_elements_joy_power", name: "四权·喜", file: "powers/four_elements_joy.png", width: 256, height: 256, optional: true },
+    { id: "four_elements_wrath_power", name: "四权·怒", file: "powers/four_elements_wrath.png", width: 256, height: 256, optional: true },
+    { id: "four_elements_sorrow_power", name: "四权·哀", file: "powers/four_elements_sorrow.png", width: 256, height: 256, optional: true },
+    { id: "four_elements_music_power", name: "四权·乐", file: "powers/four_elements_music.png", width: 256, height: 256, optional: true },
+    { id: "four_elements_bonus_clone_power", name: "昔想（满档白板分身）", file: "powers/four_elements_bonus_clone.png", width: 256, height: 256, optional: true },
+    { id: "four_elements_clone_guard_power", name: "分身守卫", file: "powers/four_elements_clone_guard.png", width: 256, height: 256, optional: true },
+    { id: "local_wakuu_daddy_shield_power", name: "我挡（承伤转移）", file: "powers/local_wakuu_daddy_shield.png", width: 256, height: 256, optional: true },
+    { id: "hellwar_war_god_guard_power", name: "战灵守卫", file: "powers/hellwar_war_god_guard.png", width: 256, height: 256, optional: true }
+  ],
   paths: [
     { path: "res://images/ui/rest_site/option_lmc_purify.png", name: "休息处·净化", file: "rest/option_lmc_purify.png", width: 256, height: 169 },
     { path: "res://images/ui/rest_site/option_lmc_refine.png", name: "休息处·炼化", file: "rest/option_lmc_refine.png", width: 256, height: 169 },
     { path: "res://images/ui/rest_site/option_lmc_four_elements.png", name: "休息处·逆光（四权）", file: "rest/option_lmc_four_elements.png", width: 256, height: 169 },
-    { path: "res://images/ui/rest_site/option_lmc_split_spirit.png", name: "休息处·分裂精神", file: "rest/option_lmc_split_spirit.png", width: 256, height: 169 }
+    { path: "res://images/ui/rest_site/option_lmc_split_spirit.png", name: "休息处·分裂精神", file: "rest/option_lmc_split_spirit.png", width: 256, height: 169 },
+    { path: "res://images/ui/rest_site/option_lmc_four_elements_attr.png", name: "休息处·听元首演讲", file: "rest/option_lmc_four_elements_attr.png", width: 256, height: 169, optional: true }
   ]
 };
 
@@ -355,7 +366,7 @@ function slotKey(slot) {
   return slot.file || slot.id || slot.path || "";
 }
 
-/** 清单 → 扁平的槽位数组（顺序：卡 → 遗物 → 按路径） */
+/** 清单 → 扁平的槽位数组（顺序：卡 → 遗物 → 能力图标 → 按路径） */
 function flattenManifest(manifest) {
   const out = [];
   (manifest.cards || []).forEach((e) => {
@@ -371,6 +382,13 @@ function flattenManifest(manifest) {
       group: "遗物", kind: "relic", id: e.id, name: e.name || e.id,
       file: e.file, width: e.width || 256, height: e.height || 256,
       outlineFile: e.outlineFile,
+      note: e.note
+    });
+  });
+  (manifest.powers || []).forEach((e) => {
+    out.push({
+      group: "能力图标（buff）", kind: "power", id: e.id, name: e.name || e.id,
+      file: e.file, width: e.width || 256, height: e.height || 256,
       note: e.note
     });
   });

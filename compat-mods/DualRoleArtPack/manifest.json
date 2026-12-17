@@ -2,10 +2,11 @@
   "schema": 1,
   "readme": [
     "主 mod DualRoleAdventure 的素材清单。运行期按这里的 id / path 替换贴图，缺文件就回退原版（不会白图）。",
-    "files 相对 assets/ 目录；卡面 250x190、检视大图 1000x760、遗物 256x256、火堆选项 256x169。",
+    "files 相对 assets/ 目录；卡面 250x190、检视大图 1000x760、遗物 256x256、火堆选项 256x169、能力图标 256x256。",
     "裁剪工具：Scripts/Tools/asset_crop/index.html（可加载本文件得到槽位列表与目标文件名）。",
     "改本文件后，记得同步 Scripts/Tools/asset_crop/index.html 里的 FALLBACK_MANIFEST 内置副本（双击打开时浏览器禁 fetch）。",
-    "新增素材 = assets/ 放 png + 这里加条目 + 重新 build（png 以嵌入资源编进 dll）。"
+    "新增素材 = assets/ 放 png + 这里加条目 + 重新 build（png 以嵌入资源编进 dll）。",
+    "optional=true 的槽位是预留位：没放 png 时只打 INFO 并保持主 mod 原状（无白图 / 无 WARN）。"
   ],
   "cards": [
     {
@@ -89,6 +90,80 @@
       "outlineFile": "relics/four_elements_outline.png"
     }
   ],
+  "powers": [
+    {
+      "id": "four_elements_joy_power",
+      "name": "四权·喜",
+      "note": "四权之神 · 喜 buff；原本故意不可见（无图标），提供图片后自动显示",
+      "file": "powers/four_elements_joy.png",
+      "width": 256,
+      "height": 256,
+      "optional": true
+    },
+    {
+      "id": "four_elements_wrath_power",
+      "name": "四权·怒",
+      "note": "四权之神 · 怒 buff；原本故意不可见（无图标），提供图片后自动显示",
+      "file": "powers/four_elements_wrath.png",
+      "width": 256,
+      "height": 256,
+      "optional": true
+    },
+    {
+      "id": "four_elements_sorrow_power",
+      "name": "四权·哀",
+      "note": "四权之神 · 哀 buff；原本故意不可见（无图标），提供图片后自动显示",
+      "file": "powers/four_elements_sorrow.png",
+      "width": 256,
+      "height": 256,
+      "optional": true
+    },
+    {
+      "id": "four_elements_music_power",
+      "name": "四权·乐",
+      "note": "四权之神 · 乐标记状态（无效果，配合原版再生）；原本故意不可见（无图标），提供图片后自动显示",
+      "file": "powers/four_elements_music.png",
+      "width": 256,
+      "height": 256,
+      "optional": true
+    },
+    {
+      "id": "four_elements_bonus_clone_power",
+      "name": "昔想（满档白板分身）",
+      "note": "四权之神 · 满档额外赠送的白板遗分体标记状态（无效果）；原本故意不可见（无图标），提供图片后自动显示",
+      "file": "powers/four_elements_bonus_clone.png",
+      "width": 256,
+      "height": 256,
+      "optional": true
+    },
+    {
+      "id": "four_elements_clone_guard_power",
+      "name": "分身守卫",
+      "note": "四权之神 · 本体替身守卫；原本故意不可见（无图标），提供图片后自动显示",
+      "file": "powers/four_elements_clone_guard.png",
+      "width": 256,
+      "height": 256,
+      "optional": true
+    },
+    {
+      "id": "local_wakuu_daddy_shield_power",
+      "name": "我挡（承伤转移）",
+      "note": "瓦库的爹 · 【我挡】的承伤状态；原本故意不可见（无图标），提供图片后自动显示",
+      "file": "powers/local_wakuu_daddy_shield.png",
+      "width": 256,
+      "height": 256,
+      "optional": true
+    },
+    {
+      "id": "hellwar_war_god_guard_power",
+      "name": "战灵守卫",
+      "note": "战灵召唤 · 战灵替绑主承伤状态；原本故意不可见（无图标），提供图片后自动显示",
+      "file": "powers/hellwar_war_god_guard.png",
+      "width": 256,
+      "height": 256,
+      "optional": true
+    }
+  ],
   "paths": [
     {
       "path": "res://images/ui/rest_site/option_lmc_purify.png",
@@ -121,6 +196,15 @@
       "file": "rest/option_lmc_split_spirit.png",
       "width": 256,
       "height": 169
+    },
+    {
+      "path": "res://images/ui/rest_site/option_lmc_four_elements_attr.png",
+      "name": "休息处·听元首演讲",
+      "note": "主 mod 硬拼出来的选项图标路径；不准备素材时主 mod 会借原版【锻造】图标",
+      "file": "rest/option_lmc_four_elements_attr.png",
+      "width": 256,
+      "height": 169,
+      "optional": true
     }
   ]
 }

@@ -108,6 +108,9 @@ public static class Entry
             // ── 休息处选项图标：在主 mod 注册点之后把缓存值换成自备素材（不受内联影响） ──
             PatchRestSiteIconRegistration();
 
+            // ── 能力（buff / 状态）图标：接住 power_atlas.sprites/<entry>.tres 的加载 + 按素材放行可见性 ──
+            PatchPowerArt();
+
             if (!ArtPackRegistry.HasAnyArt)
             {
                 Log.Warn($"{ArtPackRegistry.LogPrefix} 素材为空：本 mod 已挂补丁但不会替换任何贴图"
@@ -116,7 +119,8 @@ public static class Entry
 
             Log.Info($"{ArtPackRegistry.LogPrefix} INIT_OK: patched={_patched}, failed={_failed}, "
                 + $"textures={ArtPackRegistry.LoadedTextureCount}, cards={ArtPackRegistry.CardCount}, "
-                + $"relics={ArtPackRegistry.RelicCount}, paths={ArtPackRegistry.PathCount}, "
+                + $"relics={ArtPackRegistry.RelicCount}, powers={ArtPackRegistry.PowerCount}, "
+                + $"paths={ArtPackRegistry.PathCount}, "
                 + $"mode={(ArtPackRegistry.HasAnyArt ? "replace" : "vanilla-fallback")}");
         }
         catch (Exception ex)
@@ -145,6 +149,67 @@ public static class Entry
             AccessTools.Method(restIconType, "EnsureRegistered"),
             "LocalRestSiteOptionIcon.EnsureRegistered",
             postfix: AccessTools.Method(typeof(RestSiteIconPatch), nameof(RestSiteIconPatch.PostfixEnsureRegistered)));
+    }
+
+    /// <summary>主 mod 里所有自定义 Power 类型的全名（用于挂钩 <c>IsVisibleInternal</c>）。</summary>
+    private static readonly string[] MainModPowerTypeNames =
+    {
+        "LocalMultiControl.Scripts.Models.Powers.FourElementsJoyPower",
+        "LocalMultiControl.Scripts.Models.Powers.FourElementsWrathPower",
+        "LocalMultiControl.Scripts.Models.Powers.FourElementsSorrowPower",
+        "LocalMultiControl.Scripts.Models.Powers.FourElementsMusicPower",
+        "LocalMultiControl.Scripts.Models.Powers.FourElementsBonusClonePower",
+        "LocalMultiControl.Scripts.Models.Powers.FourElementsCloneGuardPower",
+        "LocalMultiControl.Scripts.Models.Powers.LocalWakuuDaddyShieldPower",
+        "LocalMultiControl.Scripts.Models.Powers.HellwarWarGodGuardPower",
+    };
+
+    /// <summary>
+    /// 能力图标：① 在 <c>AtlasResourceLoader</c> 上按路径短路（替代不存在的 power_atlas sprite）；
+    /// ② 给主 mod 每个自定义 Power 的 <c>IsVisibleInternal</c> 挂后缀（有素材才放行可见）。
+    /// 主 mod 不在时只 WARN 一次，不影响其它素材。
+    /// </summary>
+    private static void PatchPowerArt()
+    {
+        // ① 图标加载：AtlasResourceLoader 是原版注册在 ResourceLoader 最前的加载器（0.115 实测可用）。
+        //    _Load/_Exists 是引擎回调的托管 override，金丝雀就是补齐 power_atlas 里本就不存在的 sprite 路径。
+        PatchOne(
+            FindMethod(typeof(AtlasResourceLoader), "_Load", typeof(string), typeof(string), typeof(bool), typeof(int)),
+            "AtlasResourceLoader._Load",
+            prefix: AccessTools.Method(typeof(PowerArtPatch), nameof(PowerArtPatch.PrefixAtlasLoaderLoad)));
+
+        PatchOne(
+            FindMethod(typeof(AtlasResourceLoader), "_Exists", typeof(string)),
+            "AtlasResourceLoader._Exists",
+            prefix: AccessTools.Method(typeof(PowerArtPatch), nameof(PowerArtPatch.PrefixAtlasLoaderExists)));
+
+        // ② 可见性：只在登记了素材时把原实现（false）改 true。
+        MethodInfo? postfix = AccessTools.Method(
+            typeof(PowerArtPatch), nameof(PowerArtPatch.PostfixIsVisibleInternal));
+        int found = 0;
+        foreach (string typeName in MainModPowerTypeNames)
+        {
+            Type? powerType = AccessTools.TypeByName(typeName);
+            if (powerType == null)
+            {
+                continue;
+            }
+
+            found++;
+            PropertyInfo? property = powerType.GetProperty(
+                "IsVisibleInternal",
+                BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly);
+            PatchOne(
+                property?.GetGetMethod(nonPublic: true),
+                powerType.Name + ".IsVisibleInternal",
+                postfix: postfix);
+        }
+
+        if (found == 0)
+        {
+            Log.Warn($"{ArtPackRegistry.LogPrefix} 没找到主 mod 的自定义 Power 类型（主 mod 未启用？）："
+                + "能力图标只做加载替换，不会让状态显示");
+        }
     }
 
     private static void PatchOne(MethodInfo? target, string label, MethodInfo? prefix = null, MethodInfo? postfix = null)

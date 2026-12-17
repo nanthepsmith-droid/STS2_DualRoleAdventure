@@ -341,6 +341,21 @@ internal static class LocalModText
         "每个回合结束时，把手牌里的一张变成【悲伤】。",
         "At the end of each turn, transform one card in hand into【Sadness】.");
 
+    /// <summary>状态【四权·乐】（2026-12-16 用户追加：无效果的标记状态，避免只剩原版再生图标看不出是乐）。</summary>
+    public static string FourElementsMusicPowerTitle => Select("四权·乐", "Four Elements: Music");
+
+    public static string FourElementsMusicPowerDescription => Select(
+        "被召唤时获得4层【再生】。这个状态本身没有额外效果（只用于标记这是【乐】遗分体）。",
+        "Gains 4 Regen when summoned. This status itself has no extra effect (it only marks this clone as Music).");
+
+    /// <summary>状态【昔想】（2026-12-16 用户追加：满档额外赠送的无 buff 白板遗分体的标记状态）。</summary>
+    public static string FourElementsBonusClonePowerTitle => Select("昔想", "Bygone Wish");
+
+    public static string FourElementsBonusClonePowerDescription => Select(
+        "属性份数升满后额外赠送的遗分体。这个状态本身没有额外效果（只用于标记它是满档赠送的第 5 只遗分体）。",
+        "An extra clone granted after attribute shares are maxed. This status itself has no extra effect "
+        + "(it only marks this clone as the bonus fifth clone).");
+
     /// <summary>
     /// 【哀】遗分体专属的失语台词（2026-12-15 用户追加：带【哀】的分身只会「…」，不说战神的「唔」）。
     /// 注入 <c>relics</c> 表（键见 <see cref="LocalWakuuFourElementsLocalization.SorrowLineKey"/>），

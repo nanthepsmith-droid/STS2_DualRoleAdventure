@@ -716,15 +716,17 @@ internal static class FourElementsCloneFactory
     private static async Task ApplyBuffPowerAsync(Player clone, FourElementsBuffKind? buff, string tag)
     {
         Creature creature = clone.Creature;
+        HookPlayerChoiceContext choiceContext = new(clone, clone.NetId, GameActionType.CombatPlayPhaseOnly);
         if (buff is not FourElementsBuffKind kind)
         {
-            // 满档额外那只白板：不挂四色 buff（重复复活也一样，照登记里的 null 补回"无 buff"）。
+            // 满档额外那只白板：不挂四色 buff，只挂一个「昔想」标记状态（2026-12-16 用户追加，无效果）；
+            // 重复复活时也照登记里的 null 走这里，补回「白板 + 昔想」。
+            await PowerCmd.Apply<FourElementsBonusClonePower>(
+                choiceContext, creature, 1m, creature, null, silent: true);
             LocalMultiControlLogger.Info(
-                $"{tag} 分身为无 buff 白板（满档额外遗分体，不挂四色 buff）: seat={clone.NetId}");
+                $"{tag} 分身为无 buff 白板（满档额外遗分体，不挂四色 buff）；标记状态【昔想】已就位: seat={clone.NetId}");
             return;
         }
-
-        HookPlayerChoiceContext choiceContext = new(clone, clone.NetId, GameActionType.CombatPlayPhaseOnly);
 
         switch (kind)
         {
@@ -739,8 +741,13 @@ internal static class FourElementsCloneFactory
                 break;
             default:
                 // 乐 = 召唤时【再生 4】（用户 2026-12-04 口径：比"每回合回 1 血"弱一点、也不吃治疗加成）。
+                // 2026-12-16 追加：额外挂一个无效果的【四权·乐】标记状态，不然玩家看不出这是乐 buff。
+                await PowerCmd.Apply<FourElementsMusicPower>(
+                    choiceContext, creature, 1m, creature, null, silent: true);
                 await PowerCmd.Apply<RegenPower>(
                     choiceContext, creature, FourElementsPolicy.RegenAmount, creature, null, silent: true);
+                LocalMultiControlLogger.Info(
+                    $"{tag} 标记状态【四权·乐】已就位（实际再生仍由原版 RegenPower 提供）: seat={clone.NetId}");
                 break;
         }
 

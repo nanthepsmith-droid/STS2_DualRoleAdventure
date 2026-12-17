@@ -1216,7 +1216,9 @@ public partial class Entry
     // r480（2026-12-15，四权之神追加）：属性份数打满 3/3 时额外多爆 1 只**无 buff 白板**遗分体（空位不足先保
     //   4 只带 buff；血量照满档 2/3；重复复活照登记补回「无 buff」）；带【哀】buff 的分身**单独失语** ——
     //   出牌收尾台词从「唔」换成「…」（`relics` 表注入 `LMC_FOUR_ELEMENTS_SORROW.line`，其余席位不变）。
-    private const string BuildMarker = "Revival v1.50.3 (game v0.115.0, marker=2026-12-15-r480)";
+    // r481（2026-12-16，四权之神追加）：乐分身额外挂无效果标记状态【四权·乐】（实际再生仍由原版 RegenPower 提供）；
+    //   满档白板分身挂无效果标记状态【昔想】—— 两个状态都只在 ArtPack 配了图后显示（避免无图 ERROR）。
+    private const string BuildMarker = "Revival v1.50.3 (game v0.115.0, marker=2026-12-16-r481)";
 
     private static Harmony? _harmony;
 

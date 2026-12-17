@@ -11,7 +11,8 @@
 |---|---|
 | 【我挡】/【你攻】/【合体】卡面 | Ironclad【防御】/【打击】/ Defect【堆栈 Stack】的卡面 |
 | 5 个瓦库遗物图标 | 【呢喃耳环 whispering_earring】 |
-| 4 个火堆选项图标 | 主 mod 自己在 `res://images/ui/rest_site/option_lmc_*.png` 上注册的借来图标 |
+| 5 个火堆选项图标 | 主 mod 自己在 `res://images/ui/rest_site/option_lmc_*.png` 上注册的借来图标 |
+| 8 个能力（buff/状态）图标 | 原版没有对应图（主 mod 故意 `IsVisibleInternal => false` 不可见；含四权四色 + 昔想 + 3 个守卫） |
 
 本 mod 把 png **嵌进 dll**（csproj 的 `EmbeddedResource`），启动时解成 `ImageTexture`，然后：
 
@@ -22,7 +23,12 @@
    `ResourceFormatLoader` 直接返回内存里的贴图（导出模板没带 png 格式加载器，`user://` 落盘那条路走不通）；
    再用 `NRelic.Reload` 兜住顶栏 / 图鉴这类显示节点；
 3. **按完整 `res://` 路径**短路 `AssetCache.GetAsset`，并在主 mod 注册火堆图标之后把缓存值换成自备素材
-   —— 只用于主 mod 自己硬拼的火堆选项路径。
+   —— 只用于主 mod 自己硬拼的火堆选项路径；
+4. **能力（Power / buff）图标**：主 mod 的自定义状态原本因没有图标而**故意不可见**。某条能力在清单里配了
+   `powers` 素材后，本 mod ① 给该主 mod Power 类的 `IsVisibleInternal` 挂后缀放行成 true；
+   ② 在 `AtlasResourceLoader._Load/_Exists` 上按 `res://images/atlases/power_atlas.sprites/<entry>.tres`
+   路径短路，返回内存贴图 —— 覆盖 `NPower.Reload` / hover 提示等所有走 `ResourceLoader` 的取图点，
+   原版能力的同名路径不受影响。**没配图的能力保持不可见**（不建节点、不读缺失资源，不会留引擎 ERROR）。
 
 > ⚠ **为什么不是直接给 `RelicModel.Icon` / `AssetCache.GetTexture2D` 打补丁**（2026-12-07 实机踩到）：
 > 它们都是「单行 getter」（`=> ResourceLoader.Load(...)` / `=> (Texture2D)GetAsset(path)`），会被 RyuJIT
@@ -74,7 +80,8 @@
 - 按槽位长宽比锁定取景框（不会裁歪），导出**严格目标尺寸**；
 - 卡牌一次导两张（卡面 250×190 + 检视大图 1000×760，同一取景）；
 - 遗物自动额外生成**轮廓图**（把图标涂黑并外扩一圈 —— 游戏里 Outline 是黑 50% 的投影层，
-  外扩才能看到边，原版正是 85×85 的略大剪影）。
+  外扩才能看到边，原版正是 85×85 的略大剪影）；
+- 能力图标（buff/状态）按 256×256 导出，一张同时给小图标与大图标用。
 
 所有文件名 / 目标尺寸都写在 `manifest.json` 里，工具和运行期共用同一份。
 
@@ -86,6 +93,7 @@
 | 卡面·检视大图 | **1000×760** | 可选；缺省时检视页用卡面放大 |
 | 遗物图标 | **256×256** | 小图标按 60×60 等比显示，大图标直接用 256 |
 | 遗物轮廓 | **256×256** | 可选；缺省时运行期用图标本身（= 看不到投影） |
+| 能力图标（buff） | **256×256** | 状态栏显示 40×40、hover / 大图用同张；**配了图才会让该状态可见** |
 | 火堆选项图标 | **256×169** | 按钮区域等比填充 |
 
 ## manifest.json
@@ -99,6 +107,9 @@
   "relics": [ { "id": "local_wakuu_starter_relic",
                 "file": "relics/wakuu_starter.png", "width": 256, "height": 256,
                 "outlineFile": "relics/wakuu_starter_outline.png" } ],
+  "powers": [ { "id": "four_elements_joy_power",             // 自定义 Power 的 ModelId.Entry
+                "file": "powers/four_elements_joy.png", "width": 256, "height": 256,
+                "optional": true } ],                        // 预留位：没放 png 只打 INFO，保持主 mod 原状
   "paths":  [ { "path": "res://images/ui/rest_site/option_lmc_purify.png",  // 完整 res:// 路径，大小写敏感
                 "file": "rest/option_lmc_purify.png", "width": 256, "height": 169 } ]
 }
@@ -106,7 +117,8 @@
 
 - `id` 是 `ModelId.Entry`（类名 Slugify 成大写蛇形，例如 `LocalWakuuDaddyShieldCard` →
   `LOCAL_WAKUU_DADDY_SHIELD_CARD`），比对**不区分大小写**。
-- 字段缺省 / 文件缺失 ⇒ 该槽位打 WARN 并**回退原版贴图**（不会白图、不会崩）。
+- 字段缺省 / 文件缺失 ⇒ 该槽位打 WARN 并**回退原版贴图**（不会白图、不会崩）；
+  标了 `"optional": true` 的预留槽位缺失时只打一条 INFO，保持主 mod 原状（例如没配图的能力仍不可见）。
 - 想加新槽位：`assets/` 放 png + 这里加一条 + 重新 build。
 - 改完记得同步裁剪工具里的内置副本（`Scripts/Tools/asset_crop/index.html` 的 `FALLBACK_MANIFEST`）
   —— 双击 `index.html` 时浏览器禁用 `fetch`，用的是那份内置副本。
@@ -117,11 +129,12 @@
 
 ```
 [DualRoleArtPack] 已注册虚拟资源加载器: res://dualrole_artpack/*.lmcart
-[DualRoleArtPack] 素材清单加载完成: 卡面=3, 检视大图=3, 遗物=5, 按路径=4, 贴图总数=20
+[DualRoleArtPack] 素材清单加载完成: 卡面=3, 检视大图=3, 遗物=5, 能力=0, 按路径=5, 贴图总数=25
+[DualRoleArtPack] 可选素材尚未提供，跳过该槽位: powers/four_elements_joy.png（能力 four_elements_joy_power（四权·喜））
 [DualRoleArtPack] 遗物虚拟资源路径已就绪（5 组，自检 256×256），PackedIconPath 走 res://dualrole_artpack/relic/*.lmcart
 [DualRoleArtPack] 补丁已挂: CardModel.Portrait
 ...（每个目标一行）
-[DualRoleArtPack] INIT_OK: patched=10, failed=0, textures=20, cards=3, relics=5, paths=4, mode=replace
+[DualRoleArtPack] INIT_OK: patched=19, failed=0, textures=25, cards=3, relics=5, powers=0, paths=5, mode=replace
 [DualRoleArtPack] 休息处选项图标已换成自备素材: LMC_PURIFY -> res://images/ui/rest_site/option_lmc_purify.png
 ```
 
@@ -129,11 +142,13 @@
 |---|---|
 | `mode=replace` | 至少有一条素材生效 |
 | `mode=vanilla-fallback` + `素材为空` WARN | 一个 png 都没放，本 mod 不替换任何贴图（正常状态） |
+| `可选素材尚未提供，跳过该槽位` | 预留槽位（`optional:true`）还没放图，属正常状态；配图后该槽位才生效 |
+| `能力=N`（INIT_OK 里） | 已登记的能力图标数；`N>0` 时对应主 mod 状态会显示出来 |
 | `遗物虚拟资源路径已就绪（… 自检 …）` | 遗物走「改 `PackedIconPath`」策略成功（顶栏 / 图鉴 / 角色选择都会生效） |
 | `虚拟资源加载器自检失败 → 放弃 …` | 自定义 `ResourceFormatLoader` 没被引擎采用；遗物回退 `Icon` / `NRelic` 补丁 |
 | `注册虚拟资源加载器失败` | 同上，通常是游戏大版本改了 API |
 | `休息处选项图标已换成自备素材` | 火堆选项图标替换成功 |
-| `缺少素材文件 X（Y）→ 该槽位回退原版贴图` | 清单登记了但文件没编进去 |
+| `缺少素材文件 X（Y）→ 该槽位回退原版贴图` | 必填槽位登记了但文件没编进去 |
 | `尺寸 W×H 与清单标注 … 不一致` | 比例多半不对，用裁剪工具重导 |
 | `挂补丁失败: <目标>` | 游戏更新改名，需要跟着改（不影响其它目标） |
 | `INIT_ERROR` | 初始化异常；**不会抛**，不影响游戏与主 mod |
@@ -141,16 +156,18 @@
 ## 验证契约
 
 ```
-BUG / 改动: 素材补丁 mod 替换主 mod 借用的原版贴图
-EXPECTED:   放素材后，主 mod 的 3 张卡面 / 5 个遗物图标 / 4 个火堆选项图标变成自己的图；原版同名素材不变
+BUG / 改动: 素材补丁 mod 替换主 mod 借用的原版贴图 + 显示自定义 buff/状态图标
+EXPECTED:   放素材后，主 mod 的 3 张卡面 / 5 个遗物图标 / 5 个火堆选项图标 / 已配图的能力图标变成自己的图；
+            原版同名素材与未配图的能力不变
 SETUP:      主 mod 与 DualRoleArtPack 同时启用；assets/ 里按 manifest 放好 png 并重新 build
 ACTION:     1. 进一局带瓦库的队伍  2. 看手牌里的【我挡】/【你攻】/【合体】
-            3. 打开遗物栏看 5 个瓦库遗物  4. 走到火堆看 4 个自定义选项
+            3. 打开遗物栏看 5 个瓦库遗物  4. 走到火堆看 5 个自定义选项
+            5. 战斗里触发四权之神分身 / 我挡 / 战灵守卫，看状态栏是否出现自备能力的图标
 OBSERVE:    卡面 / 图标是不是自己的图；再确认原版 Ironclad【防御】卡面与【呢喃耳环】图标仍是原版
-PASS:       自定义模型显示新图 + 原版模型不变 + 日志 `[DualRoleArtPack] INIT_OK: ... mode=replace`
+PASS:       自定义模型显示新图 + 原版模型不变 + 日志 `[DualRoleArtPack] INIT_OK: ... powers=N mode=replace`
             + 日志 `ObjectDisposedException` 计数 0
 FAIL:       自定义模型仍是原版图（看 `缺少素材文件` / `尺寸` WARN）或原版模型被一起改掉
-LOG ANCHORS: [DualRoleArtPack] 素材清单加载完成 / INIT_OK / INIT_ERROR / 缺少素材文件
+LOG ANCHORS: [DualRoleArtPack] 素材清单加载完成 / INIT_OK / INIT_ERROR / 缺少素材文件 / 可选素材尚未提供
 ```
 
 ## 部署
@@ -169,7 +186,10 @@ LOG ANCHORS: [DualRoleArtPack] 素材清单加载完成 / INIT_OK / INIT_ERROR /
 - **不覆盖**直接 `ResourceLoader.Load("res://…")` 的路径（例如主 mod 的
   `LocalSimpleTextButton` 借的 `settings_tiny_left_arrow.png`）—— 那条链不经过 `AssetCache`，
   要换得另外加补丁。
-- **不覆盖**状态图标（`power_atlas`）：主 mod 的 `LocalWakuuDaddyShieldPower` 等状态是
-  `IsVisibleInternal => false`，本来就不显示。
+- 能力图标（`powers`）只覆盖 `ImageHelper` 的 `power_atlas.sprites/<entry>.tres` 取图路径；
+  当前主 mod 的能力都关着 VFX（`ShouldPlayVfx => false`），所以不会去取 `BigIcon`（大图 VFX 仍会显示原版 missing 图，如果以后开 VFX 需要再补）。
+- 四权之神【乐】的标记状态是自定义 `FourElementsMusicPower`（无效果，配图后可见），实际恢复仍由原版【再生 RegenPower】提供；
+  所以【乐】有独立槽位 `powers/four_elements_music.png`，不会改到全场所有再生图标。
+- 满档额外赠送的白板遗分体标记为【昔想】`FourElementsBonusClonePower`（无效果，配图后可见），槽位 `powers/four_elements_bonus_clone.png`。
 - 与**第三方贴图 mod** 冲突时的规则是"谁后挂谁赢"；本 mod 只在登记过的模型 / 路径上短路，冲突面很小。
 - 素材是嵌进 dll 的 ⇒ 改图必须重新 build（不是丢进槽位就生效）。

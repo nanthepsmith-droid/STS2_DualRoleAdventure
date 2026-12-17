@@ -25,6 +25,9 @@ internal sealed class ArtPackManifest
     /// <summary>自定义遗物：模型 id 与图标 / 轮廓。</summary>
     public List<ArtPackRelicEntry>? Relics { get; set; }
 
+    /// <summary>自定义能力（buff/状态）图标：模型 id 与小图标 / 大图标共用的一张图。</summary>
+    public List<ArtPackPowerEntry>? Powers { get; set; }
+
     /// <summary>按完整 <c>res://</c> 路径替换的贴图（主 mod 自造路径才适合放这里）。</summary>
     public List<ArtPackPathEntry>? Paths { get; set; }
 }
@@ -85,6 +88,31 @@ internal sealed class ArtPackRelicEntry
     public string? OutlineFile { get; set; }
 }
 
+/// <summary>一个自定义能力（Power）的素材条目。</summary>
+internal sealed class ArtPackPowerEntry
+{
+    /// <summary>模型 id（<c>ModelId.Entry</c>；例如 <c>four_elements_joy_power</c>）。</summary>
+    public string? Id { get; set; }
+
+    /// <summary>展示名。</summary>
+    public string? Name { get; set; }
+
+    /// <summary>备注。</summary>
+    public string? Note { get; set; }
+
+    /// <summary>图标 png 相对 <c>assets/</c> 的路径（同时用于小图标与大图标）。</summary>
+    public string? File { get; set; }
+
+    /// <summary>图标目标宽（原版 power_atlas 单元 64、大图标 256；本工具统一按 256 导出）。</summary>
+    public int Width { get; set; }
+
+    /// <summary>图标目标高。</summary>
+    public int Height { get; set; }
+
+    /// <summary>可选预留位：没放文件时只打 INFO / 保持主 mod 原状（不 WARN、不回退白图）。</summary>
+    public bool Optional { get; set; }
+}
+
 /// <summary>按完整路径替换的贴图条目。</summary>
 internal sealed class ArtPackPathEntry
 {
@@ -105,4 +133,7 @@ internal sealed class ArtPackPathEntry
 
     /// <summary>目标高（0 = 不限制）。</summary>
     public int Height { get; set; }
+
+    /// <summary>可选预留位：没放文件时只打 INFO / 保持主 mod 原图（不 WARN）。</summary>
+    public bool Optional { get; set; }
 }

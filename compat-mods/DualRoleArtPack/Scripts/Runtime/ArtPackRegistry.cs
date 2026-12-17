@@ -61,6 +61,20 @@ internal static class ArtPackRegistry
     /// <summary>模型 id → 遗物轮廓母版；没配就用图标本身（<c>relic.tscn</c> 的 Outline 是 50% 黑的自调制）。</summary>
     private static readonly Dictionary<string, Image> _relicOutlineImages = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>
+    /// 模型 id → 能力（buff/状态）图标母版。
+    /// 主 mod 的自定义 Power 原本因缺图标故意不可见；这里一登记就让补丁能做三件事：
+    /// ① 让该状态可见；② 把 <c>power_atlas.sprites/&lt;entry&gt;.tres</c> 的加载换成这张图；③ 覆盖 hover / 检视大图。
+    /// 母版同样只留 <see cref="Image"/>、交付时现造独立实例（贴图会进 ResourceLoader 缓存）。
+    /// </summary>
+    private static readonly Dictionary<string, Image> _powerIconImages = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>原版 <c>PowerModel.PackedIconPath</c> 生成的能力图标路径前缀。</summary>
+    internal const string PowerSpritePathPrefix = "res://images/atlases/power_atlas.sprites/";
+
+    /// <summary>原版 <c>PowerModel.PackedIconPath</c> 生成的能力图标路径后缀。</summary>
+    internal const string PowerSpritePathSuffix = ".tres";
+
     /// <summary>完整 <c>res://</c> 路径 → 贴图母版（区分大小写，路径是代码里拼出来的固定串）。</summary>
     private static readonly Dictionary<string, Texture2D> _pathTextures = new(StringComparer.Ordinal);
 
@@ -104,6 +118,9 @@ internal static class ArtPackRegistry
     /// <summary>成功登记的遗物条目数。</summary>
     internal static int RelicCount => _relicIconImages.Count;
 
+    /// <summary>成功登记的能力（buff/状态）条目数。</summary>
+    internal static int PowerCount => _powerIconImages.Count;
+
     /// <summary>成功登记的按路径条目数。</summary>
     internal static int PathCount => _pathTextures.Count;
 
@@ -132,11 +149,12 @@ internal static class ArtPackRegistry
 
         LoadCards(assembly, resources, manifest.Cards);
         LoadRelics(assembly, resources, manifest.Relics);
+        LoadPowers(assembly, resources, manifest.Powers);
         LoadPaths(assembly, resources, manifest.Paths);
         PrepareRelicVirtualPaths(manifest.Relics);
 
         Log.Info($"{LogPrefix} 素材清单加载完成: 卡面={CardCount}, 检视大图={_cardBigPortraits.Count}, "
-            + $"遗物={RelicCount}, 按路径={PathCount}, 贴图总数={LoadedTextureCount}");
+            + $"遗物={RelicCount}, 能力={PowerCount}, 按路径={PathCount}, 贴图总数={LoadedTextureCount}");
     }
 
     /// <summary>取某张卡的卡面替换贴图；没配返回 null（补丁据此回退原版）。</summary>
@@ -188,6 +206,62 @@ internal static class ArtPackRegistry
         }
 
         return _relicOutlineImages.TryGetValue(modelEntry, out Image? image) ? CreateTexture(image) : null;
+    }
+
+    /// <summary>
+    /// 这个能力（Power）模型是否有自备图标（决定是否让主 mod 的不可见状态显示出来）。
+    /// 没配图标 = 保持主 mod 原来的「不可见」⇒ 不会触发缺资源的加载。
+    /// </summary>
+    internal static bool HasPowerIcon(string? modelEntry)
+    {
+        return !string.IsNullOrEmpty(modelEntry)
+            && _powerIconImages.Count > 0
+            && _powerIconImages.ContainsKey(modelEntry);
+    }
+
+    /// <summary>
+    /// 给 <c>AtlasResourceLoader</c> 用的：请求路径是不是某个已登记能力的
+    /// <c>res://images/atlases/power_atlas.sprites/&lt;entry&gt;.tres</c>，是则现造一张贴图。
+    /// 覆盖 <c>PowerModel.Icon</c>、hover 提示等所有走 <c>ResourceLoader</c> 的取图路径。
+    /// </summary>
+    internal static bool TryCreatePowerSpriteTexture(string? resPath, out Texture2D? texture)
+    {
+        texture = null;
+        if (string.IsNullOrEmpty(resPath)
+            || _powerIconImages.Count == 0
+            || !resPath.StartsWith(PowerSpritePathPrefix, StringComparison.Ordinal)
+            || !resPath.EndsWith(PowerSpritePathSuffix, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        string entry = resPath.Substring(
+            PowerSpritePathPrefix.Length,
+            resPath.Length - PowerSpritePathPrefix.Length - PowerSpritePathSuffix.Length);
+        if (!_powerIconImages.TryGetValue(entry, out Image? image))
+        {
+            return false;
+        }
+
+        texture = CreateTexture(image);
+        return texture != null;
+    }
+
+    /// <summary>对应 <see cref="TryCreatePowerSpriteTexture"/> 的存在性判断（给 <c>_Exists</c> 用）。</summary>
+    internal static bool HasPowerSpritePath(string? resPath)
+    {
+        if (string.IsNullOrEmpty(resPath)
+            || _powerIconImages.Count == 0
+            || !resPath.StartsWith(PowerSpritePathPrefix, StringComparison.Ordinal)
+            || !resPath.EndsWith(PowerSpritePathSuffix, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        string entry = resPath.Substring(
+            PowerSpritePathPrefix.Length,
+            resPath.Length - PowerSpritePathPrefix.Length - PowerSpritePathSuffix.Length);
+        return _powerIconImages.ContainsKey(entry);
     }
 
     /// <summary>
@@ -366,6 +440,33 @@ internal static class ArtPackRegistry
         }
     }
 
+    private static void LoadPowers(Assembly assembly, Dictionary<string, string> resources, List<ArtPackPowerEntry>? entries)
+    {
+        if (entries == null)
+        {
+            return;
+        }
+
+        foreach (ArtPackPowerEntry entry in entries)
+        {
+            if (string.IsNullOrWhiteSpace(entry.Id))
+            {
+                Log.Warn($"{LogPrefix} 能力条目缺 id，跳过（file={entry.File}）");
+                continue;
+            }
+
+            string label = $"能力 {entry.Id}（{entry.Name ?? entry.File ?? "?"}）";
+            Image? icon = LoadImage(
+                assembly, resources, entry.File, label, entry.Width, entry.Height, entry.Optional);
+            if (icon == null)
+            {
+                continue;
+            }
+
+            _powerIconImages[entry.Id] = icon;
+        }
+    }
+
     private static void LoadPaths(Assembly assembly, Dictionary<string, string> resources, List<ArtPackPathEntry>? entries)
     {
         if (entries == null)
@@ -382,7 +483,8 @@ internal static class ArtPackRegistry
             }
 
             string label = $"路径 {entry.Path}（{entry.Name ?? entry.File ?? "?"}）";
-            Texture2D? texture = LoadTexture(assembly, resources, entry.File, label, entry.Width, entry.Height);
+            Texture2D? texture = LoadTexture(
+                assembly, resources, entry.File, label, entry.Width, entry.Height, entry.Optional);
             if (texture == null)
             {
                 continue;
@@ -486,7 +588,8 @@ internal static class ArtPackRegistry
         string? relativeFile,
         string label,
         int expectedWidth,
-        int expectedHeight)
+        int expectedHeight,
+        bool optional = false)
     {
         if (string.IsNullOrWhiteSpace(relativeFile))
         {
@@ -494,7 +597,7 @@ internal static class ArtPackRegistry
             return null;
         }
 
-        Image? image = LoadImage(assembly, resources, relativeFile, label, expectedWidth, expectedHeight);
+        Image? image = LoadImage(assembly, resources, relativeFile, label, expectedWidth, expectedHeight, optional);
         if (image == null)
         {
             return null;
@@ -521,7 +624,8 @@ internal static class ArtPackRegistry
         string? relativeFile,
         string label,
         int expectedWidth,
-        int expectedHeight)
+        int expectedHeight,
+        bool optional = false)
     {
         if (string.IsNullOrWhiteSpace(relativeFile))
         {
@@ -532,7 +636,15 @@ internal static class ArtPackRegistry
         string key = NormalizeResourceName(AssetResourcePrefix + relativeFile);
         if (!resources.TryGetValue(key, out string? actualName))
         {
-            Log.Warn($"{LogPrefix} 缺少素材文件 {relativeFile}（{label}）→ 该槽位回退原版贴图");
+            if (optional)
+            {
+                Log.Info($"{LogPrefix} 可选素材尚未提供，跳过该槽位: {relativeFile}（{label}）");
+            }
+            else
+            {
+                Log.Warn($"{LogPrefix} 缺少素材文件 {relativeFile}（{label}）→ 该槽位回退原版贴图");
+            }
+
             return null;
         }
 
