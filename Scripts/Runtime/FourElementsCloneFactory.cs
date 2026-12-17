@@ -79,7 +79,7 @@ internal static class FourElementsCloneFactory
         /// <summary>第几个分身（1~4，满档白板为 5；日志用）。</summary>
         internal int Ordinal { get; }
 
-        internal int SpawnRound { get; init; }
+        internal int SpawnRound { get; set; }
 
         /// <summary>被重复复活过几次（日志用）。</summary>
         internal int ReviveCount { get; set; }
@@ -111,6 +111,24 @@ internal static class FourElementsCloneFactory
     /// <summary>当前在册分身（诊断 / 站位用）。</summary>
     internal static IReadOnlyList<Player> SpawnedClones
         => _clones.Select((registration) => registration.Player).ToList();
+
+    /// <summary>
+    /// 该本体名下**在册**的全部遗分体（含已死、尸体还留在战斗里的 —— 本体血条旁按 0-X 置灰显示，
+    /// 与战神口径一致；2026-12-17 用户追加）。返回快照，调用方只读。
+    /// </summary>
+    internal static List<(Player Player, FourElementsBuffKind? Buff)> CollectClonesOfSummoner(ulong ownerNetId)
+    {
+        List<(Player Player, FourElementsBuffKind? Buff)> result = new();
+        foreach (Registration registration in _clones)
+        {
+            if (registration.OwnerNetId == ownerNetId && registration.Player != null)
+            {
+                result.Add((registration.Player, registration.Buff));
+            }
+        }
+
+        return result;
+    }
 
     /// <summary>
     /// 按 NetId 取在册分身。
@@ -149,11 +167,18 @@ internal static class FourElementsCloneFactory
     }
 
     /// <summary>
-    /// **替本体承伤的分身**（「和战神一样」）：取该本体名下**第一个还活着的分身**。
-    /// 查不到（没分身 / 全死了 / 已被清理）⇒ 返回 <c>null</c> ⇒
+    /// **替本体承伤的分身**（「和战神一样」）：取该本体名下**第一个还活着、且已有资格承伤的分身**。
+    /// 查不到（没分身 / 全死了 / 已被清理 / 绑主 NetId 为 0 / **刚出场还没满一个回合**）⇒ 返回 <c>null</c> ⇒
     /// `FourElementsCloneGuardPower` 的两个钩子都原样放行（等价于没有守卫）。
+    ///
+    /// ⚠ "资格" = <see cref="HellwarSummonPolicy.IsGuardEligible"/>（**与战灵守卫 R10 修订同一口径**，
+    /// 2026-12-17 实机日志修正）：分身**出场那一回合不能当肉盾** —— 它那个回合自带 1 层【无实体】，
+    /// 若同时还能替本体吃一半伤害，「打不死 + 白挡」叠加太强。复活也算重新出场（同样刷新 SpawnRound）。
+    /// 资格过滤放在这里（而不是扩散到 Power 的两个钩子）⇒ 钩子判据不用改。
     /// </summary>
-    internal static Creature? FindGuardCreature(ulong ownerNetId)
+    /// <param name="currentRound">当前 `CombatState.RoundNumber`；拿不到（0 / 异常）时**一律判为无资格**
+    /// （保守：状态不明时宁可不变肉盾，也不乱转伤害）。</param>
+    internal static Creature? FindGuardCreature(ulong ownerNetId, int currentRound)
     {
         if (ownerNetId == 0UL)
         {
@@ -163,6 +188,11 @@ internal static class FourElementsCloneFactory
         foreach (Registration registration in _clones)
         {
             if (registration.OwnerNetId != ownerNetId)
+            {
+                continue;
+            }
+
+            if (!HellwarSummonPolicy.IsGuardEligible(registration.SpawnRound, currentRound))
             {
                 continue;
             }
@@ -580,12 +610,16 @@ internal static class FourElementsCloneFactory
                 await ApplyBuffPowerAsync(registration.Player, registration.Buff, tag);
 
                 registration.ReviveCount++;
+                // 与战灵守卫 R10 修订同一口径：复活也算"重新出场"（同样补一层【无实体】）⇒
+                // 同样要等下一回合才能当肉盾（2026-12-17 实机日志修正）。
+                registration.SpawnRound = state.RoundNumber;
                 revived++;
                 LocalMultiControlLogger.Info(
                     $"{tag} 分身已复活（重复复活）: seat={registration.Player.NetId}, "
                     + $"第 {registration.Ordinal} 个（buff={DescribeBuff(registration.Buff)}）, "
                     + $"hp={creature.CurrentHp}/{creature.MaxHp}, 第 {registration.ReviveCount} 次复活, "
-                    + $"抽牌堆={registration.Player.PlayerCombatState?.DrawPile.Cards.Count ?? 0} 张");
+                    + $"抽牌堆={registration.Player.PlayerCombatState?.DrawPile.Cards.Count ?? 0} 张, "
+                    + "肉盾资格=下一回合起");
             }
             catch (Exception exception)
             {
@@ -835,8 +869,8 @@ internal static class FourElementsCloneFactory
             await PowerCmd.Apply<FourElementsCloneGuardPower>(choiceContext, creature, 1m, creature, null);
 
             LocalMultiControlLogger.Info(
-                $"{tag} 已给本体挂上【分身守卫】（分身替它吃一半攻击伤害）: 本体={owner.NetId}, "
-                + $"round={state.RoundNumber}, 可承伤分身={DescribeGuardCandidates(owner.NetId)}");
+                $"{tag} 已给本体挂上【分身守卫】（下一回合起分身替它吃一半攻击伤害）: 本体={owner.NetId}, "
+                + $"round={state.RoundNumber}, 可承伤分身={DescribeGuardCandidates(owner.NetId, state.RoundNumber)}");
         }
         catch (Exception exception)
         {
@@ -845,16 +879,23 @@ internal static class FourElementsCloneFactory
         }
     }
 
-    /// <summary>日志用：该本体名下还活着的分身席位号。</summary>
-    private static string DescribeGuardCandidates(ulong ownerNetId)
+    /// <summary>
+    /// 日志用：该本体名下**在册且活着**的分身席位号（**不带**"满一个回合"资格过滤），
+    /// 例如 <c>4096(本回合起承伤), 4097(出场回合 1，下一回合起可承伤)</c> —— 与战灵守卫同款日志口径。
+    /// </summary>
+    private static string DescribeGuardCandidates(ulong ownerNetId, int currentRound)
     {
         List<string> parts = new();
         foreach (Registration registration in _clones)
         {
-            if (registration.OwnerNetId == ownerNetId && registration.Player.Creature?.IsAlive == true)
+            if (registration.OwnerNetId != ownerNetId || registration.Player.Creature?.IsAlive != true)
             {
-                parts.Add($"seat{registration.Player.NetId}");
+                continue;
             }
+
+            parts.Add(HellwarSummonPolicy.IsGuardEligible(registration.SpawnRound, currentRound)
+                ? $"seat{registration.Player.NetId}(可承伤)"
+                : $"seat{registration.Player.NetId}(出场回合 {registration.SpawnRound}，下一回合起可承伤)");
         }
 
         return parts.Count == 0 ? "无" : string.Join(", ", parts);

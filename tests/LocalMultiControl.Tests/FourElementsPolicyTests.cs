@@ -96,6 +96,19 @@ public class FourElementsPolicyTests
     }
 
     [Test]
+    public void 属性升满时才发放总统令()
+    {
+        // 2026-12-17 用户追加：升满级（属性份数 3/3）时给玩家发纯说明遗物【总统令】。
+        Assert.Multiple(() =>
+        {
+            Assert.That(FourElementsDecree.ShouldHold(0), Is.False);
+            Assert.That(FourElementsDecree.ShouldHold(2), Is.False);
+            Assert.That(FourElementsDecree.ShouldHold(3), Is.True, "3/3 = 升满");
+            Assert.That(FourElementsDecree.ShouldHold(9), Is.True, "越界按满档算");
+        });
+    }
+
+    [Test]
     public void 四个buff对应四个分身各带一种()
     {
         Assert.Multiple(() =>

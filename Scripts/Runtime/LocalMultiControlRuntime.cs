@@ -2127,8 +2127,17 @@ internal static class LocalMultiControlRuntime
             }
 
             Player? player = runState.GetPlayer(playerId);
-            if (player == null || player.Relics.Any(relic => relic is LocalWakuuFourElementsRelic))
+            if (player == null)
             {
+                continue;
+            }
+
+            LocalWakuuFourElementsRelic? existing =
+                player.Relics.OfType<LocalWakuuFourElementsRelic>().FirstOrDefault();
+            if (existing != null)
+            {
+                // 2026-12-17：旧存档/读档里已满档但缺【总统令】时顺带补齐（幂等；没满档直接返回）。
+                await FourElementsDecree.EnsureGrantedAsync(player, existing, "[四权之神]");
                 continue;
             }
 

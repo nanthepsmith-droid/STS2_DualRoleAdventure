@@ -71,6 +71,7 @@ internal static class LocalWakuuFourElementsLocalization
         try
         {
             string relicEntry = ModelDb.GetId<LocalWakuuFourElementsRelic>().Entry;
+            string decreeEntry = ModelDb.GetId<LocalWakuuPresidentialDecree>().Entry;
             locManager.GetTable(RelicsTable).MergeWith(new Dictionary<string, string>
             {
                 [$"{relicEntry}.title"] = LocalModText.FourElementsRelicTitle,
@@ -79,6 +80,11 @@ internal static class LocalWakuuFourElementsLocalization
                 [$"{relicEntry}.flavor"] = LocalModText.FourElementsRelicFlavor,
                 // 2026-12-15：带【哀】buff 的分身失语台词「…」（其余临时席位仍用战神的「唔」）。
                 [SorrowLineKey] = LocalModText.FourElementsSorrowLine,
+                // 2026-12-17：属性升满时发放的纯说明遗物【总统令】。
+                [$"{decreeEntry}.title"] = LocalModText.FourElementsDecreeRelicTitle,
+                [$"{decreeEntry}.description"] = LocalModText.FourElementsDecreeRelicDescription,
+                [$"{decreeEntry}.eventDescription"] = LocalModText.FourElementsDecreeRelicDescription,
+                [$"{decreeEntry}.flavor"] = LocalModText.FourElementsDecreeRelicFlavor,
             });
 
             locManager.GetTable(PowersTable).MergeWith(new Dictionary<string, string>

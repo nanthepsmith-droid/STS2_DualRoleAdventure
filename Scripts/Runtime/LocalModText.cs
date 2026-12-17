@@ -323,6 +323,22 @@ internal static class LocalModText
         "无论是工作还是游玩，都不要过于逼迫总统比较好哦。",
         "Whether at work or at play, it's best not to push the President too hard, okay?");
 
+    /// <summary>遗物【总统令】名称（2026-12-17 用户追加：四权之神属性份数升满时发放的纯说明遗物）。</summary>
+    public static string FourElementsDecreeRelicTitle => Select("总统令", "Presidential Decree");
+
+    /// <summary>遗物【总统令】描述（纯说明：告诉玩家属性已升满，可以额外召唤一个遗分体）。</summary>
+    public static string FourElementsDecreeRelicDescription => Select(
+        "【至今犹存的四权之神】属性份数已升满：之后召唤遗分体时，可以额外多召唤1只无buff的遗分体"
+        + "（标记【昔想】，同样由瓦库托管、替你承伤并参与战后回馈）。",
+        "Attribute shares of【Four Elements The Great Enemy】are maxed: summoning clones now summons "
+        + "1 extra buff-less clone (marked【Bygone Wish】; also played by Vakuu, guards you and counts "
+        + "for the post-combat refund).");
+
+    /// <summary>遗物【总统令】风味文本（2026-12-17）。</summary>
+    public static string FourElementsDecreeRelicFlavor => Select(
+        "总统签发的特许令。",
+        "An executive order signed by the President.");
+
     public static string FourElementsJoyPowerTitle => Select("四权·喜", "Four Elements: Joy");
 
     public static string FourElementsJoyPowerDescription => Select(

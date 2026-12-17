@@ -425,7 +425,8 @@ internal static class ArtPackRegistry
 
             string label = $"遗物 {entry.Id}（{entry.Name ?? entry.File ?? "?"}）";
             // 母版只留像素（Image），交付时现造 Texture2D —— 见 _relicIconImages 的注释。
-            Image? icon = LoadImage(assembly, resources, entry.File, label, entry.Width, entry.Height);
+            Image? icon = LoadImage(
+                assembly, resources, entry.File, label, entry.Width, entry.Height, entry.Optional);
             if (icon == null)
             {
                 continue;
@@ -435,7 +436,8 @@ internal static class ArtPackRegistry
 
             // 轮廓可选：relic.tscn 的 Outline 是 self_modulate=黑50% 的投影层，
             // 直接把图标本身塞进去 = 正确的黑色剪影，不必强制作者准备第二张图。
-            Image? outline = LoadImage(assembly, resources, entry.OutlineFile, label + " 轮廓", entry.Width, entry.Height);
+            Image? outline = LoadImage(
+                assembly, resources, entry.OutlineFile, label + " 轮廓", entry.Width, entry.Height, entry.Optional);
             _relicOutlineImages[entry.Id] = outline ?? icon;
         }
     }

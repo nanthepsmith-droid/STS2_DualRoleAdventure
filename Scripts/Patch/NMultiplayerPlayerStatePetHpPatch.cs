@@ -169,10 +169,11 @@ internal static partial class LocalPlayerPetHpBadgeUi
                 return;
             }
 
-            // 数据源：召唤物（r86 既有）+ 绑主=本人的在册战神（⑱）+ 席位状态角标（QOL-3）。
-            // 行规划在纯逻辑里做（可单测）。
+            // 数据源：召唤物（r86 既有）+ 绑主=本人的在册战神（⑱）+ 绑主=本人的在册遗分体（2026-12-17）
+            // + 席位状态角标（QOL-3）。行规划在纯逻辑里做（可单测）。
             List<HpBadgeEntry> petEntries = BuildPetEntries(player.PlayerCombatState?.Pets);
             List<HpBadgeEntry> warGodEntries = BuildWarGodEntries(player);
+            List<HpBadgeEntry> cloneEntries = BuildCloneEntries(player);
             List<string> statusLabels = LocalWakuuAutopilotConfig.SeatStatusBadge
                 ? BuildStatusLabels(player)
                 : new List<string>();
@@ -180,7 +181,8 @@ internal static partial class LocalPlayerPetHpBadgeUi
                 petEntries,
                 warGodEntries,
                 WarGodHpBadgePolicy.DefaultMaxRows,
-                statusLabels);
+                statusLabels,
+                cloneEntries);
 
             if (specs.Count == 0)
             {
@@ -212,9 +214,9 @@ internal static partial class LocalPlayerPetHpBadgeUi
             {
                 _loggedLayoutDiag = true;
                 LocalMultiControlLogger.Info(
-                    $"召唤物/战神血条：player={player.NetId}, pets={petEntries.Count}, 战神={warGodEntries.Count}, "
-                    + $"状态={statusLabels.Count}, 行数={_rows.Count}, stateRect={_state!.GetGlobalRect()}, "
-                    + $"hpRect={hpRect}, panel={_panel.Position}（仅首帧）");
+                    $"召唤物/战神/遗分体血条：player={player.NetId}, pets={petEntries.Count}, 战神={warGodEntries.Count}, "
+                    + $"遗分体={cloneEntries.Count}, 状态={statusLabels.Count}, 行数={_rows.Count}, "
+                    + $"stateRect={_state!.GetGlobalRect()}, hpRect={hpRect}, panel={_panel.Position}（仅首帧）");
             }
 
             for (int i = 0; i < _rows.Count && i < specs.Count; i++)
@@ -308,6 +310,40 @@ internal static partial class LocalPlayerPetHpBadgeUi
                     (int)creature.CurrentHp,
                     (int)creature.MaxHp,
                     creature.IsAlive));
+            }
+
+            return entries;
+        }
+
+        /// <summary>
+        /// 绑主=本人 的在册遗分体 → 行数据（2026-12-17 用户追加：遗分体与战神一样在本体血条旁显示血条）。
+        /// 文案 = `遗分体·喜/怒/哀/乐/昔想`；死亡（尸体留场等复活）同样出一行 0-X 置灰。
+        /// </summary>
+        private static List<HpBadgeEntry> BuildCloneEntries(Player owner)
+        {
+            List<HpBadgeEntry> entries = new();
+            try
+            {
+                foreach ((Player clone, FourElementsBuffKind? buff) in
+                         FourElementsCloneFactory.CollectClonesOfSummoner(owner.NetId))
+                {
+                    Creature? creature = clone.Creature;
+                    if (creature == null)
+                    {
+                        continue;
+                    }
+
+                    entries.Add(new HpBadgeEntry(
+                        HpBadgeEntryKind.Clone,
+                        WarGodHpBadgePolicy.DescribeClone(buff),
+                        (int)creature.CurrentHp,
+                        (int)creature.MaxHp,
+                        creature.IsAlive));
+                }
+            }
+            catch (Exception)
+            {
+                // 读不到在册遗分体 ⇒ 空列表（面板只剩召唤物 / 战神）
             }
 
             return entries;

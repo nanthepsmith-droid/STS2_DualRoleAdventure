@@ -11,6 +11,7 @@
 |---|---|
 | 【我挡】/【你攻】/【合体】卡面 | Ironclad【防御】/【打击】/ Defect【堆栈 Stack】的卡面 |
 | 5 个瓦库遗物图标 | 【呢喃耳环 whispering_earring】 |
+| 【总统令】（四权升满说明遗物，可选槽位） | 【皇家印章 RoyalStamp】 |
 | 5 个火堆选项图标 | 主 mod 自己在 `res://images/ui/rest_site/option_lmc_*.png` 上注册的借来图标 |
 | 8 个能力（buff/状态）图标 | 原版没有对应图（主 mod 故意 `IsVisibleInternal => false` 不可见；含四权四色 + 昔想 + 3 个守卫） |
 
@@ -157,7 +158,7 @@
 
 ```
 BUG / 改动: 素材补丁 mod 替换主 mod 借用的原版贴图 + 显示自定义 buff/状态图标
-EXPECTED:   放素材后，主 mod 的 3 张卡面 / 5 个遗物图标 / 5 个火堆选项图标 / 已配图的能力图标变成自己的图；
+EXPECTED:   放素材后，主 mod 的 3 张卡面 / 6 个遗物图标（总统令为可选槽位）/ 5 个火堆选项图标 / 已配图的能力图标变成自己的图；
             原版同名素材与未配图的能力不变
 SETUP:      主 mod 与 DualRoleArtPack 同时启用；assets/ 里按 manifest 放好 png 并重新 build
 ACTION:     1. 进一局带瓦库的队伍  2. 看手牌里的【我挡】/【你攻】/【合体】

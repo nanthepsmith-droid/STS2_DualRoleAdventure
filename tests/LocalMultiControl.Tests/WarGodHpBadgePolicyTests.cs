@@ -55,6 +55,44 @@ public class WarGodHpBadgePolicyTests
     }
 
     [Test]
+    public void 遗分体文案带四色与昔想前缀()
+    {
+        // 2026-12-17 用户追加：遗分体与战神一样在本体血条旁显示血条。
+        Assert.Multiple(() =>
+        {
+            Assert.That(WarGodHpBadgePolicy.DescribeClone(FourElementsBuffKind.Joy), Is.EqualTo("遗分体·喜"));
+            Assert.That(WarGodHpBadgePolicy.DescribeClone(FourElementsBuffKind.Wrath), Is.EqualTo("遗分体·怒"));
+            Assert.That(WarGodHpBadgePolicy.DescribeClone(FourElementsBuffKind.Sorrow), Is.EqualTo("遗分体·哀"));
+            Assert.That(WarGodHpBadgePolicy.DescribeClone(FourElementsBuffKind.Music), Is.EqualTo("遗分体·乐"));
+            Assert.That(WarGodHpBadgePolicy.DescribeClone(null), Is.EqualTo("遗分体·昔想"), "满档无 buff 白板 = 昔想");
+        });
+    }
+
+    [Test]
+    public void 遗分体排在召唤物与战神之后_死亡行置灰()
+    {
+        List<HpBadgeRow> rows = WarGodHpBadgePolicy.BuildRows(
+            new List<HpBadgeEntry> { Pet("Osty", 5, 10) },
+            new List<HpBadgeEntry> { WarGod(HellwarWarGodTier.Common, 40, 40) },
+            WarGodHpBadgePolicy.DefaultMaxRows,
+            null,
+            new List<HpBadgeEntry>
+            {
+                new(HpBadgeEntryKind.Clone, WarGodHpBadgePolicy.DescribeClone(FourElementsBuffKind.Sorrow), 8, 12, alive: true),
+                new(HpBadgeEntryKind.Clone, WarGodHpBadgePolicy.DescribeClone(null), 0, 12, alive: false),
+            });
+
+        Assert.That(rows, Has.Count.EqualTo(4));
+        Assert.That(rows[0].Label, Is.EqualTo("Osty 5/10"));
+        Assert.That(rows[1].Label, Is.EqualTo("战神·普通 40/40"));
+        Assert.That(rows[2].Label, Is.EqualTo("遗分体·哀 8/12"));
+        Assert.That(rows[2].Ratio, Is.EqualTo(8f / 12f).Within(0.001f));
+        Assert.That(rows[3].Label, Is.EqualTo("遗分体·昔想 0/12"));
+        Assert.That(rows[3].Alive, Is.False);
+        Assert.That(rows[3].Ratio, Is.Zero);
+    }
+
+    [Test]
     public void 召唤物在前战神在后_顺序稳定()
     {
         List<HpBadgeRow> rows = WarGodHpBadgePolicy.BuildRows(

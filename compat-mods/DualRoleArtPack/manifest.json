@@ -88,6 +88,16 @@
       "width": 256,
       "height": 256,
       "outlineFile": "relics/four_elements_outline.png"
+    },
+    {
+      "id": "local_wakuu_presidential_decree",
+      "name": "总统令",
+      "note": "四权之神属性升满时发放的纯说明遗物；原版借【皇家印章 RoyalStamp】的图标；optional：没放图时只打 INFO 并回退原版图标",
+      "file": "relics/presidential_decree.png",
+      "width": 256,
+      "height": 256,
+      "outlineFile": "relics/presidential_decree_outline.png",
+      "optional": true
     }
   ],
   "powers": [

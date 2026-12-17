@@ -31,6 +31,8 @@ namespace LocalMultiControl.Scripts.Models.Powers;
 ///
 /// ⚠ 不保存"是哪个分身"：每个钩子当场按本体 NetId 查 <see cref="FourElementsCloneFactory.FindGuardCreature"/>，
 /// 分身死了就自动换下一个，全部死光就原样放行（等价于没有守卫）。
+/// **承伤资格从下一回合起**（与战灵守卫 R10 修订同口径，2026-12-17 实机日志修正）：出场回合（含复活回合）
+/// 自带【无实体】，不能同时当肉盾；资格过滤在 `FindGuardCreature(ownerNetId, currentRound)` 里做。
 ///
 /// ⚠ 不可见（本项目没有 PCK，可见状态每次施加都会因加载图标资源在 godot.log 留引擎级 ERROR）。
 /// </summary>
@@ -67,7 +69,18 @@ internal sealed class FourElementsCloneGuardPower : PowerModel
                 return null;
             }
 
-            return FourElementsCloneFactory.FindGuardCreature(owner.NetId);
+            int round;
+            try
+            {
+                round = Owner.CombatState?.RoundNumber ?? 0;
+            }
+            catch (Exception)
+            {
+                // 拿不到 round 时传 0 ⇒ IsGuardEligible 恒假 ⇒ 保守地不挡（与战灵守卫同口径）
+                round = 0;
+            }
+
+            return FourElementsCloneFactory.FindGuardCreature(owner.NetId, round);
         }
     }
 

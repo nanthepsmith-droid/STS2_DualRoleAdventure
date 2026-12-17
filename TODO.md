@@ -8,7 +8,21 @@
 > **现状**（分支 / marker / 未推送提交数 / 版本 / 部署位）只看
 > `D:\Download\pain\开发进度记录.md` 顶部最新「🔚 本轮收工」块，本文件不复制。
 
-> 更新：**2026-12-17**（顶部更新流水只留最近 3 段；本次新增 r480~r481 流水；最旧的 r469~r471 流水段已切出）。
+> 更新：**2026-12-17**（顶部更新流水只留最近 3 段；本次新增 r483~r484 流水；最旧的 r472~r476 流水段已切出）。
+>
+> **2026-12-17（r483~r484，四权之神追加：遗分体血条 + 遗物【总统令】+ 总统令美术）**：
+> ① **r483 遗分体血条**：`WarGodHpBadgePolicy` 新增 `HpBadgeEntryKind.Clone` / `DescribeClone`（`遗分体·喜/怒/哀/乐/昔想`），
+>   `BuildRows` 追加可选 `clones` 参数（顺序 召唤物 → 战神 → 遗分体，共用 8 行折叠）；`FourElementsCloneFactory.CollectClonesOfSummoner`
+>   供血条面板读取；`NMultiplayerPlayerStatePetHpPatch` 每帧拼入并输出 `遗分体=N`。
+> ② **r483 遗物【总统令】**：新模型 `LocalWakuuPresidentialDecree`（纯说明、无效果、借原版皇家印章图标）+ `FourElementsDecree`
+>   （属性满 3/3 发放、幂等、旧存档补发）；休息处【听元首演讲】加到满档时发放，描述告诉玩家可额外召唤一个遗分体；
+>   本地化注入 `relics` 表；每局独立（新开一局重新升满再发）。
+> ③ **r483 ArtPack**：`relics` 新增【总统令】可选槽位（`ArtPackRelicEntry.Optional`），裁剪工具同步；已放入图标
+>   `presidential_decree.png` + 轮廓 `presidential_decree_outline.png`（29→31 张 png，`relics=6, textures=31`）。
+> ④ **r484 两处实机修复**：分身守卫改为与战灵守卫同口径（出场/复活回合不当肉盾，下一回合起；
+>   `FindGuardCreature(ownerNetId, currentRound)` 过滤 + 复活刷新 `SpawnRound`）；【总统令】注册进 `EventRelicPool`，
+>   修悬停 `RelicModel.Pool` 抛异常与显示「未解锁」（`入池=True` 锚点）。
+>   详见 `开发进度记录.md` 第二百一十八段。
 >
 > **2026-12-17（r480~r481，四权之神追加 + 素材包能力图标 / 新素材）**：
 > ① **r480 满档额外白板 + 【哀】失语**：属性份数 3/3 时多召第 5 只无 buff 白板（2/3 血、栏位先保 4 带 buff、两入口一致、复活补回无 buff）；带【哀】的分身出牌收尾台词改「…」（新键 `LMC_FOUR_ELEMENTS_SORROW.line`）。实机 r480/r481 各命中 `开始爆分身 … 份数=5/4(+1)` / `分身 5/5 … buff=无`。
@@ -30,21 +44,8 @@
 >   实机 r479 命中且该 WARN 0 次；0.111 回补 v1.47.50。
 >   详见 `开发进度记录.md` 第二百一十六段。
 >
-> **2026-12-14（r472~r476，P2 选空堆 + P3 原地读档 + 读档吞输入）**：
-> ① **托管少打「选空堆」的牌**（r472）：`WakuuPileSelectionPolicy` 列 8 张原版牌（降灵 / 冲锋！！ / 秘密技法 /
->   秘密武器 / 许愿 / 锁定 / 指导 / 清淤），空牌堆时留手；实机 `跳过=2张[SEANCE(抽牌堆=0)…]`、9 次真降灵无误杀。
-> ② **局内原地读档**（r473~r474）：「重开本房」改 `FadeOut → CleanUp → 重建回环会话 → LoadRun`，不绕主菜单；
->   r474 修事件刷新按 slot 索引空表（改按 Owner 找实例）+ 读档前 `NAudioManager.StopMusic()`；4 次实机全绿、
->   0 退回主菜单；`LMC_INPLACE_RELOAD=0` 应急开关。
-> ③ **读档期间严格吞输入**（r475）：`LocalInputSwallowGuard`（`_input` 倒序 + `SetInputAsHandled` +
->   `MouseFilter=Stop` + 每帧挪最后一个子节点，60s 超时自动解除）+ `NHotkeyManager._UnhandledInput` 热键闸门 +
->   自家 `NInputManager` / `NGame._Input` 同闸门；`RestartRoomAsync` 开闸 / finally 解闸。实机 `吞掉事件=139, 持续=3298ms`。
-> ④ **回归 P1 + r476**：`LocalInPlaceSaveLoader` 拆局前 / 读档后各一条「现场快照」（四权之神 charges/shares、
->   分身登记、临时席位）；实机 r475/r476 拆局前 分身登记=4 / 临时席位=4 → 读档后 0 / 0、计数 1/0 保持。
->   r476 修「进局复位自检假报残留」：拆局后旧循环的 `combat-not-in-progress` 等 teardown 类熔断不再记流程阻塞台账
->   （纯逻辑 `FlowBlockSignalPolicy`）⇒ r476 实机 `进局复位自检: 无残留`。
-> ⑤ 版本无关 ⇒ 已回补 `stable/0.111`（`88d3a9c` + `fefe07f`，v1.47.47 / marker `2026-12-14-r476-stable`）。
->   详见 `开发进度记录.md` 第二百一十五段。
+> 📦 **r472~r476 流水段**（2026-12-14，P2 选空堆 + P3 原地读档 + 读档吞输入）已于 2026-12-17 切出 →
+> 同上归档文件末尾「归档（2026-12-17·第二百一十八段）：§顶部更新流水（r472~r476）」。
 >
 > 📦 **r469~r471 流水段**（2026-12-13，可改键扩展 + 待查-16 实机关单）已于 2026-12-17 切出 →
 > 同上归档文件末尾「归档（2026-12-17·第二百一十七段）：§顶部更新流水（r469~r471）」。
@@ -111,7 +112,7 @@
 ### P1 · 四权之神闭环 —— ✅ 已关单（r458~r481，实机通过；正文切归档）
 
 - 回馈公式（25% 剩余血）/ 火堆加属性（1/6→1/3→1/2→2/3、上限 3 份）/ 血量召唤（r463）/
-  满档白板+【昔想】+【哀】失语+【乐】标记（r480~r481）全部实机关单；0.115 适配 r460~r461。
+  满档白板+【昔想】+【哀】失语+【乐】标记（r480~r481）/ 遗分体血条 + 满档遗物【总统令】+ 总统令美术（r483~r484）全部实机关单；0.115 适配 r460~r461。
 
 ### P2 · 正确性收口
 
@@ -132,13 +133,13 @@
 
 - [x] 双载荷已就位（loader + `lib\0.111.0` + `lib\0.115.0`；beta 载荷目录 2026-12-11 起从 0.114.0 换成 0.115.0）；
       **0.111 线只回补 bug 类**（建议口径）
-- [x] CHANGELOG 切节 + PLAYER_GUIDE 中英同步（2026-12-17：`[1.51.0]` 切节、英文默认值两处订正、README zip 名同步）
-- [x] **正式美术已补齐**（2026-12-17 收工）：`compat-mods/DualRoleArtPack/assets/` 共 **29 张 png** 全部就位并嵌入 dll
-      （3 卡面 + 3 大图 + 5 遗物 + 5 轮廓 + 5 火堆选项【含听元首演讲与重画净化】+ 8 能力图标【四权四色 + 昔想 + 3 守卫】）；
-      能力图标由 ArtPack 在配图后自动放行可见（没配图仍保持不可见、不会留引擎 ERROR）
-- [x] 门禁全绿 → `release_build.ps1`（v1.51.0 / marker r482）→ 从 `dist\` 手工复制部署 → 双 marker `dll_check` 通过
-      （**出包后不许再跑 `build_dual -Deploy`**）
-- [ ] 提交 / tag `v1.51.0` / push / GitHub Release（待用户确认）
+- [x] CHANGELOG 切节 + PLAYER_GUIDE 中英同步（2026-12-17：`[1.51.0]` 切节、英文默认值两处订正、README zip 名同步；r483~r484 追加条目已补进 `[1.51.0]`）
+- [x] **正式美术已补齐**（2026-12-17 收工）：`compat-mods/DualRoleArtPack/assets/` 共 **31 张 png** 全部就位并嵌入 dll
+      （3 卡面 + 3 大图 + 6 遗物图标【含【总统令】】+ 6 轮廓 + 5 火堆选项【含听元首演讲与重画净化】+ 8 能力图标【四权四色 + 昔想 + 3 守卫】）；
+      能力图标由 ArtPack 在配图后自动放行可见（没配图仍保持不可见、不会留引擎 ERROR）；遗物条目支持 `optional` 预留位
+- [ ] **重新出包**：`release_build.ps1 -Version 1.51.0 -MarkerSuffix r484`（r482 旧 zip 已过期）→ 从 `dist\` 手工复制部署 → 双 marker `dll_check`
+      （**出包后不许再跑 `build_dual -Deploy`**；待用户确认发版时再做）
+- [ ] tag `v1.51.0` / push / GitHub Release（待用户确认；本地提交已完成）
 
 ### 连带待拍板（不阻塞 P0）
 

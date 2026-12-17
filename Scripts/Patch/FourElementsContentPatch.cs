@@ -39,11 +39,15 @@ internal static class FourElementsContentPatch
         try
         {
             RelicModel relic = ModelDb.Relic<LocalWakuuFourElementsRelic>();
+            RelicModel decree = ModelDb.Relic<LocalWakuuPresidentialDecree>();
+            bool decreeInPool = ModelDb.RelicPool<MegaCrit.Sts2.Core.Models.RelicPools.EventRelicPool>()
+                .AllRelicIds.Contains(decree.Id);
             LocalMultiControlLogger.Info(
                 $"[四权之神] 遗物已就绪: entry={relic.Id.Entry}, 计数显示={relic.ShowCounter}, "
                 + $"初始计数={FourElementsPolicy.InitialCharges}, 上限={FourElementsPolicy.MaxCharges}, "
                 + $"分身数={FourElementsPolicy.CloneCount}, "
-                + $"满档额外白板={FourElementsPolicy.FullSharesBonusCloneCount}");
+                + $"满档额外白板={FourElementsPolicy.FullSharesBonusCloneCount}, "
+                + $"总统令={decree.Id.Entry}（满档说明遗物，入池={decreeInPool}）");
         }
         catch (Exception exception)
         {

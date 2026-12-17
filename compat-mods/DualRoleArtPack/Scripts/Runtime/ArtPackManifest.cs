@@ -86,6 +86,9 @@ internal sealed class ArtPackRelicEntry
 
     /// <summary>轮廓/投影 png（可缺省；缺省时复用图标本身）。</summary>
     public string? OutlineFile { get; set; }
+
+    /// <summary>可选预留位：没放文件时只打 INFO / 保持主 mod 原状（不 WARN、不回退白图；2026-12-17 起）。</summary>
+    public bool Optional { get; set; }
 }
 
 /// <summary>一个自定义能力（Power）的素材条目。</summary>

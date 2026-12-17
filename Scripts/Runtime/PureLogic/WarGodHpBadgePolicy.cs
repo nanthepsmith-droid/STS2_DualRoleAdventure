@@ -11,6 +11,9 @@ internal enum HpBadgeEntryKind
 
     /// <summary>战神（临时席位玩家），文案带 `战神·档位` 前缀，便于与召唤物区分。</summary>
     WarGod = 1,
+
+    /// <summary>四权之神遗分体（临时席位玩家），文案带 `遗分体·喜/怒/哀/乐/昔想` 前缀（2026-12-17 用户追加）。</summary>
+    Clone = 2,
 }
 
 /// <summary>
@@ -87,6 +90,9 @@ internal static class WarGodHpBadgePolicy
     /// <summary>战神行前缀。</summary>
     internal const string WarGodPrefix = "战神·";
 
+    /// <summary>遗分体行前缀（2026-12-17 用户追加：遗分体与战神一样在本体血条旁显示血条）。</summary>
+    internal const string ClonePrefix = "遗分体·";
+
     /// <summary>
     /// 档位的中文名（⚠ 与预设表同口径：`Rare` = 罕见、`Epic` = 稀有 —— 游戏侧就这么命名）。
     /// </summary>
@@ -106,13 +112,31 @@ internal static class WarGodHpBadgePolicy
     internal static string DescribeWarGod(HellwarWarGodTier tier) => WarGodPrefix + DescribeTier(tier);
 
     /// <summary>
+    /// 遗分体行用的显示名（不含血量）：四色 buff 对应 喜 / 怒 / 哀 / 乐；
+    /// <c>null</c> = 满档额外那只无 buff 白板（挂【昔想】标记状态）⇒ 显示 `遗分体·昔想`。
+    /// </summary>
+    internal static string DescribeClone(FourElementsBuffKind? buff)
+    {
+        return buff switch
+        {
+            FourElementsBuffKind.Joy => ClonePrefix + "喜",
+            FourElementsBuffKind.Wrath => ClonePrefix + "怒",
+            FourElementsBuffKind.Sorrow => ClonePrefix + "哀",
+            FourElementsBuffKind.Music => ClonePrefix + "乐",
+            _ => ClonePrefix + "昔想",
+        };
+    }
+
+    /// <summary>
     /// 拼行表。<paramref name="maxRows"/> &lt; 2 时按 2 处理（至少要留 1 行内容 + 1 行折叠提示）。
+    /// 顺序：召唤物 → 战神 → 遗分体（2026-12-17 起遗分体也并入本体血条面板）。
     /// </summary>
     internal static List<HpBadgeRow> BuildRows(
         IReadOnlyList<HpBadgeEntry> pets,
         IReadOnlyList<HpBadgeEntry> warGods,
         int maxRows = DefaultMaxRows,
-        IReadOnlyList<string>? statusLabels = null)
+        IReadOnlyList<string>? statusLabels = null,
+        IReadOnlyList<HpBadgeEntry>? clones = null)
     {
         List<HpBadgeEntry> all = new();
         if (pets != null)
@@ -123,6 +147,11 @@ internal static class WarGodHpBadgePolicy
         if (warGods != null)
         {
             all.AddRange(warGods);
+        }
+
+        if (clones != null)
+        {
+            all.AddRange(clones);
         }
 
         List<HpBadgeRow> rows = new(all.Count + (statusLabels?.Count ?? 0));

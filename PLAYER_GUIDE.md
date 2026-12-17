@@ -302,10 +302,13 @@ Every **human seat** then starts the run with the relic **【Four Elements The G
   Wrath — deals and takes double damage; Sorrow — at the end of each player turn one card in its hand becomes
   【Sadness】(unplayable + retain); Delight — gains Regen 4 when it appears.
   The Sorrow clone only says "…" after playing cards; the other clones still say "Mmm.".
+- **Clone HP bars**: in combat, each clone gets a mini HP row right of your own HP bar (same panel as War God
+  bars; labels `遗分体·喜/怒/哀/乐/昔想`; dead clones show 0-X greyed out).
 - **Max-share bonus clone**: once attribute shares reach **3/3**, one extra **buff-less** clone is summoned
   alongside the four element clones (HP follows the max step 2/3; marked【Bygone Wish】to show it is the bonus
-  clone; buffed clones are kept first when slots are tight). Both the death trigger and the "Summon (HP)" button
-  follow the same rule.
+  clone; buffed clones are kept first when slots are tight), and you also receive the relic **【Presidential
+  Decree】** (purely informational: it tells you that you can now summon one extra clone; per-run).
+  Both the death trigger and the "Summon (HP)" button follow the same rule.
 - **Clone HP follows the rest-site steps**: unboosted = **1/6** of your max HP, each boost adds another 1/6
   (1/6 → 1/3 → 1/2 → 2/3). Each clone inherits your **first relic**.
 - **Price of revival**: every revival you must pick one of 心灵腐化 / 懒惰 / 衰朽 (the vanilla Knowledge Demon list;
@@ -317,8 +320,9 @@ Every **human seat** then starts the run with the relic **【Four Elements The G
   **once per combat**, **without spending a charge**; it shares the "summoned this combat" flag with the death trigger
   (summon first ⇒ a later death only revives the dead clones). No HP is spent when all clone slots are full, and the
   HP is refunded if no clone could be created.
-- **Clone Guard**: living clones **take half of the attack damage** for you (the other half is negated); it does
-  nothing while the War God guard is already active (they do not stack).
+- **Clone Guard**: from the **next round** on, living clones **take half of the attack damage** for you (the
+  other half is negated; the round a clone appears or is revived does not count); it does nothing while the War
+  God guard is already active (they do not stack).
 - **Two new rest-site options**:【Backlight】adds **+1 death-trigger charge** (uses up that rest);
   【Hear the President】raises **clone max HP by one step** (cap 3, uses up that rest).
 - **Post-combat refund**: before rewards are handed out, you heal by **1/4 of the surviving clones' total remaining HP**.

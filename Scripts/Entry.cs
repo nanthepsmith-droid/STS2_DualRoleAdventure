@@ -1218,7 +1218,7 @@ public partial class Entry
     //   出牌收尾台词从「唔」换成「…」（`relics` 表注入 `LMC_FOUR_ELEMENTS_SORROW.line`，其余席位不变）。
     // r481（2026-12-16，四权之神追加）：乐分身额外挂无效果标记状态【四权·乐】（实际再生仍由原版 RegenPower 提供）；
     //   满档白板分身挂无效果标记状态【昔想】—— 两个状态都只在 ArtPack 配了图后显示（避免无图 ERROR）。
-    private const string BuildMarker = "Revival v1.51.0 (game v0.115.0, marker=2026-12-17-r482)";
+    private const string BuildMarker = "Revival v1.51.0 (game v0.115.0, marker=2026-12-17-r484)";
 
     private static Harmony? _harmony;
 
@@ -1942,8 +1942,10 @@ public partial class Entry
     }
 
     /// <summary>
-    /// 「四权之神」（2026-12-04）：遗物【四权之神】注册进**事件遗物池**（与瓦库托管遗物 / 地狱耳环 / 瓦库的爹同池）。
+    /// 「四权之神」（2026-12-04）：遗物【四权之神】+【总统令】注册进**事件遗物池**（与瓦库托管遗物 / 地狱耳环 / 瓦库的爹同池）。
     /// 纪律与 <see cref="RegisterWakuuHellwarContentToPool"/> 完全相同：必须在游戏初始化前登记。
+    /// ⚠ 【总统令】不入池时悬停/检视会因 `RelicModel.Pool` 的 `First()` 找不到匹配而抛异常，并显示「未解锁」
+    /// （2026-12-17 实机日志修正）。
     /// 是否真的进了池由 <see cref="Patch.FourElementsContentPatch"/> 在 <c>ModelDb.Preload</c> 后打锚点。
     /// </summary>
     private static void RegisterFourElementsContentToPool()
@@ -1951,7 +1953,9 @@ public partial class Entry
         try
         {
             ModHelper.AddModelToPool<EventRelicPool, Models.Relics.LocalWakuuFourElementsRelic>();
-            LocalMultiControlLogger.Info("已登记【四权之神】遗物到事件遗物池（就绪锚点在 ModelDb.Preload 之后）。");
+            ModHelper.AddModelToPool<EventRelicPool, Models.Relics.LocalWakuuPresidentialDecree>();
+            LocalMultiControlLogger.Info(
+                "已登记【四权之神】遗物与【总统令】到事件遗物池（就绪锚点在 ModelDb.Preload 之后）。");
         }
         catch (Exception exception)
         {

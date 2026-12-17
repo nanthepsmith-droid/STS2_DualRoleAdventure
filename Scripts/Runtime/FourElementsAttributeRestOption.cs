@@ -104,6 +104,9 @@ internal sealed class FourElementsAttributeRestOption : RestSiteOption
                 + $"shares={before}→{relic.AttributeShares}/{FourElementsPolicy.MaxAttributeShares}, "
                 + $"分身血量={FourElementsPolicy.ResolveCloneHp(Owner.Creature?.MaxHp ?? 0, relic.AttributeShares)}");
 
+            // 2026-12-17 用户追加：属性份数升满（3/3）时给本体发遗物【总统令】（纯说明：可额外召唤一个遗分体）。
+            await FourElementsDecree.EnsureGrantedAsync(Owner, relic, "[四权之神]");
+
             await Task.CompletedTask;
             return true;
         }
