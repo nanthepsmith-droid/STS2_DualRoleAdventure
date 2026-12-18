@@ -58,8 +58,8 @@ internal static class LocalWakuuRelicLocalization
                     "永久让瓦库接管你的回合。",
                     "Vakuu permanently takes over your turns."),
                 [$"{starterEntry}.flavor"] = LocalModText.Select(
-                    "它不再只接管第一回合，而是接管每一回合。",
-                    "No longer just the first turn. Vakuu takes every turn.")
+                    "瓦库一直玩",
+                    "Vakuu just keeps playing.")
             };
 
             locManager.GetTable("relics").MergeWith(starterEntries);

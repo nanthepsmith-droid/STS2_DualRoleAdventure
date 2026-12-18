@@ -334,10 +334,10 @@ internal static class LocalModText
         + "1 extra buff-less clone (marked【Bygone Wish】; also played by Vakuu, guards you and counts "
         + "for the post-combat refund).");
 
-    /// <summary>遗物【总统令】风味文本（2026-12-17）。</summary>
+    /// <summary>遗物【总统令】风味文本（2026-12-17；2026-12-18 用户从候选里选定「向神明叩拜吧！」）。</summary>
     public static string FourElementsDecreeRelicFlavor => Select(
-        "总统签发的特许令。",
-        "An executive order signed by the President.");
+        "向神明叩拜吧！",
+        "Bow before the gods!");
 
     public static string FourElementsJoyPowerTitle => Select("四权·喜", "Four Elements: Joy");
 

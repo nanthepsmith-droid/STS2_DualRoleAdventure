@@ -4,6 +4,11 @@ Notable versions and key changes of `LocalMultiControl` / `DualRoleAdventure`. E
 
 ## [Unreleased]
 
+### 文案微调（r485；2026-12-18）
+
+- 【永久低语耳环】风味描述改为「瓦库一直玩」。
+- 【总统令】风味描述改为「向神明叩拜吧！」。
+
 ## [1.51.0] - 2026-12-17
 
 ### 新增 / 改进（r483~r484；2026-12-17）
