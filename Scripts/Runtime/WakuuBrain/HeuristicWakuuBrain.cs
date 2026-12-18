@@ -30,6 +30,19 @@ internal sealed class HeuristicWakuuBrain : IWakuuCombatBrain
         //   否则"大脑不出牌 / 收口认为有牌"会互相打架（r422 实机死锁）。
         bool immune = WakuuEnemyTargeting.AreAllHittableEnemiesDamageImmune(ctx.Combat);
         bool wasted = AllHittableEnemiesIntangible(ctx.Combat);
+
+        // 2026-12-18 用户口径①：【华丽收场】此刻能打出（抽牌堆为空）+ 场上有能正常掉血的敌人 ⇒
+        // **直接先打**，免得先打别的牌抽了牌（抽牌堆被弃牌堆洗回）导致之后打不出来。
+        CardModel? grandFinale = FindGrandFinalePriority(ctx.Hand, ctx.Wakuu, ctx.Combat);
+        if (grandFinale != null)
+        {
+            Creature? finaleTarget = ResolveTarget(grandFinale, ctx.Combat, ctx.Wakuu);
+            action = new WakuuPlannedAction(
+                WakuuActionKind.PlayCard, grandFinale, finaleTarget, null, 0,
+                $"heuristic-grand-finale-first:{grandFinale.Id}", confident: true);
+            return true;
+        }
+
         // lambda 不能捕获 `in ctx`（编译期拒绝），先把归属者取出来。
         Player ownerForFilter = ctx.Wakuu;
         CardModel? card = wasted
@@ -123,31 +136,64 @@ internal sealed class HeuristicWakuuBrain : IWakuuCombatBrain
     ///
     /// r421：攻击牌跳过"无限血 / 护壳已耗尽"的敌人（本回合打上去是 0 伤害）；
     /// 一个可伤害目标都没有时返回 null，交给出牌循环按 r261 口径放弃这张。
+    ///
+    /// 2026-12-18：选目标前按候选集同一份条件过滤 —— 目标受限牌（咕嘟冒泡要中毒敌人 / 审判要血量达标 /
+    /// 钉刺·回收·拔根·角力要扎穿 / 计算伤害牌要对该目标算出 &gt;0）与「给队友斩杀牌留血」避开被保留目标。
     /// </summary>
     private static Creature? ResolveTarget(CardModel card, ICombatState combatState, Player owner)
     {
+        WakuuKillReservation reservation = WakuuConditionalPlay.CaptureKillReservationForDecision(owner, combatState);
         return card.TargetType switch
         {
             // consumer=owner：临时席位（战神）命中集火时由登记处打一条 R13 自证锚点（见 TryGetFocus）。
-            TargetType.AnyEnemy => ResolveEnemyTarget(card, combatState, owner),
-            TargetType.AnyAlly => owner.RunState.Rng.CombatTargets.NextItem(
-                combatState.Allies.Where((creature) => creature != null && creature.IsAlive && creature.IsPlayer && creature != owner.Creature)),
+            TargetType.AnyEnemy => ResolveEnemyTarget(card, combatState, owner, reservation),
+            TargetType.AnyAlly => ResolveAnyAllyTarget(card, combatState, owner),
             TargetType.AnyPlayer => owner.Creature,
             _ => null
         };
     }
 
-    private static Creature? ResolveEnemyTarget(CardModel card, ICombatState combatState, Player owner)
+    private static CardModel? FindGrandFinalePriority(IReadOnlyList<CardModel> hand, Player owner, ICombatState combatState)
+    {
+        foreach (CardModel candidate in hand)
+        {
+            if (candidate != null
+                && candidate.CanPlay()
+                && WakuuConditionalPlay.IsGrandFinalePriority(candidate, owner, combatState))
+            {
+                return candidate;
+            }
+        }
+
+        return null;
+    }
+
+    private static Creature? ResolveEnemyTarget(
+        CardModel card,
+        ICombatState combatState,
+        Player owner,
+        WakuuKillReservation reservation)
     {
         if (card.Type != CardType.Attack)
         {
-            // 需要指向敌人的技能（上虚弱/易伤等）：目标照旧，不受"打不上伤害"限制。
-            return WakuuDaddyCombatState.TryGetFocus(combatState.HittableEnemies, owner)
-                ?? combatState.HittableEnemies.FirstOrDefault();
+            // 需要指向敌人的技能（上虚弱/易伤等）：目标照旧，不受"打不上伤害"限制；
+            // 但有目标条件 / 留血条件时按同一份过滤（无满足目标 ⇒ 返回 null 交给出牌循环放弃）。
+            List<Creature> skillCandidates = combatState.HittableEnemies
+                .Where((enemy) => enemy != null && enemy.IsAlive)
+                .ToList();
+            skillCandidates = WakuuConditionalPlay.FilterEnemyTargetsForHostedPlay(
+                skillCandidates, card, owner, reservation);
+            if (skillCandidates.Count == 0)
+            {
+                return null;
+            }
+
+            return WakuuDaddyCombatState.TryGetFocus(skillCandidates, owner)
+                ?? skillCandidates[0];
         }
 
         List<Creature> damageable = combatState.HittableEnemies
-            .Where((enemy) => !WakuuEnemyTargeting.IsDamageImmune(enemy))
+            .Where((enemy) => enemy != null && enemy.IsAlive && !WakuuEnemyTargeting.IsDamageImmune(enemy))
             .ToList();
 
         // r423：全部免疫时**纯伤害攻击**没有合法目标（放弃这张）；带特效的攻击照样可以打。
@@ -156,12 +202,45 @@ internal sealed class HeuristicWakuuBrain : IWakuuCombatBrain
             return null;
         }
 
-        List<Creature> enemies = damageable.Count > 0 ? damageable : combatState.HittableEnemies.ToList();
+        List<Creature> enemies = damageable.Count > 0
+            ? damageable
+            : combatState.HittableEnemies.Where((enemy) => enemy != null && enemy.IsAlive).ToList();
+        enemies = WakuuConditionalPlay.FilterEnemyTargetsForHostedPlay(enemies, card, owner, reservation);
         if (enemies.Count == 0)
         {
-            return null; // 空场不选目标（交给出牌循环放弃这张）
+            return null; // 空场 / 目标条件不满足 / 打了会抢队友斩杀（交给出牌循环放弃这张）
         }
 
         return WakuuDaddyCombatState.TryGetFocus(enemies, owner) ?? enemies[0];
+    }
+
+    /// <summary>
+    /// AnyAlly：存活真我队友中随机（沿用原逻辑）；2026-12-18 起只从满足这张牌盟友条件者里挑
+    /// （【模仿】这类按目标格挡计算的牌要求目标自己有格挡）。一个满足的都没有 ⇒ null（放弃这张）。
+    /// </summary>
+    private static Creature? ResolveAnyAllyTarget(CardModel card, ICombatState combatState, Player owner)
+    {
+        List<Creature> allies = new();
+        foreach (Creature? creature in combatState.Allies)
+        {
+            if (creature == null
+                || !creature.IsAlive
+                || !creature.IsPlayer
+                || ReferenceEquals(creature, owner.Creature))
+            {
+                continue;
+            }
+
+            if (!WakuuConditionalPlay.IsAllyEligibleTarget(card, creature))
+            {
+                continue;
+            }
+
+            allies.Add(creature);
+        }
+
+        return allies.Count == 0
+            ? null
+            : owner.RunState.Rng.CombatTargets.NextItem(allies);
     }
 }

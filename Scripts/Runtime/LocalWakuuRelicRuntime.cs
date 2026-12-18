@@ -523,6 +523,16 @@ internal static class LocalWakuuRelicRuntime
         {
             _emptyPileSkipLogged.Remove(key);
         }
+
+        foreach (string key in _conditionalBlankSkipLogged.Where((key) => !key.StartsWith(prefix, StringComparison.Ordinal)).ToList())
+        {
+            _conditionalBlankSkipLogged.Remove(key);
+        }
+
+        foreach (string key in _reservedKillSkipLogged.Where((key) => !key.StartsWith(prefix, StringComparison.Ordinal)).ToList())
+        {
+            _reservedKillSkipLogged.Remove(key);
+        }
     }
 
     /// <summary>
@@ -721,6 +731,15 @@ internal static class LocalWakuuRelicRuntime
                             : next.Target.CombatId?.ToString() ?? "有";
                         LocalMultiControlLogger.Info(
                             $"瓦库评分出牌: player={player.NetId}, round={combatState.RoundNumber}, card={next.Card.Id}, target={targetText}, {next.Reason}");
+                    }
+
+                    // 2026-12-18：两个大脑共用的【华丽收场】优先决策锚点（默认启发式档不逐张打评分日志，
+                    // 所以这里单独补一条；只在真的走"华丽收场优先"时打印）。
+                    if (next.Reason.Contains("grand-finale-first", StringComparison.Ordinal))
+                    {
+                        LocalMultiControlLogger.Info(
+                            $"瓦库优先打出【华丽收场】（抽牌堆已空时抢在其它牌前面打，避免先打别的牌抽牌后打不出）: "
+                            + $"player={player.NetId}, round={combatState.RoundNumber}, card={next.Card.Id.Entry}, reason={next.Reason}");
                     }
 
                     // 🛡 r261：**需要目标却解析不到目标 ⇒ 这张牌本回合不打**。
@@ -1318,6 +1337,8 @@ internal static class LocalWakuuRelicRuntime
         // 否则收口与结束回合门会认为这一席还有牌 ⇒ 回合永不收口、看门狗空转（r422 同类死循环）。
         WakuuHoldSituation hold = WakuuCardValue.DescribeHoldSituation(player, player.Creature?.CombatState);
         ICombatState? seatCombat = player.Creature?.CombatState;
+        // 2026-12-18：条件不满足就不打的牌（打出 0 结算）与「给队友斩杀牌留血」共用同一份现场快照。
+        WakuuConditionalPlaySnapshot conditionalSnapshot = WakuuConditionalPlay.Capture(player);
         bool anyPlayable = false;
         foreach (CardModel card in handPile.Cards)
         {
@@ -1333,7 +1354,12 @@ internal static class LocalWakuuRelicRuntime
                 // 2026-12-05 D：**带【消耗】的**斩杀收益牌斩不掉时留着不打（口径 ①③④；致死线时这里会放行）。
                 && !WakuuCardValue.ShouldHoldKillBonusCard(player, card, seatCombat)
                 // 2026-12-13：**从指定牌堆选牌、而该堆此刻是空的**（【降灵】在抽牌堆空时打出去只花费用）。
-                && !WakuuCardValue.IsEmptyPileSelection(card, player))
+                && !WakuuCardValue.IsEmptyPileSelection(card, player)
+                // 2026-12-18：条件不满足 = 打出去什么都不会结算（被遗忘的仪式 / 咕嘟冒泡 / 契约终结 / 审判 …
+                // 完整卡表见 WakuuConditionalPlayPolicy 类注释）。
+                && !WakuuConditionalPlay.IsConditionalBlank(card, player, conditionalSnapshot, out _)
+                // 2026-12-18：队友手上有能打出的斩杀收益牌且能斩杀这只非爪牙主敌人 ⇒ 不给队友抢击杀（留血）。
+                && !WakuuConditionalPlay.IsReservedKillSkip(card, player, conditionalSnapshot, out _))
             {
                 anyPlayable = true;
                 break;
@@ -1351,6 +1377,9 @@ internal static class LocalWakuuRelicRuntime
             RemoveZeroValueXCostCards(player, round, handPile.Cards);
             // r472：空堆选牌被跳过的留痕（同一条口径 —— 闸门必须带被挡原因）。
             RemoveEmptyPileSelectionCards(player, round, handPile.Cards);
+            // 2026-12-18：条件不满足的牌 / 留血牌的留痕（同一条口径）。
+            RemoveConditionalBlankCards(player, round, handPile.Cards, conditionalSnapshot);
+            RemoveReservedKillCards(player, round, handPile.Cards, conditionalSnapshot);
         }
 
         return anyPlayable;
@@ -1575,8 +1604,127 @@ internal static class LocalWakuuRelicRuntime
         return kept!;
     }
 
-    /// <summary>空堆选牌跳过日志的去重键（`回合:席位`）。</summary>
+    /// <summary>「从指定牌堆选牌、而该堆是空的」被跳过日志的去重键（`回合:席位`）。</summary>
     private static readonly HashSet<string> _emptyPileSkipLogged = new();
+
+    /// <summary>
+    /// 把"**此刻条件不满足 = 打出去什么都不会结算**"的牌从候选集里剔除（2026-12-18 用户登记 ②）。
+    ///
+    /// 口径与卡表全在 <see cref="WakuuConditionalPlayPolicy"/> 类注释（被遗忘的仪式 / 咕嘟冒泡 / 契约终结 /
+    /// 心神不宁 / 急躁 / 审判 / 乐观 / 未掘宝石 / 奥斯提牌 / 激发充能球 / 钉刺·回收·拔根·角力 / 狠揍 /
+    /// 破灭·倾泻·横祸 / 计算值为 0 的攻击与格挡牌 …）。条件都是**每次取候选集现读**（牌堆 / 手牌 / 历史 /
+    /// 敌人状态都会在回合内变），不记"本回合名单"。
+    ///
+    /// ⚠ 与 <see cref="HasHostedPlayableCards"/> 共用同一份判据（r422/r429 教训：过滤点必须同源）。
+    /// 没有这类牌时零拷贝返回原列表，命中时按 `回合:席位` 去重打锚点（闸门必须带被挡原因）。
+    /// </summary>
+    private static IReadOnlyList<CardModel> RemoveConditionalBlankCards(
+        Player wakuu,
+        int round,
+        IReadOnlyList<CardModel> cards,
+        WakuuConditionalPlaySnapshot snapshot)
+    {
+        List<CardModel>? kept = null;
+        List<string>? skipped = null;
+        for (int i = 0; i < cards.Count; i++)
+        {
+            CardModel card = cards[i];
+            if (!WakuuConditionalPlay.IsConditionalBlank(card, wakuu, snapshot, out string reason))
+            {
+                kept?.Add(card);
+                continue;
+            }
+
+            (skipped ??= new List<string>()).Add($"{card.Id.Entry}({reason})");
+            if (kept == null)
+            {
+                kept = new List<CardModel>(cards.Count);
+                for (int j = 0; j < i; j++)
+                {
+                    kept.Add(cards[j]);
+                }
+            }
+        }
+
+        if (skipped == null)
+        {
+            return cards;
+        }
+
+        string key = $"{round}:{wakuu.NetId}";
+        if (_conditionalBlankSkipLogged.Add(key))
+        {
+            LocalMultiControlLogger.Info(
+                $"托管口径跳过条件不满足的牌（此刻打出去不结算任何效果，等条件满足再打）: player={wakuu.NetId}, round={round}, "
+                + $"跳过={skipped.Count}张[{string.Join(", ", skipped)}], 手牌={cards.Count}");
+        }
+
+        return kept!;
+    }
+
+    /// <summary>
+    /// 把"**打了会抢掉队友斩杀收益牌到手的击杀**"的牌从候选集里剔除（2026-12-18 用户登记 ③）。
+    ///
+    /// 口径：其它玩家（真人 / 瓦库）手牌里有能打出的斩杀收益牌、且**此刻就能斩杀**某只非爪牙主敌人时，
+    /// 本席位托管不击杀那只主敌人（留血 = 不造成致命伤害；非致命输出照常）；本席位自己的斩杀收益牌、
+    /// 爪牙（`IsPrimaryEnemy == false`）、致死线（先活下来）都不留。
+    /// 与 <see cref="HasHostedPlayableCards"/> 同源；没有这种牌时零拷贝返回原列表，命中时按 `回合:席位` 打锚点。
+    /// </summary>
+    private static IReadOnlyList<CardModel> RemoveReservedKillCards(
+        Player wakuu,
+        int round,
+        IReadOnlyList<CardModel> cards,
+        WakuuConditionalPlaySnapshot snapshot)
+    {
+        if (!snapshot.Reservation.Active)
+        {
+            return cards;
+        }
+
+        List<CardModel>? kept = null;
+        List<string>? skipped = null;
+        for (int i = 0; i < cards.Count; i++)
+        {
+            CardModel card = cards[i];
+            if (!WakuuConditionalPlay.IsReservedKillSkip(card, wakuu, snapshot, out string reason))
+            {
+                kept?.Add(card);
+                continue;
+            }
+
+            (skipped ??= new List<string>()).Add($"{card.Id.Entry}({reason})");
+            if (kept == null)
+            {
+                kept = new List<CardModel>(cards.Count);
+                for (int j = 0; j < i; j++)
+                {
+                    kept.Add(cards[j]);
+                }
+            }
+        }
+
+        if (skipped == null)
+        {
+            return cards;
+        }
+
+        string key = $"{round}:{wakuu.NetId}";
+        if (_reservedKillSkipLogged.Add(key))
+        {
+            LocalMultiControlLogger.Info(
+                $"托管口径给队友斩杀留血（不击杀非爪牙主敌人，把击杀留给队友的斩杀收益牌；非致命伤害照常）: "
+                + $"player={wakuu.NetId}, round={round}, 跳过={skipped.Count}张[{string.Join(", ", skipped)}], "
+                + $"队友斩杀牌=[{snapshot.Reservation.DescribeKillerLabels()}], 手牌={cards.Count}");
+        }
+
+        return kept!;
+    }
+
+    /// <summary>「条件不满足 = 打出去什么都不会结算」被跳过日志的去重键（`回合:席位`）。</summary>
+    private static readonly HashSet<string> _conditionalBlankSkipLogged = new();
+
+    /// <summary>「给队友的斩杀牌留血」被跳过日志的去重键（`回合:席位`）。</summary>
+    private static readonly HashSet<string> _reservedKillSkipLogged = new();
 
     /// <summary>
     /// 能量保留判据的统一入口（大脑与 <see cref="HasHostedPlayableCards"/> 共用）。
@@ -1648,6 +1796,12 @@ internal static class LocalWakuuRelicRuntime
         // 2026-12-13：从指定牌堆选牌、而该堆此刻是空的（【降灵】抽牌堆空时打出去只花费用）⇒ 不喂给大脑
         // （同上，两处同源；每次取候选集现读 —— 抽牌/弃牌会让牌堆在回合内变）。
         cards = RemoveEmptyPileSelectionCards(wakuu, round, cards);
+
+        // 2026-12-18：条件不满足 = 打出去 0 结算的牌（完整卡表见 WakuuConditionalPlayPolicy 类注释）
+        // 与「给队友的斩杀牌留血」的牌都不喂给大脑。与 HasHostedPlayableCards 同源（两个大脑共用这一处过滤）。
+        WakuuConditionalPlaySnapshot conditionalSnapshot = WakuuConditionalPlay.Capture(wakuu);
+        cards = RemoveConditionalBlankCards(wakuu, round, cards, conditionalSnapshot);
+        cards = RemoveReservedKillCards(wakuu, round, cards, conditionalSnapshot);
 
         foreach (CardModel card in cards)
         {

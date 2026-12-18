@@ -40,6 +40,8 @@ internal sealed class ScoredWakuuBrain : IWakuuCombatBrain
 
     public bool TryDecideNext(in WakuuDecisionContext ctx, out WakuuPlannedAction action)
     {
+        // 降级路径（catch 之后）也会用到它 ⇒ 提到 try 外面声明。
+        WakuuKillReservation reservation = WakuuKillReservation.Inactive;
         try
         {
             // 注意：这里的循环刻意不用 LINQ —— ctx 是 `in` 参数，lambda 捕获 in 参数会被编译期拒绝。
@@ -61,6 +63,25 @@ internal sealed class ScoredWakuuBrain : IWakuuCombatBrain
             // M1 知识层：对本回合手牌做**只读**抽样（不改决策、不写游戏状态），
             // 只打 `[瓦库评价]` 诊断日志；刻意只在评分档接入，保证默认（启发式）档日志逐字不变。
             WakuuKnowledgeSampler.ObserveHand(ctx.Hand, ctx.Wakuu, "scored-brain");
+
+            // 2026-12-18 用户口径①：【华丽收场】此刻能打出（抽牌堆为空）+ 场上有能正常掉血的敌人 ⇒
+            // 直接先打（先打别的牌一旦抽牌会把弃牌堆洗回抽牌堆 ⇒ 【华丽收场】就打不出了）。
+            // 放在免伤 / 留能量 / 评分之前：这一条是"过时不候"的硬优先。
+            reservation = WakuuConditionalPlay.CaptureKillReservationForDecision(ctx.Wakuu, ctx.Combat);
+            CardModel? grandFinale = FindGrandFinalePriority(playable, ctx);
+            if (grandFinale != null)
+            {
+                Creature? grandFinaleTarget = ResolveTarget(grandFinale, ctx, reservation);
+                action = new WakuuPlannedAction(
+                    WakuuActionKind.PlayCard,
+                    grandFinale,
+                    grandFinaleTarget,
+                    null,
+                    0,
+                    $"scored:grand-finale-first:{grandFinale.Id}",
+                    confident: true);
+                return true;
+            }
 
             WakuuScoreSituation situation = DescribeSituation(ctx);
 
@@ -124,7 +145,7 @@ internal sealed class ScoredWakuuBrain : IWakuuCombatBrain
             List<Creature?> targets = new(playable.Count);
             foreach (CardModel card in playable)
             {
-                Creature? cardTarget = ResolveTarget(card, ctx);
+                Creature? cardTarget = ResolveTarget(card, ctx, reservation);
                 targets.Add(cardTarget);
                 inputs.Add(Describe(card, ctx, situation.AllEnemiesIntangible, situation.BlockAmplified, cardTarget));
             }
@@ -191,7 +212,7 @@ internal sealed class ScoredWakuuBrain : IWakuuCombatBrain
                 Creature? target = null;
                 try
                 {
-                    target = ResolveTarget(fallback, ctx);
+                    target = ResolveTarget(fallback, ctx, reservation);
                 }
                 catch (Exception targetException)
                 {
@@ -509,12 +530,28 @@ internal sealed class ScoredWakuuBrain : IWakuuCombatBrain
     // 目标选择（§18.2.6）
     // ------------------------------------------------------------------
 
-    private static Creature? ResolveTarget(CardModel card, in WakuuDecisionContext ctx)
+    private static CardModel? FindGrandFinalePriority(List<CardModel> playable, in WakuuDecisionContext ctx)
+    {
+        foreach (CardModel card in playable)
+        {
+            if (WakuuConditionalPlay.IsGrandFinalePriority(card, ctx.Wakuu, ctx.Combat))
+            {
+                return card;
+            }
+        }
+
+        return null;
+    }
+
+    private static Creature? ResolveTarget(
+        CardModel card,
+        in WakuuDecisionContext ctx,
+        WakuuKillReservation reservation)
     {
         return card.TargetType switch
         {
-            TargetType.AnyEnemy => ResolveBestEnemyTarget(card, ctx),
-            TargetType.AnyAlly => ResolveBestAllyTarget(ctx),
+            TargetType.AnyEnemy => ResolveBestEnemyTarget(card, ctx, reservation),
+            TargetType.AnyAlly => ResolveBestAllyTarget(card, ctx),
             TargetType.AnyPlayer => ctx.Wakuu.Creature,
             _ => null,
         };
@@ -528,7 +565,10 @@ internal sealed class ScoredWakuuBrain : IWakuuCombatBrain
     /// 打它们纯属浪费；一个合法目标都没有时返回 null ⇒ 出牌循环按 r261 口径放弃这张、留手牌。
     /// 需要指向敌人的**技能**（上虚弱/易伤等）不受此限：优先挑可伤害目标，没有就退回全部敌人。
     /// </summary>
-    private static Creature? ResolveBestEnemyTarget(CardModel card, in WakuuDecisionContext ctx)
+    private static Creature? ResolveBestEnemyTarget(
+        CardModel card,
+        in WakuuDecisionContext ctx,
+        WakuuKillReservation reservation)
     {
         List<Creature> allEnemies = ctx.Combat.HittableEnemies.ToList();
         if (allEnemies.Count == 0)
@@ -565,6 +605,14 @@ internal sealed class ScoredWakuuBrain : IWakuuCombatBrain
             enemies = damageable
                 .Concat(allEnemies.Where((enemy) => WakuuEnemyTargeting.IsDamageImmune(enemy)))
                 .ToList();
+        }
+
+        // 2026-12-18：目标条件（咕嘟冒泡要中毒敌人 / 审判要血量达标 / 钉刺·回收·拔根·角力要扎穿 /
+        // 计算伤害牌要对该目标算出 >0）与「给队友斩杀牌留血」避开被保留目标 —— 与候选集过滤同一份判据。
+        enemies = WakuuConditionalPlay.FilterEnemyTargetsForHostedPlay(enemies, card, ctx.Wakuu, reservation);
+        if (enemies.Count == 0)
+        {
+            return null; // 没有满足条件的目标（或只剩"打了会抢队友斩杀"的目标）⇒ 放弃这张
         }
 
         // ④ 瓦库的爹【你攻】：本回合被点名的集火目标优先 —— 本人手上那张牌打不打得动它不管，先集火
@@ -649,13 +697,19 @@ internal sealed class ScoredWakuuBrain : IWakuuCombatBrain
     }
 
     /// <summary>队友增益优先给真人（瓦库是 AI 托管角色，增益给它不如给真人）。</summary>
-    private static Creature? ResolveBestAllyTarget(in WakuuDecisionContext ctx)
+    private static Creature? ResolveBestAllyTarget(CardModel card, in WakuuDecisionContext ctx)
     {
         Creature? firstAlive = null;
         Creature? firstHuman = null;
         foreach (Creature? ally in ctx.Combat.Allies)
         {
             if (ally == null || !ally.IsAlive || !ally.IsPlayer || ally.Player == null || ally == ctx.Wakuu.Creature)
+            {
+                continue;
+            }
+
+            // 2026-12-18：按目标条件过滤（【模仿】这类按目标格挡计算的牌要求目标自己有格挡）。
+            if (!WakuuConditionalPlay.IsAllyEligibleTarget(card, ally))
             {
                 continue;
             }
