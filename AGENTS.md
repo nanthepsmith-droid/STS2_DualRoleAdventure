@@ -26,6 +26,10 @@ AGENTS.md, CHANGELOG.md, README*.md, PLAYER_GUIDE*.md, TODO.md
   如 `feat/wakuu-scored-brain`)。一轮改动做完、门禁全绿后再合回 `master` —— **合回前需用户确认**。
   （2026-09-20 维护者要求：「先新建分支再干活」。此前 `feat/personal-recorder`、
   `feat/decision-interface`、`feat/osty-hp-badge` 都是这么走的。）
+- 🔁 **动手前先查沉淀的坑（防重复踩坑）**：遇到报 bug / 改公共流程 / 动 UI 或归属之前，先按**症状或模块关键词**
+  grep `<home>\.codebuddy\skills\dualroleadventure-development\references\坑索引（症状→坑）.md`，
+  没命中再 grep 该目录 `references\*.md` 的 `## 坑` 标题；命中就**先读对应条目**再改。
+  改完 / 关单时把新坑写回 `references/`（或本文件）并**在该索引补一行**（见 §8.2 第 5 件）。
 - ⚠ **`git status` 在本仓库会误报**（`.gitattributes` 里的 `working-tree-encoding=UTF-8` + `eol=lf`
   造成的 stat 缓存噪声）：一次检查里它列出了 19 个**内容与 HEAD 完全一致**的文件（`git diff` 为空、
   `git update-index --really-refresh` 也不清）。**判断"到底改了什么"请用
@@ -291,7 +295,7 @@ When the game updates and the mod breaks:
 | 层 | 文档 | 只管什么 |
 |---|---|---|
 | 操作规矩 | `AGENTS.md`（本文件） | 硬规矩 / 门禁 / 提交纪律 |
-| 经验集 | `<home>\.codebuddy\skills\dualroleadventure-development\SKILL.md` + `references/` | 稳定做法与坑、场景路由（**不写日期戳现状**） |
+| 经验集 | `<home>\.codebuddy\skills\dualroleadventure-development\SKILL.md` + `references/` | 稳定做法与坑、场景路由（**不写日期戳现状**）；**动手前先查** `references/坑索引（症状→坑）.md` |
 | 工作项 | 仓库 `TODO.md`（含 §「决策记录跟踪表」） | 待做 → 做到哪 → 关单；**工作项状态的唯一事实源**。⚠ **只放主 mod 自身的事**（`Scripts/` / `compat-mods/` / 门禁 / 发布）——本文件随仓库公开 |
 | 工作项（私有/本机） | `D:\Download\pain\TODO-项目.md`（**仓库外**） | 第四幕协调器（私有实现）、本地私有补丁、开发环境与工具链、不公开的提案（2026-10-24 拆分；理由 = 公开仓库里混入私有事项让人摸不着头脑） |
 | 提案索引 | `D:\Download\pain\maintenance-docs\decision-records\README.md` | 全部提案/方案的清单、定位与状态（**状态类事实的单一来源**）；提案正文里的旧「待拍板/未动工」字样不再作为判据 |
@@ -333,7 +337,8 @@ When the game updates and the mod breaks:
    **别攒到发版前补**（2026-11-10 用户明确要求：那时要回翻十几轮提交才能想起玩家看到的是什么）；
    纯内部改动（工具 / 门禁 / 基线 / 重构）**不写**，在收工块里注明"零玩法改动"即可；
 4. `TODO.md` 状态回写（做完的打勾压行、未覆盖场景留一行、已关单段落按 §8.1 第 5 条切归档）；
-5. skill `references/` / `AGENTS.md` 沉淀 + memory（坑、教训、口径变化）。
+5. skill `references/` / `AGENTS.md` 沉淀 + memory（坑、教训、口径变化）；
+   新增坑 / 教训同时**在 `references\坑索引（症状→坑）.md` 登记一行**（症状关键词 → 坑编号）。
 
 例外：**诊断锚点 / 代码注释 / 补丁自身 README** 属于代码，照常随时写。
 
