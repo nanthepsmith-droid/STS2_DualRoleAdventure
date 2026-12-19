@@ -140,11 +140,24 @@ via the configured Vakuu players and re-grants the relic. Turning this off resto
     **Block doubling** (Pael's Legion awake / Vambrace / Unmovable / Shadow Merge) sorts by the doubled
     Block; **when a non-minion enemy is killable**, Feed / The Hunt / Hand of Greed (and cards whose text
     says "Fatal") rank higher.
+  - **Play order & hold rules** (both Heuristic and Scored):
+    - **Play Grand Finale first**: when the draw pile is empty (so it is playable) and a normal,
+      damageable enemy is present, it is played before any other card.
+    - **Never waste a card whose condition is not met**: cards that would resolve for nothing stay in hand —
+      e.g. cards needing a card exhausted this turn / a poisoned enemy / an orb / a pierced target / another
+      card in hand, and attack/block cards whose calculated value is 0. They are played normally once their
+      condition holds.
+    - **Leave kills for teammates' Fatal cards**: when another player (human or Vakuu) holds a playable card
+      with a kill bonus (Feed / The Hunt / Hand of Greed and similar) that can kill a non-minion enemy right
+      now, Vakuu will not take that kill (non-lethal damage is still dealt); minions, lethal lines and its
+      own kill-bonus cards are exempt.
   - **Auto**: not wired to an external solver yet (that direction is shelved); the mode is kept and
     behaves exactly like Heuristic.
-  - ⚠ Scoring uses a **rough estimate** (card values + Strength/Dexterity, no Vulnerable/Weak modifiers)
-    and has **no cross-turn planning**; switch back to Heuristic anytime if it feels off. All three modes
-    only affect in-combat plays — never card picks, events or shops.
+  - Scoring **reuses the game's own preview/resolve pipeline** for damage / block / hit count (Vulnerable,
+    Weak, Frail, Strength/Dexterity, Pen Nib, Intangible, block doubling and relic/power/enchant modifiers
+    all match the card preview); the kill check uses the game's damage preview and **effective HP =
+    current HP + Block**. It still has **no cross-turn planning**; switch back to Heuristic anytime if it
+    feels off. All three modes only affect in-combat plays — never card picks, events or shops.
 - **Faster Vakuu card plays** (off by default): skips the card-pile animations during Vakuu's automatic
   plays — measured roughly 3x faster per card, data unchanged. The queue mode and concurrent mode below
   also benefit (queue-mode plays skip the card's travel animation into its pile).

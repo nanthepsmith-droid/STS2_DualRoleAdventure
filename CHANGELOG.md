@@ -2,7 +2,7 @@
 
 Notable versions and key changes of `LocalMultiControl` / `DualRoleAdventure`. Entries up to v1.30 are translated from the original author's Chinese changelog; the fuller day-by-day history lives in `docs/archive/player-update-history.zh.md`.
 
-## [Unreleased]
+## [1.51.0] - 2026-12-19
 
 ### 新增 / 改进（r487；2026-12-19）
 
@@ -36,8 +36,6 @@ Notable versions and key changes of `LocalMultiControl` / `DualRoleAdventure`. E
 
 - 【永久低语耳环】风味描述改为「瓦库一直玩」。
 - 【总统令】风味描述改为「向神明叩拜吧！」。
-
-## [1.51.0] - 2026-12-17
 
 ### 新增 / 改进（r483~r484；2026-12-17）
 
@@ -3303,7 +3301,7 @@ Final release by the original author. (Summarized from the archived player-updat
 - Minimal usable loop for local multi-control.
 - Basic input switching, key synchronization chains, and the core patch framework.
 
-[Unreleased]: https://github.com/nanthepsmith-droid/STS2_DualRoleAdventure/compare/v1.46...HEAD
+[Unreleased]: https://github.com/nanthepsmith-droid/STS2_DualRoleAdventure/compare/v1.51.0...HEAD
 [v1.32]: https://github.com/nanthepsmith-droid/STS2_DualRoleAdventure/releases/tag/v1.32
 [v1.31]: https://github.com/GuyGinat/STS2_DualRoleAdventure/releases/tag/v1.31
 [v1.30]: https://github.com/liwenhao0427/STS2_DualRoleAdventure/releases/tag/v1.30
