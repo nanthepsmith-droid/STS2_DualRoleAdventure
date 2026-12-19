@@ -4,6 +4,20 @@ Notable versions and key changes of `LocalMultiControl` / `DualRoleAdventure`. E
 
 ## [Unreleased]
 
+### 0.111 回补：瓦库伤害/格挡估值复用原版 Hook 管线 + 有效血量口径修正（r487 → v1.47.51）
+
+> 本节只存在于 **0.111 代码线**（`stable/0.111`）；同样的改动在 beta 线随 r487 进（未发版）。
+
+- **瓦库伤害/格挡估值复用原版管线**：不再手搓公式，改走原版 `Hook.ModifyDamage` / `Hook.ModifyBlock` /
+  `Hook.ModifyAttackHitCount`（覆盖 `Damage` / `CalculatedDamage` / `OstyDamage` / `Block` / `CalculatedBlock` 与
+  `HitCount` / `CalculatedHits` 等变量），力量、活力、虚弱、易伤、脆弱、钢笔尖、无实体、格挡翻倍及原版/第三方遗物、
+  Power、附魔修正都与卡面预览一致；前提不满足或第三方 Hook 异常时自动回退旧粗估，不阻塞出牌。
+  （0.111 没有 `CreatureCmd.GetDamageResultsPreview` / `DamagePreviewTiming`，斩杀判定退化为算术口径
+  「Hook 修正后总伤害 ≥ 当前血 + 格挡」；beta 线才启用 dry-run 试算。）
+- **有效血量口径修正**：由 `当前血 - 格挡` 改为 `当前血 + 格挡`（原版先扣格挡再扣血），带格挡敌人不再被高估为可斩杀。
+- **估值来源锚点**：每场战斗首次 `WAKUU_ESTIMATE_SOURCE=vanilla`（0.111 无 dryrun），回退打 `fallback`；
+  每 256 次估值输出 `瓦库估值统计`（平均 / 最大耗时）。
+
 ### 0.111 回补：原地读档进火堆时不再误报刷新失败日志（r479 → v1.47.50）
 
 > 本节只存在于 **0.111 代码线**（`stable/0.111`）；同样的改动在 beta 线随 r479 进（未发版）。
