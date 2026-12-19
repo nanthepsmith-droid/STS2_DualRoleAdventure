@@ -77,7 +77,8 @@
 > 逐轮实机流水仍进 `D:\Download\pain\开发进度记录.md`，不写在这里。
 >
 > **版本口径**：`[Unreleased]`（r463~r481）已切为 **`[1.51.0]`**（2026-12-17，marker r482）；
-> v1.50.3 已于 2026-12-11 先行发布（0.115.0 适配 r460~r462）。
+> **2026-12-19 发版前重收口**：`[Unreleased]`（r485~r487）折入 **`[1.51.0] - 2026-12-19`**，marker **`2026-12-19-r487`**，
+> 发布包已按 r487 重出（提交 `290b643`）；v1.50.3 已于 2026-12-11 先行发布（0.115.0 适配 r460~r462）。
 > **0.115 适配已完成（r460/r461）**：beta 载荷目录改 `lib\0.115.0`。
 > **顺序固定**（按依赖，别打乱）：**P0 口径 → P1 四权闭环 → P2 正确性 → P3 SL → P4 收口**。
 > ⚠ **SL 必须排在四权之神之后**：SL 会重放整个 `run`，四权之神的计数（`SavedProperty`）与
@@ -120,13 +121,18 @@
 
 - [x] 双载荷已就位（loader + `lib\0.111.0` + `lib\0.115.0`；beta 载荷目录 2026-12-11 起从 0.114.0 换成 0.115.0）；
       **0.111 线只回补 bug 类**（建议口径）
-- [x] CHANGELOG 切节 + PLAYER_GUIDE 中英同步（2026-12-17：`[1.51.0]` 切节、英文默认值两处订正、README zip 名同步；r483~r484 追加条目已补进 `[1.51.0]`）
+- [x] CHANGELOG 切节 + PLAYER_GUIDE 中英同步（2026-12-17：`[1.51.0]` 切节、英文默认值两处订正、README zip 名同步；r483~r484 追加条目已补进 `[1.51.0]`；
+      2026-12-19 发版前：`[Unreleased]` r485~r487 折入 `[1.51.0] - 2026-12-19` + PLAYER_GUIDE 补 r486 三条托管规则、改掉「评分粗估」旧口径，
+      提交 `290b643`；发布说明 `release/RELEASE_NOTES-v1.51.0.md` 同步补齐 r483~r487 与 0.111 线 v1.47.51）
 - [x] **正式美术已补齐**（2026-12-17 收工）：`compat-mods/DualRoleArtPack/assets/` 共 **31 张 png** 全部就位并嵌入 dll
       （3 卡面 + 3 大图 + 6 遗物图标【含【总统令】】+ 6 轮廓 + 5 火堆选项【含听元首演讲与重画净化】+ 8 能力图标【四权四色 + 昔想 + 3 守卫】）；
       能力图标由 ArtPack 在配图后自动放行可见（没配图仍保持不可见、不会留引擎 ERROR）；遗物条目支持 `optional` 预留位
-- [ ] **重新出包**：`release_build.ps1 -Version 1.51.0 -MarkerSuffix r487`（r482 旧 zip 已过期；含 r483~r487）→ 从 `dist\` 手工复制部署 → 双 marker `dll_check`
-      （**出包后不许再跑 `build_dual -Deploy`**；待用户确认发版时再做）
-- [ ] tag `v1.51.0` / push / GitHub Release（待用户确认；本地提交已完成）
+- [x] **重新出包（2026-12-19 完成）**：`release_build.ps1 -Version 1.51.0 -MarkerSuffix r487` → `release/DualRoleAdventure-v1.51.0.zip`
+      （zip sha256 `c4a430d9a7d9cc76597c5f421b66181ecb2fa852f1bbbf3b823cad5042fa9fb5`；build-info `commit=290b643`、`dirty=clean`）+
+      `compat-mods-v1.51.0.zip`（sha256 `66622ce8172f50947e097dbe7b5420452e8afb677f1c69462ec44c0820c70275`，8 个补丁 mod）；
+      从 `dist\` 复制部署（loader / 0.111 r487-stable / 0.115 r487 与 dist 哈希一致）→ 双 marker `dll_check --deployed` 通过；
+      **出包后未再跑 `build_dual -Deploy`**（preflight 排在出包之前）
+- [ ] tag `v1.51.0` / push / GitHub Release（待用户开 VPN 后执行；本地提交已就绪：master 未 push、含 `290b643` 与本 TODO 提交）
 
 ### 连带待拍板（不阻塞 P0）
 
