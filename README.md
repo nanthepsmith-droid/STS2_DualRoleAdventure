@@ -28,13 +28,13 @@ See the **[Player Guide](PLAYER_GUIDE.md)** ([简体中文](PLAYER_GUIDE.zh-CN.m
 
 ### ⚠ Performance: with "content-heavy" third-party mods, **do not run large battles**
 
-Local multi-player cost scales with the number of seats: every seat has its own cards, relics and powers, and
-almost every combat hook (keywords, energy, damage, card picks, …) walks over **all hook listeners of the whole
+Local multiplayer cost scales with the number of seats: every seat has its own cards, relics and powers, and
+almost every combat hook (keywords, energy, damage, card picks, …) walks over **all hook listeners in the whole
 fight**. Some third-party mods do per-card / per-relic / per-power work inside that chain, so the cost grows
 multiplicatively with seats.
 
 > **Measured** (12 seats, same machine, same fight, before/after; YUI series enabled in both runs): with
-> **figure_Saya / Koishi / newsanguo** disabled **41–60 fps**; with all three enabled most windows sit at
+> **figure_Saya / Koishi / newsanguo** disabled, **41–60 fps**; with all three enabled, most windows sit at
 > **10–20 fps** (an easy window can reach 35).
 
 **Play these mods with few seats only** (examples, not an exhaustive list):
@@ -53,7 +53,7 @@ multiplicatively with seats.
 > hook dispatch resizes the list: measured `List<>.set_Capacity` at **28.08% / 30.45%** of the main thread, versus
 > **0.15% / 0.29%** with the same setup and Hextech disabled.
 > We **fixed** that: `compat-mods/ThirdPartyHotPathFix` v1.2.0 raises that multiplier (50 → 100, override with
-> `HOT_PATH_FIX_LISTENER_CAPACITY`) — allocation size only, no behaviour change. With it installed Hextech's own
+> `HOT_PATH_FIX_LISTENER_CAPACITY`) — allocation size only, no behaviour change. With it installed, Hextech's own
 > overhead is ~2%, so 12 seats should be usable again — **if your machine still struggles, drop to 4 seats as advised above**.
 >
 > This repo also ships a **flow** compat patch for Hextech, `HextechRunesLocalCoopFix` (same `compat-mods-*.zip`),
@@ -66,11 +66,11 @@ fight**, frame rate will fall linearly (or worse) with seat count.
 **Recommendation: with these mods installed, stay at 4 seats or fewer** (the vanilla multiplayer seat limit) and
 avoid 5–12 seat runs. This is a property of those mods' implementations; this repo **cannot remove their content
 cost** — `compat-mods/ThirdPartyHotPathFix` only strips part of their "idle" overhead when the mechanic is not
-present, it cannot make the content itself cheaper.
+present; it cannot make the content itself cheaper.
 
 ## Installation
 
-**Steam Workshop:** several separate "local multi-control" items exist, each on its own release cadence: the original author's item ([3747538947](https://steamcommunity.com/sharedfiles/filedetails/?id=3747538947)), [GuyGinat's community continuation](https://steamcommunity.com/sharedfiles/filedetails/?id=3772900244), and [the other authorized fork](https://steamcommunity.com/sharedfiles/filedetails/?id=3810171053) described in the section above. Note: **this repository's builds are distributed only via this repository's Releases** (they are not shipped through any Workshop item).
+**Steam Workshop:** several separate "local multi-control" items exist, each on its own release cadence: the original author's item ([3747538947](https://steamcommunity.com/sharedfiles/filedetails/?id=3747538947)), [GuyGinat's community continuation](https://steamcommunity.com/sharedfiles/filedetails/?id=3772900244), and [the other authorized fork](https://steamcommunity.com/sharedfiles/filedetails/?id=3810171053) described in the section below. Note: **this repository's builds are distributed only via this repository's Releases** (they are not shipped through any Workshop item).
 
 **Manual (this fork's builds):** download `DualRoleAdventure-v1.51.0.zip` from [Releases](https://github.com/nanthepsmith-droid/STS2_DualRoleAdventure/releases) and **extract the whole archive** so that it lands as:
 
@@ -82,7 +82,7 @@ present, it cannot make the content itself cheaper.
     lib\0.115.0\DualRoleAdventure.Payload.dll    <- payload for the beta branch   (game 0.115.x)
 ```
 
-Do **not** move the `.dll` out of the folder or drop the `lib\` directory — since v1.50 one package ships
+Do **not** move the `.dll` out of the folder or drop the `lib\` directory — since v1.50, one package ships
 **two payloads**, and the loader picks the one matching your game version at startup. (v1.49 and earlier were a
 flat `dll` + `json` pair; those old packages still work for their own game version.)
 ⚠ If your game version does not match, stay on the package built for it and delete the stale `lib\<old version>\`
@@ -94,8 +94,8 @@ folder after upgrading: **0.113.x** → `v1.50.0` (beta payload 0.113.0); **0.11
 **[本地多角色 · 全盛瓦库版 | Local Multi-Control · Prime Vakuu](https://steamcommunity.com/sharedfiles/filedetails/?id=3810171053)**
 
 - That fork describes itself as "**based on liwenhao0427's (磁石战士Ω) Local Multi-Control and GuyGinat's community-maintained version — with authorization**". **The authorization is theirs** (granted by the original author and the previous maintainer) — which is exactly why we are glad to recommend it.
-  ⚠ To be clear about the boundary: **this repository itself has no such authorization** — it is simply a community continuation line kept alive after the original author stopped at v1.30; the two continuations are independent of each other.
-- Its focus differs from ours: it adds a good deal of enhancement around **Vakuu (AI auto-play)**. This repository's maintainer has played it and found it noticeably better in that area — worth a try.
+  ⚠ To be clear about the boundary: **this repository itself has no such authorization** — it is simply a community continuation kept alive after the original author stopped at v1.30; the two continuations are independent of each other.
+- Its focus differs from ours: it adds a lot of enhancements around **Vakuu (AI auto-play)**. This repository's maintainer has played it and found it noticeably better in that area — worth a try.
 - ⚠ It is published **on the Steam Workshop only (no GitHub repository)**. This fork's builds are still distributed **only via this repository's Releases**. The two are independent — pick either one, or try both (note: installing two "local multi-control" mods at once will conflict; disable one first).
 
 ## Building from source
@@ -104,7 +104,7 @@ Requirements: .NET SDK 9, a Slay the Spire 2 install.
 
 1. Point `<Sts2Dir>` in `LocalMultiControl.csproj` at your game install. Resolution order is
    `-p:Sts2Dir=<path>` > env var `STS2_DIR` > the built-in default (Windows `D:/SteamLibrary/...`).
-   On Linux / WSL pass it explicitly, e.g.
+   On Linux / WSL, pass it explicitly, e.g.
    `dotnet build LocalMultiControl.csproj -c Release -p:Sts2Dir=/mnt/d/SteamLibrary/"steamapps/common/Slay the Spire 2"`.
    Every path in the csproj uses forward slashes, so the same file works on both platforms
    (backslashes are not separators on Linux).
@@ -131,7 +131,7 @@ cp -r /tmp/sts2-src/MegaCrit/Sts2/. src/
 
 ## Reporting issues
 
-Please open a [GitHub issue](https://github.com/nanthepsmith-droid/STS2_DualRoleAdventure/issues) and include: act number, screen/room, exact steps, and if possible the log file at `%APPDATA%\SlayTheSpire2\logs\godot.log` (mod entries are prefixed `[LocalMultiControl]`).
+Please open a [GitHub issue](https://github.com/nanthepsmith-droid/STS2_DualRoleAdventure/issues) and include: act number, screen/room, exact steps, and if possible the log file at `%APPDATA%\SlayTheSpire2\logs\godot.log` (mod entries are prefixed with `[LocalMultiControl]`).
 
 ## Documentation
 
@@ -145,7 +145,7 @@ Please open a [GitHub issue](https://github.com/nanthepsmith-droid/STS2_DualRole
 
 ## Naming (Vakuu vs Wakuu)
 
-The game spells this character **Vakuu** (see `Vakuu` / `VakuuCardSelector` in the game assembly). This mod's early development wrote **"Wakuu"**, and that misspelling is still baked into **internal C# identifiers and file names** (`LocalWakuuAutopilotConfig`, `WakuuConfigData`, …).
+The game spells this character **Vakuu** (see `Vakuu` / `VakuuCardSelector` in the game assembly). During early development, this mod used **"Wakuu"**, and that misspelling is still baked into **internal C# identifiers and file names** (`LocalWakuuAutopilotConfig`, `WakuuConfigData`, …).
 
 Status:
 
@@ -166,6 +166,6 @@ In short: only the config keys were worth changing, and that is done; the rest i
 
 ### AI-assisted development
 
-The v1.32+ maintenance is developed **with heavy AI assistance** (AI coding agents) under human direction: every change is reviewed, playtested and released by the human maintainer. The collaboration rules given to the agents live in [`AGENTS.md`](AGENTS.md); the v1.32 analysis that drove this release is documented in [`../maintenance-docs/维护现状分析.md`](../maintenance-docs/维护现状分析.md) (maintenance docs live outside this repo).
+v1.32+ maintenance is done **with heavy AI assistance** (AI coding agents) under human direction: every change is reviewed, playtested and released by the human maintainer. The collaboration rules given to the agents live in [`AGENTS.md`](AGENTS.md); the v1.32 analysis that drove this release is documented in [`../maintenance-docs/维护现状分析.md`](../maintenance-docs/维护现状分析.md) (maintenance docs live outside this repo).
 
 There is no formal open-source license yet. Until a LICENSE file lands, treat the source as *source-available for personal use* — ask before redistributing derivatives.

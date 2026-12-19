@@ -12,7 +12,7 @@ Control 2–12 characters by yourself in Slay the Spire 2's multiplayer mode, on
    [Releases](https://github.com/nanthepsmith-droid/STS2_DualRoleAdventure/releases) and **extract the whole archive**
    into `<game>\mods\DualRoleAdventure\` — it should contain `DualRoleAdventure.json`, the thin loader
    `DualRoleAdventure.dll`, and both payloads under `lib\0.111.0\` and `lib\0.114.0\`
-   (the loader picks the matching one at startup; do not take the dll alone or drop the `lib\` directory).
+   (the loader picks the matching one at startup; do not copy the dll alone or drop the `lib\` directory).
 2. Launch the game → `Settings → Mods` → enable **多角色冒险 (DualRoleAdventure)**. Restart if prompted.
 
 ## Starting a run
@@ -29,7 +29,7 @@ Control 2–12 characters by yourself in Slay the Spire 2's multiplayer mode, on
 3. In character select:
    - **`+` / `-`** — add/remove local characters (2–12; duplicates allowed)
    - **`Tab` / `Shift+Tab`** — switch which character you're editing
-   - Pick a character and ready-up for each slot, then start as usual.
+   - Pick a character and ready up for each slot, then start as usual.
    - ⚠ **More seats cost more performance**: with third-party "content-heavy" mods installed (YUI series /
      figure_Saya / Koishi / newsanguo — mods that hook into combat dispatch), a 5–12 seat run may only reach
      10–20 fps. With those mods, **stay at 4 seats or fewer**; see the *Performance* section of the
@@ -60,11 +60,10 @@ Enter via the **"Local Dread Run" (本地·恐惧) / "Local Blitz Run" (本地·
 - **Up to 12 seats**, same as a normal local run; both screens have the `-/+` panel, seat switching and Vakuu
   hosting checkboxes.
 - **Characters are picked by hand** (multiplayer Dread forbids random/rotating characters; Blitz allows Random).
-- **Blitz chests give every player 2 relics** (that is how the game works since 0.114: the pool is
+- **Blitz chests give every player 2 relics** (that is how the game has worked since 0.114: the pool is
   `players × 2` and everyone picks once per round, two rounds in total). The mod no longer changes this
   rule — it only makes sure **every seat can pick for itself** (no random auto-votes); with many seats the
-  grid shrinks automatically so everything
-  still fits.
+  grid shrinks automatically so everything still fits.
 - **Blitz shops are per character**: switch to a seat and you see that seat's own three choices (same as
   vanilla multiplayer).
 
@@ -105,9 +104,9 @@ Configure via `%APPDATA%\SlayTheSpire2\vakuu_autopilot.json`
 
 ### What Vakuu handles automatically
 
-With the switches above on, a backgrounded Vakuu also: claims their combat/event rewards,
+With the switches above on, a backgrounded Vakuu also claims their combat/event rewards,
 resolves non-shared events, picks rest-site options, uses potions per the rule table, and
-throws Foul Potions at merchants. Shared events and the crystal sphere stay manual;
+throws Foul Potions at merchants. Shared events and the Crystal Sphere stay manual;
 shopping can optionally be handed to Vakuu via "Auto-buy cards" (below).
 
 **Keep the Vakuu Form relic** (on by default): third-party "devour relics" effects (e.g. TouhouAncients'
@@ -195,7 +194,7 @@ via the configured Vakuu players and re-grants the relic. Turning this off resto
 > still switch to that seat, and each seat buys once per shop; categories it does not stock are skipped.
 
 - **Auto-buy cards in shops** (experimental, on): buys cards with ≥20% community win rate while keeping
-  ≥50 gold; "also buy without data" lets mod cards buy on the gold floor alone.
+  ≥50 gold; "also buy without data" lets mod cards be bought on the gold floor alone.
 - **Auto-buy relics** / **auto-buy potions** (on by default, requiring the "Auto-buy cards" master switch):
   relics/potions have no community ratings, so these only check "affordable + still ≥ 50 gold afterwards";
   potions additionally require a free potion slot.
@@ -276,7 +275,7 @@ Turn on **"War God Summon"** (`hellwarGod`; takes effect at the **start of the n
     (Ancient also gets +25 max HP); you then **pick a "character preset"** ("Auto / Random / a specific preset";
     for Common the candidates are **every playable character on your machine**, mod characters included);
   - **【Endless War Gods】** (12 charges, once per combat): fills every free seat, rolling a tier per seat
-    (Common / Rare / Epic by default; there's an "may roll Ancient" toggle);
+    (Common / Rare / Epic by default; there's a "may roll Ancient" toggle);
   - **【Ultimate Nine-Chain】** (requires a charge **cap** of 12 and enough charges left this combat, once per combat):
     summons **9 Ancients** and **permanently** lowers the cap by the number actually summoned;
   - **Revive**: a war god that died stays on the field; its owner can revive it at the start of their turn for the same tier's cost.
@@ -304,7 +303,7 @@ Turn on **"War God Summon"** (`hellwarGod`; takes effect at the **start of the n
 Turn on **"Four Elements The Great Enemy"** (`fourElements`; takes effect at the **start of the next run**). It relies on
 the【Joy】/【Sadness】cards that only exist in the beta build (0.114+), so the 0.111 stable build does not have it.
 Every **human seat** then starts the run with the relic **【Four Elements The Great Enemy】**; the number on the relic
-= remaining charges (starts at 1, cap 3):
+= remaining charges (starts at 1, cap 3).
 (Status icons require the companion **DualRole Adventure Art Pack**; it shows【Joy/Wrath/Sorrow/Music】,
 【Bygone Wish】and the guard statuses with its own icons.)
 
@@ -315,7 +314,7 @@ Every **human seat** then starts the run with the relic **【Four Elements The G
   Wrath — deals and takes double damage; Sorrow — at the end of each player turn one card in its hand becomes
   【Sadness】(unplayable + retain); Delight — gains Regen 4 when it appears.
   The Sorrow clone only says "…" after playing cards; the other clones still say "Mmm.".
-- **Clone HP bars**: in combat, each clone gets a mini HP row right of your own HP bar (same panel as War God
+- **Clone HP bars**: in combat, each clone gets a mini HP row to the right of your own HP bar (same panel as War God
   bars; labels `遗分体·喜/怒/哀/乐/昔想`; dead clones show 0-X greyed out).
 - **Max-share bonus clone**: once attribute shares reach **3/3**, one extra **buff-less** clone is summoned
   alongside the four element clones (HP follows the max step 2/3; marked【Bygone Wish】to show it is the bonus
@@ -324,7 +323,7 @@ Every **human seat** then starts the run with the relic **【Four Elements The G
   Both the death trigger and the "Summon (HP)" button follow the same rule.
 - **Clone HP follows the rest-site steps**: unboosted = **1/6** of your max HP, each boost adds another 1/6
   (1/6 → 1/3 → 1/2 → 2/3). Each clone inherits your **first relic**.
-- **Price of revival**: every revival you must pick one of 心灵腐化 / 懒惰 / 衰朽 (the vanilla Knowledge Demon list;
+- **Price of revival**: on every revival you must pick one of 心灵腐化 / 懒惰 / 衰朽 (the vanilla Knowledge Demon list;
   no repeats within one combat).
 - **Reviving again in the same combat**: dead clones come back at **full HP** (no second summon; 12 clones total,
   empty slots only).
@@ -363,7 +362,7 @@ The "Other settings" section at the end of the settings page (applies even witho
 - **Always show party HP / Block** (off): a non-active character's HP bar stays visible while below full HP or holding Block; hidden when full HP with no Block.
 - **Switch arrows (top bar)** (on): the ◀ button on each top-bar seat switches to it; turn it off to restore the player number (switching still works via `Tab` / numpad / right-click / the party panel).
 - **Summon HP display** and **seat status badge (Tainted / Sandpit)** (both on): show each seat's summon HP bars and own status stacks next to its top bar; display only.
-- **Seat number labels** (default ON): in combat every local seat's portrait gets a small badge above its head — `P3` = human seat 3, `B3` = Vakuu seat 3 (same numbering as the top bar's `Player 3` / `Bot 3`, not left-to-right portrait order). The seat you are controlling is gold, Vakuu seats pale cyan, other humans white. Temporary seats (War Gods / Four Elements clones) get none, and a seat's badge disappears when it dies or escapes.
+- **Seat number labels** (on by default): in combat every local seat's portrait gets a small badge above its head — `P3` = human seat 3, `B3` = Vakuu seat 3 (same numbering as the top bar's `Player 3` / `Bot 3`, not left-to-right portrait order). The seat you are controlling is gold, Vakuu seats pale cyan, other humans white. Temporary seats (War Gods / Four Elements clones) get none, and a seat's badge disappears when it dies or escapes.
 - **Rebindable hotkeys**: "Hotkey: Switch Next / Previous / Toggle Ghost Hands / Force End Hosted Turns" — click "Rebind…" and press a key (`Esc` or 30s idle cancels; after rebinding only the new key works, "Reset" restores defaults). Numpad `1`~`12` are seat jumps and are not rebindable.
 - **Skip other players' turn-start draw animations** (on): with many players, only the character you are viewing plays the draw animation; the rest resolve instantly (data unchanged).
 
@@ -381,7 +380,7 @@ The "Other settings" section at the end of the settings page (applies even witho
   While a card is being played or picked, the key/click only shows a hint and does nothing (so it cannot cut a
   selection chain in half).
 - **Turn-start animations:** with many players, "Other settings" offers **"Skip other players' turn-start draw animations"** (on by default) —
-  only the character you are viewing plays its draw animation, the rest resolve instantly (data is unaffected).
+  only the character you are viewing plays its draw animation; the rest resolve instantly (data is unaffected).
 - **Rewards:** loot is generated per character and shown as one combined list, each entry prefixed with its owner (e.g. `Player 2` / `Bot 3`). Claim with the matching character. **Clicking another seat's card/potion reward switches the foreground to that seat first**, so cards and potions cannot land in the wrong deck/slot (Vakuu's auto-claim does not switch).
 - **Events:** by default each character resolves the event independently — the mod walks you through them one by one. Shared-event votes are auto-completed where the game requires everyone to vote.
 - **Crystal Sphere:** each character pays for and divines on their own turn; revealed rewards (and the Payment Plan curse) belong only to the revealing character. Character switching is locked while a divination is in progress — finish your divinations first, the mod switches automatically.
