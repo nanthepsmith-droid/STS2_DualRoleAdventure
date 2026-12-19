@@ -4,6 +4,17 @@ Notable versions and key changes of `LocalMultiControl` / `DualRoleAdventure`. E
 
 ## [Unreleased]
 
+### 新增 / 改进（r487；2026-12-19）
+
+- **瓦库伤害/格挡估值复用原版预览/结算管线**：不再手搓公式，改走原版 `Hook.ModifyDamage` / `Hook.ModifyBlock` /
+  `Hook.ModifyAttackHitCount`（覆盖 `Damage` / `CalculatedDamage` / `OstyDamage` / `Block` / `CalculatedBlock` 与
+  `HitCount` / `CalculatedHits` 等变量），力量、活力、虚弱、易伤、脆弱、钢笔尖、无实体、格挡翻倍及原版/第三方遗物、
+  Power、附魔修正都与卡面预览一致；斩杀、目标选择与斩杀收益牌留牌按需走 `CreatureCmd.GetDamageResultsPreview` 试算
+  （格挡吸收 / 重定向 / `WasTargetKilled`）；前提不满足或第三方 Hook 异常时自动回退旧粗估，不阻塞出牌。
+- **有效血量口径修正**：由 `当前血 - 格挡` 改为 `当前血 + 格挡`（原版先扣格挡再扣血），带格挡敌人不再被高估为可斩杀。
+- **估值来源锚点**：每场战斗首次 `WAKUU_ESTIMATE_SOURCE=vanilla` / `dryrun`，回退打 `fallback`；每 256 次估值输出
+  `瓦库估值统计`（平均 / 最大耗时）。
+
 ### 新增 / 改进（r486；2026-12-18）
 
 - **瓦库托管：【华丽收场】优先打出**：抽牌堆为空（【华丽收场】可打出）且场上有正常可伤害的敌人时，
