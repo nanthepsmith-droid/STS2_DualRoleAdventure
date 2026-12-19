@@ -83,4 +83,27 @@ public class WakuuKillBonusHoldPolicyTests
                 estimatedDamage: 0, targetEffectiveHp: 40, lethalDanger: false),
             Is.False);
     }
+
+    [Test]
+    public void 试算斩杀结论直接传给留牌判据()
+    {
+        Assert.Multiple(() =>
+        {
+            // 原版试算（WasTargetKilled）说能斩杀 ⇒ 立即交出去。
+            Assert.That(
+                WakuuKillBonusHoldPolicy.ShouldHold(
+                    hasKillBonus: true, isAttack: true, consumes: true, canKill: true, lethalDanger: false),
+                Is.False);
+            // 试算说斩不掉 ⇒ 留。
+            Assert.That(
+                WakuuKillBonusHoldPolicy.ShouldHold(
+                    hasKillBonus: true, isAttack: true, consumes: true, canKill: false, lethalDanger: false),
+                Is.True);
+            // 致死线仍然优先照打。
+            Assert.That(
+                WakuuKillBonusHoldPolicy.ShouldHold(
+                    hasKillBonus: true, isAttack: true, consumes: true, canKill: true, lethalDanger: true),
+                Is.False);
+        });
+    }
 }

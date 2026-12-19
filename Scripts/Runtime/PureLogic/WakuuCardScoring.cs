@@ -187,7 +187,7 @@ internal readonly struct WakuuScoreSituation
     /// <summary>可打击的敌人数量。</summary>
     public int EnemyCount { get; }
 
-    /// <summary>最"好杀"的敌人的有效血量（= 当前血 - 格挡）；无敌人时 -1。</summary>
+    /// <summary>最"好杀"的敌人的有效血量（= 当前血 + 格挡）；无敌人时 -1。</summary>
     public int WeakestEnemyEffectiveHp { get; }
 
     /// <summary>

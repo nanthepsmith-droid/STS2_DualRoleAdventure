@@ -62,7 +62,7 @@ internal readonly struct WakuuHoldSituation
 
     public int PlayerBlock { get; }
 
-    /// <summary>最薄血的"能打得上伤害"的敌人有效血量（= 当前血 - 格挡）；没有则 -1。</summary>
+    /// <summary>最薄血的"能打得上伤害"的敌人有效血量（= 当前血 + 格挡）；没有则 -1。</summary>
     public int WeakestEnemyEffectiveHp { get; }
 }
 

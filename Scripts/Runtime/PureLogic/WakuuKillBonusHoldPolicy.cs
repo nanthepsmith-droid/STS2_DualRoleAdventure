@@ -19,7 +19,7 @@ internal static class WakuuKillBonusHoldPolicy
 {
     /// <summary>
     /// 这一下能不能斩杀。<paramref name="targetEffectiveHp"/> = 最薄血非爪牙敌人的有效血量
-    /// （当前血 - 格挡），<c>&lt; 0</c> 表示场上没有可斩的目标（等于"斩不掉"）。
+    /// （**当前血 + 格挡**，2026-12-19 修正），<c>&lt; 0</c> 表示场上没有可斩的目标（等于"斩不掉"）。
     /// </summary>
     internal static bool CanKill(int estimatedDamage, int targetEffectiveHp)
     {
@@ -35,6 +35,25 @@ internal static class WakuuKillBonusHoldPolicy
         int targetEffectiveHp,
         bool lethalDanger)
     {
+        return ShouldHold(
+            hasKillBonus,
+            isAttack,
+            consumes,
+            canKill: CanKill(estimatedDamage, targetEffectiveHp),
+            lethalDanger);
+    }
+
+    /// <summary>
+    /// 同 <see cref="ShouldHold(bool, bool, bool, int, int, bool)"/>，但斩杀结论由调用方给出
+    /// （2026-12-19：原版试算 `WasTargetKilled` / 格挡吸收 / 重定向已算完时直接传 <paramref name="canKill"/>）。
+    /// </summary>
+    internal static bool ShouldHold(
+        bool hasKillBonus,
+        bool isAttack,
+        bool consumes,
+        bool canKill,
+        bool lethalDanger)
+    {
         // 只有"攻击牌 + 有斩杀收益 + 带【消耗】"才谈得上留（口径 ④）；致死线时照打（口径 ②）。
         if (!hasKillBonus || !isAttack || !consumes || lethalDanger)
         {
@@ -42,6 +61,6 @@ internal static class WakuuKillBonusHoldPolicy
         }
 
         // 能斩杀就交；斩不掉就留（口径 ①③：只剩它时也留，由收口逻辑结束回合）。
-        return !CanKill(estimatedDamage, targetEffectiveHp);
+        return !canKill;
     }
 }
