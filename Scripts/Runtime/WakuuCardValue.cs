@@ -89,55 +89,42 @@ internal static class WakuuCardValue
     // ------------------------------------------------------------------
 
     /// <summary>
-    /// 对单个目标的粗估伤害 = (卡面伤害含附魔 + 力量) × **虚弱/易伤修正** × 段数。
-    /// ⚠ 一律走 <see cref="WakuuCardVarReader"/>：`DynamicVars.Damage` / `.Repeat` 是硬转型访问器，
-    /// 第三方卡把同名变量声明成别的类型就会抛（猪猪 mod `PIG_MULTI_SHOT` 的 Repeat，见 BUG-30）。
+    /// 单目标伤害估值（2026-12-19 原版预览管线复用）：走 <see cref="WakuuCardEstimate"/> 的
+    /// `Hook.ModifyDamage` 主干 + 卡牌专用变量补取（Damage / CalculatedDamage / OstyDamage /
+    /// Repeat / HitCount / CalculatedHits），覆盖力量/虚弱/易伤/活力/钢笔尖/无实体及全部原版与第三方修正；
+    /// 前提不满足或 Hook 抛异常时自动回退旧公式（<see cref="WakuuCardVarReader"/> + <see cref="WakuuCombatModifiers"/>）。
     /// </summary>
     /// <param name="target">
-    /// 这张牌**打算打的目标**（r453 方案 A1）：带易伤时伤害按 ×1.5 估。传 null 表示不针对具体目标
-    /// （不看易伤）—— 供"还没选目标"的调用方使用。
+    /// 这张牌**打算打的目标**：传具体敌人时按该目标的易伤/格挡等修正算。传 null 表示不针对具体目标
+    /// （不看目标侧修正）—— 供"还没选目标"的调用方使用。
     /// </param>
     internal static int EstimateDamage(CardModel card, Player owner, bool enemiesIntangible, Creature? target = null)
     {
-        if (!WakuuCardVarReader.TryReadEnchantedInt(card, "Damage", out int perHit))
-        {
-            return 0;
-        }
-
-        int hits = WakuuVarMath.RepeatOrDefault(
-            WakuuCardVarReader.TryReadInt(card, "Repeat", out int repeat),
-            repeat);
-
-        // 无实体：原版先把伤害乘完再 Cap 成 1 点/段 ⇒ 修正与否结果都是 1 点/段，不做乘法。
-        if (enemiesIntangible)
-        {
-            return Math.Max(0, hits);
-        }
-
-        int strength = owner.Creature.GetPowerAmount<StrengthPower>();
-        int deliveredPerHit = WakuuCombatModifiers.AttackPerHit(
-            perHit,
-            strength,
-            attackerWeak: IsAttackerWeak(owner),
-            targetVulnerable: IsVulnerable(target),
-            // 2026-12-06 用户口径：活力在**每一段命中**都加一次（原版 `VigorPower.ModifyDamageAdditive`
-            // 对同一条 AttackCommand 的每次伤害结算都生效，整张牌结束才扣）⇒ 多段攻击天然吃 N 份。
-            vigor: GetVigorAmount(owner),
-            // 钢笔尖：第 10 张攻击牌 ×2；只对攻击牌生效（技能牌上的伤害不触发）。
-            damageDoubled: card.Type == CardType.Attack && IsPenNibPrimed(owner));
-        return Math.Max(0, deliveredPerHit * hits);
+        return EstimateDamageDetailed(card, owner, enemiesIntangible, target).TotalDamage;
     }
 
-    /// <summary>粗估格挡 = 卡面格挡（含附魔）+ 敏捷，再乘**脆弱**修正（×0.75）。</summary>
+    /// <summary>同 <see cref="EstimateDamage"/>，返回来源 / 段数 / 试算明细（供评分 `hitCount` 与斩杀判据共用）。</summary>
+    internal static WakuuDamageEstimate EstimateDamageDetailed(CardModel card, Player owner, bool enemiesIntangible, Creature? target = null)
+    {
+        return WakuuCardEstimate.EstimateDamage(card, owner, enemiesIntangible, target);
+    }
+
+    /// <summary>会不会斩杀指定敌人（原版试算精算，见 <see cref="WakuuCardEstimate.WouldKill"/>）。</summary>
+    internal static bool WouldKill(CardModel card, Player owner, Creature enemy, out WakuuDamageEstimate estimate)
+    {
+        return WakuuCardEstimate.WouldKill(card, owner, enemy, out estimate);
+    }
+
+    /// <summary>格挡估值（原版 `Hook.ModifyBlock` 主干：卡面/计算格挡 + 敏捷/脆弱 + 格挡翻倍 + 第三方 Hook，失败回退旧公式）。</summary>
     internal static int EstimateBlock(CardModel card, Player owner)
     {
-        if (!WakuuCardVarReader.TryReadEnchantedInt(card, "Block", out int baseBlock))
-        {
-            return 0;
-        }
+        return EstimateBlockDetailed(card, owner).Block;
+    }
 
-        int dexterity = owner.Creature.GetPowerAmount<DexterityPower>();
-        return WakuuCombatModifiers.BlockGain(baseBlock, dexterity, ownerFrail: IsFrail(owner));
+    /// <summary>同 <see cref="EstimateBlock"/>，额外带来源标记（回退旧公式时调用方补格挡翻倍，避免与 Hook 双算）。</summary>
+    internal static WakuuBlockEstimate EstimateBlockDetailed(CardModel card, Player owner)
+    {
+        return WakuuCardEstimate.EstimateBlock(card, owner);
     }
 
     // ------------------------------------------------------------------
@@ -679,11 +666,19 @@ internal static class WakuuCardValue
 
             // 伤害读数拿不到（第三方卡没有 Damage 变量 / 类型不符）时按"照打"处理：
             // 留牌规则只在**能算出伤害**时才敢下判断，否则会把一张永远"斩不掉"的牌扣死在手里。
-            // r453：伤害按**斩杀目标**（最薄血的非爪牙）现算 —— 目标带易伤时 ×1.5，否则"能斩杀"会被
-            // 判成"斩不掉"而白白留牌（与评分大脑的 kill 窗口口径一致）。
+            // 2026-12-19：斩杀判定走原版试算（`WouldKill` → `GetDamageResultsPreview` 的 `WasTargetKilled`，
+            // 覆盖格挡吸收 / 重定向 / HP 损失修正）；目标仍取最薄血的非爪牙（有效血量 = 当前血 + 格挡）。
             Creature? killTarget = DescribeKillBonusTarget(combatState);
-            int estimatedDamage = EstimateDamage(card, owner, AreAllHittableEnemiesAttackWasted(combatState), killTarget);
-            if (estimatedDamage <= 0)
+            WakuuDamageEstimate killEstimate = default;
+            bool canKill = killTarget != null && WouldKill(card, owner, killTarget, out killEstimate);
+            int estimatedDamage = killEstimate.TotalDamage;
+            if (killTarget == null)
+            {
+                // 场上没有可斩的非爪牙目标：仍按"能不能读出伤害"决定留/打（旧口径保持一致）。
+                estimatedDamage = EstimateDamage(card, owner, AreAllHittableEnemiesAttackWasted(combatState), target: null);
+            }
+
+            if (estimatedDamage <= 0 && !canKill)
             {
                 return false;
             }
@@ -692,8 +687,7 @@ internal static class WakuuCardValue
                 hasKillBonus: true,
                 isAttack: true,
                 consumes: true,
-                estimatedDamage: estimatedDamage,
-                targetEffectiveHp: EffectiveHpOf(killTarget),
+                canKill: canKill,
                 lethalDanger: IsLethalDanger(owner, combatState));
         }
         catch
@@ -743,7 +737,7 @@ internal static class WakuuCardValue
     }
 
     /// <summary>
-    /// 最薄血的**非爪牙**且打得动的敌人（当前血 - 格挡最小）；没有这样的敌人时 null。
+    /// 最薄血的**非爪牙**且打得动的敌人（有效血量最小）；没有这样的敌人时 null。
     /// 与 <see cref="DescribeKillBonusTargetEffectiveHp"/> 同一口径 —— 拆成"目标 + 血量"两份，
     /// 是为了让伤害估值能按**这个目标身上的易伤**算（r453）。
     /// </summary>
@@ -766,7 +760,7 @@ internal static class WakuuCardValue
                 continue;
             }
 
-            int effective = Math.Max(0, enemy.CurrentHp - enemy.Block);
+            int effective = EffectiveHpOf(enemy);
             if (bestEffective < 0 || effective < bestEffective)
             {
                 bestEffective = effective;
@@ -777,14 +771,17 @@ internal static class WakuuCardValue
         return best;
     }
 
-    /// <summary>敌人的有效血量（当前血 - 格挡）；null ⇒ -1。</summary>
+    /// <summary>
+    /// 敌人的有效血量 = **当前血 + 格挡**（原版先扣格挡、再扣血 ⇒ 需要这么多总伤害才能击杀）；
+    /// null ⇒ -1。2026-12-19 修正：旧口径 `CurrentHp - Block` 会把带格挡敌人判得更容易被斩杀（差 2×格挡）。
+    /// </summary>
     internal static int EffectiveHpOf(Creature? enemy)
     {
-        return enemy == null ? -1 : Math.Max(0, enemy.CurrentHp - enemy.Block);
+        return enemy == null ? -1 : WakuuDamageMath.RequiredDamage(enemy.CurrentHp, enemy.Block);
     }
 
     /// <summary>
-    /// 最薄血的**非爪牙**且打得动的敌人的有效血量（当前血 - 格挡）；没有这样的敌人时 -1。
+    /// 最薄血的**非爪牙**且打得动的敌人的有效血量（当前血 + 格挡）；没有这样的敌人时 -1。
     /// 与评分大脑的 `KillBonusTargetEffectiveHp` 同一口径（r428 用户口径：爪牙会跟着主敌人死，不值得为它留牌）。
     /// </summary>
     internal static int DescribeKillBonusTargetEffectiveHp(ICombatState? combatState)
@@ -869,7 +866,7 @@ internal static class WakuuCardValue
                 }
 
                 any = true;
-                int effective = Math.Max(0, enemy.CurrentHp - enemy.Block);
+                int effective = EffectiveHpOf(enemy);
                 if (weakest < 0 || effective < weakest)
                 {
                     weakest = effective;

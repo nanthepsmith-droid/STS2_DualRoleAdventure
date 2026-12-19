@@ -7,7 +7,7 @@ namespace LocalMultiControl.Scripts.Runtime;
 ///
 /// 规则（只用于 <c>vakuuBrain=scored</c> 档，不影响默认档的既有行为）：
 /// ① 能击杀的敌人优先（消除威胁源，且击杀后本回合剩余伤害不再溢出到"血量第一"的敌人身上）；
-/// ② 否则打**有效血量最低**的敌人（（当前血 - 格挡）最小）—— 集火，尽快减少敌人数量；
+/// ② 否则打**有效血量最低**的敌人（**当前血 + 格挡**最小，2026-12-19 修正；原版先扣格挡再扣血）—— 集火，尽快减少敌人数量；
 /// ③ 并列时取**战斗顺序更靠前**的那个（稳定、可回归，与"最左兜底"同向）。
 ///
 /// 为什么不用"第一个可打敌人"（旧行为）：旧行为会让伤害平摊到每个敌人身上，
@@ -90,7 +90,7 @@ internal static class WakuuTargetPicking
     /// 同层按有效血量最低（集火），再并列取战斗顺序更靠前（稳定可回归）。
     /// </summary>
     /// <param name="stackAmounts">每个候选敌人的层数（与 <paramref name="enemyEffectiveHp"/> 同序同长）。</param>
-    /// <param name="enemyEffectiveHp">每个候选敌人的有效血量（= 当前血 - 格挡）。</param>
+    /// <param name="enemyEffectiveHp">每个候选敌人的有效血量（= 当前血 + 格挡）。</param>
     public static int PickMaxStacksIndex(IReadOnlyList<int> stackAmounts, IReadOnlyList<int> enemyEffectiveHp)
     {
         if (stackAmounts == null || stackAmounts.Count == 0)

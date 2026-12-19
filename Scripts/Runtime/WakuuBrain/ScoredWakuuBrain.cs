@@ -366,7 +366,8 @@ internal sealed class ScoredWakuuBrain : IWakuuCombatBrain
             }
 
             // 无实体仍按"1 点/段"参与击杀窗口（补刀还有意义），所以放在这里统一取最薄血。
-            int effective = Math.Max(0, enemy.CurrentHp - enemy.Block);
+            // 2026-12-19：有效血量 = 当前血 + 格挡（原版先扣格挡再扣血；旧口径 血 - 格挡 会高估可斩杀性）。
+            int effective = WakuuCardValue.EffectiveHpOf(enemy);
             if (weakestEffectiveHp < 0 || effective < weakestEffectiveHp)
             {
                 weakestEffectiveHp = effective;
@@ -449,12 +450,27 @@ internal sealed class ScoredWakuuBrain : IWakuuCombatBrain
             keywords |= WakuuScoreKeywords.Retain;
         }
 
-        int estimatedBlock = WakuuCardValue.EstimateBlock(card, ctx.Wakuu);
+        WakuuBlockEstimate blockEstimate = WakuuCardValue.EstimateBlockDetailed(card, ctx.Wakuu);
+        int estimatedBlock = blockEstimate.Block;
 
         // 格挡翻倍生效 ⇒ 按"翻倍后"的格挡量比较（只影响排序，实际结算由原版遗物/Power 决定）。
-        if (blockAmplified && estimatedBlock > 0)
+        // 2026-12-19：原版 `Hook.ModifyBlock` 已经包含 PaelsLegion / Vambrace / 【不动】/ Shadowmeld 的
+        // 翻倍乘法修正；只有回退到旧公式时没含翻倍，才在这里补，避免与 Hook 双算成 4 倍。
+        if (blockAmplified && estimatedBlock > 0 && !blockEstimate.UsedVanilla)
         {
             estimatedBlock *= 2;
+        }
+
+        // 2026-12-19：伤害与段数走同一份原版 Hook 估值（覆盖 CalculatedDamage / OstyDamage / HitCount /
+        // CalculatedHits 与全部修正 Hook）；段数不再只认 Repeat，`hitCount` 供活力多段加分使用。
+        WakuuDamageEstimate damageEstimate = WakuuCardValue.EstimateDamageDetailed(card, ctx.Wakuu, enemiesIntangible, target);
+        int hitCount = damageEstimate.Hits;
+        if (hitCount <= 0)
+        {
+            // 没有标准伤害变量的牌（技能等）沿用旧口径读 Repeat（通常 1 段）。
+            hitCount = WakuuVarMath.RepeatOrDefault(
+                WakuuCardVarReader.TryReadInt(card, "Repeat", out int repeatForScoring),
+                repeatForScoring);
         }
 
         return new WakuuScoreInput(
@@ -465,7 +481,7 @@ internal sealed class ScoredWakuuBrain : IWakuuCombatBrain
             keywords: keywords,
             targetKind: MapTargetKind(card.TargetType),
             // r453：伤害按**打算打的目标**算（目标带易伤 ⇒ ×1.5；自己带虚弱 ⇒ ×0.75）。
-            estimatedDamage: WakuuCardValue.EstimateDamage(card, ctx.Wakuu, enemiesIntangible, target),
+            estimatedDamage: damageEstimate.TotalDamage,
             estimatedBlock: estimatedBlock,
             rarity: MapRarity(card.Rarity),
             // r423：攻击牌是否带"伤害以外的效果"（抽牌 / 上状态 / 格挡 / 资源）——
@@ -475,10 +491,8 @@ internal sealed class ScoredWakuuBrain : IWakuuCombatBrain
             hasKillBonus: WakuuCardValue.HasKillBonus(card),
             // 2026-12-02 B：吃扎穿的牌（BowSmack / Recall / EpicRetrieval …）在场上有自己的箭时优先。
             hasImpaleBonus: WakuuCardValue.HasImpaleBenefit(card),
-            // 2026-12-06：段数（`Repeat`，没有按 1 段）—— 有活力时多段牌吃多份，见 WakuuCardScoring。
-            hitCount: WakuuVarMath.RepeatOrDefault(
-                WakuuCardVarReader.TryReadInt(card, "Repeat", out int repeatForScoring),
-                repeatForScoring));
+            // 2026-12-06：段数（Repeat / HitCount / CalculatedHits，缺省 1 段）—— 有活力时多段牌吃多份。
+            hitCount: hitCount);
     }
 
     private static WakuuScoreCardKind MapKind(CardType type)
@@ -625,22 +639,30 @@ internal sealed class ScoredWakuuBrain : IWakuuCombatBrain
         }
 
         List<int> effective = new(enemies.Count);
-        bool allIntangible = true;
         foreach (Creature enemy in enemies)
         {
-            effective.Add(Math.Max(0, enemy.CurrentHp - enemy.Block));
-            if (!WakuuEnemyTargeting.IsIntangible(enemy))
-            {
-                allIntangible = false;
-            }
+            // 2026-12-19：有效血量 = 当前血 + 格挡（原版先扣格挡再扣血）。
+            effective.Add(WakuuCardValue.EffectiveHpOf(enemy));
         }
 
-        // 无实体时"能击杀"的判断也要按 1 点/段算，否则会把打不死的目标当补刀目标。
         // r453：**每个敌人一份伤害**（目标带易伤时 ×1.5）—— 同一个数字套所有敌人会漏掉"现在其实能斩杀"的目标。
+        // 2026-12-19：走原版 Hook 管线估值（覆盖 CalculatedDamage / OstyDamage / HitCount / 全部修正 Hook）；
+        // 整数比较认为"能斩杀"的候选再用原版试算（GetDamageResultsPreview）确认一次
+        // （格挡吸收 / 重定向 / HP 损失修正），避免把实际打不死的目标当补刀目标。
         List<int> damages = new(enemies.Count);
-        foreach (Creature enemy in enemies)
+        for (int i = 0; i < enemies.Count; i++)
         {
-            damages.Add(WakuuCardValue.EstimateDamage(card, ctx.Wakuu, allIntangible, enemy));
+            Creature enemy = enemies[i];
+            WakuuDamageEstimate estimate = WakuuCardValue.EstimateDamageDetailed(card, ctx.Wakuu, enemiesIntangible: false, enemy);
+            int damage = estimate.TotalDamage;
+            if (damage > 0
+                && damage >= effective[i]
+                && !WakuuCardValue.WouldKill(card, ctx.Wakuu, enemy, out _))
+            {
+                damage = Math.Max(0, effective[i] - 1);
+            }
+
+            damages.Add(damage);
         }
 
         // 2026-12-02 B：吃扎穿的牌优先指向"被自己箭扎穿"的敌人（Recall / Uproot / Wrest 拔箭回收，

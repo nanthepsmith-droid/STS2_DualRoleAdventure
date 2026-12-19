@@ -1295,11 +1295,13 @@ internal static class WakuuConditionalPlay
                             continue;
                         }
 
-                        int effective = Math.Max(0, enemy.CurrentHp - enemy.Block);
+                        int effective = WakuuCardValue.EffectiveHpOf(enemy);
                         foreach (WakuuTeammateKillCard killer in killCards)
                         {
-                            int estimated = EstimateCardDamageAgainst(killer.Card, killer.Player, enemy);
-                            bool canFinish = estimated > 0 && estimated >= effective;
+                            // 2026-12-19：斩杀判定走原版试算（格挡吸收 / 重定向 / HP 损失修正），
+                            // 有效血量同源 = 当前血 + 格挡；estimated 仅用于日志标签。
+                            bool canFinish = WakuuCardValue.WouldKill(killer.Card, killer.Player, enemy, out WakuuDamageEstimate teammateEstimate);
+                            int estimated = teammateEstimate.TotalDamage;
                             if (!WakuuConditionalPlayPolicy.EnemyReservedForTeammateKill(
                                     isPrimaryEnemy: true,
                                     teammateKillCardCanFinishNow: canFinish,
@@ -1361,8 +1363,8 @@ internal static class WakuuConditionalPlay
                 return false;
             }
 
-            int effective = Math.Max(0, enemy.CurrentHp - enemy.Block);
-            int estimated;
+            int effective = WakuuCardValue.EffectiveHpOf(enemy);
+            bool kills;
             if (string.Equals(card.Id.Entry, JudgementEntry, StringComparison.Ordinal))
             {
                 if (!WakuuCardVarReader.TryReadInt(card, "Threshold", out int threshold)
@@ -1371,17 +1373,18 @@ internal static class WakuuConditionalPlay
                     return false;
                 }
 
-                estimated = effective; // 即死：按能斩杀处理
+                kills = true; // 即死：按能斩杀处理
             }
             else
             {
-                estimated = EstimateCardDamageAgainst(card, owner, enemy);
+                // 2026-12-19：走原版试算精算（格挡吸收 / 重定向 / HP 损失修正）。
+                kills = WakuuCardValue.WouldKill(card, owner, enemy, out _);
             }
 
             return WakuuConditionalPlayPolicy.WouldStealReservedKill(
                 cardHasKillBonus: false,
                 targetReserved: true,
-                estimatedDamage: estimated,
+                estimatedDamage: kills ? effective : 0,
                 targetEffectiveHp: effective);
         }
         catch
@@ -1535,8 +1538,8 @@ internal static class WakuuConditionalPlay
     }
 
     /// <summary>
-    /// 这张牌对某个敌人打上去的粗估伤害（与 <see cref="WakuuCardValue.EstimateDamage"/> 同源口径，
-    /// 并补上 `CalculatedDamage` / `CalculatedHits` 两类计算型伤害；读不到一律 0）。
+    /// 这张牌对某个敌人打上去的伤害估值（与 <see cref="WakuuCardValue.EstimateDamage"/> 同源：原版 Hook 管线 +
+    /// 卡牌专用变量，免伤敌人返回 0）。2026-12-19 起不再维护第二套手搓公式，统一走共享取数层。
     /// </summary>
     public static int EstimateCardDamageAgainst(CardModel card, Player owner, Creature enemy)
     {
@@ -1552,70 +1555,7 @@ internal static class WakuuConditionalPlay
                 return 0;
             }
 
-            bool intangible = WakuuEnemyTargeting.IsIntangible(enemy);
-            int perHit = 0;
-            bool fromOsty = false;
-            if (!WakuuCardVarReader.TryReadEnchantedInt(card, "Damage", out perHit))
-            {
-                perHit = 0;
-                if (card.DynamicVars.TryGetValue("CalculatedDamage", out DynamicVar? damageVar)
-                    && damageVar is CalculatedDamageVar calculatedDamage)
-                {
-                    perHit = Math.Max(0, (int)calculatedDamage.Calculate(enemy));
-                    fromOsty = calculatedDamage.IsFromOsty;
-                }
-            }
-
-            if (perHit <= 0)
-            {
-                return 0;
-            }
-
-            int hits = 1;
-            if (card.DynamicVars.TryGetValue("CalculatedHits", out DynamicVar? hitVar)
-                && hitVar is CalculatedVar calculatedHits)
-            {
-                hits = Math.Max(0, (int)calculatedHits.Calculate(enemy));
-            }
-            else
-            {
-                hits = WakuuVarMath.RepeatOrDefault(
-                    WakuuCardVarReader.TryReadInt(card, "Repeat", out int repeat),
-                    repeat);
-            }
-
-            if (hits <= 0)
-            {
-                return 0;
-            }
-
-            if (intangible)
-            {
-                return hits; // 无实体：每段固定 1 点
-            }
-
-            int strength = 0;
-            if (!fromOsty)
-            {
-                try
-                {
-                    strength = owner.Creature.GetPowerAmount<StrengthPower>();
-                }
-                catch
-                {
-                    strength = 0;
-                }
-            }
-
-            bool penNib = !fromOsty && card.Type == CardType.Attack && WakuuCardValue.IsPenNibPrimed(owner);
-            int deliveredPerHit = WakuuCombatModifiers.AttackPerHit(
-                perHit,
-                strength,
-                attackerWeak: !fromOsty && WakuuCardValue.IsAttackerWeak(owner),
-                targetVulnerable: WakuuCardValue.IsVulnerable(enemy),
-                vigor: fromOsty ? 0 : WakuuCardValue.GetVigorAmount(owner),
-                damageDoubled: penNib);
-            return Math.Max(0, deliveredPerHit * hits);
+            return WakuuCardValue.EstimateDamage(card, owner, WakuuEnemyTargeting.IsIntangible(enemy), enemy);
         }
         catch
         {
